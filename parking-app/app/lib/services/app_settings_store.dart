@@ -39,6 +39,7 @@ class AppSettings {
     this.vehicle = VehicleProfile.car,
     this.hasPmrPermit = false,
     this.voiceMuted = false,
+    this.onboardingSeen = false,
   });
 
   final VehicleProfile vehicle;
@@ -47,6 +48,10 @@ class AppSettings {
   /// emplacements PMR deviennent compatibles.
   final bool hasPmrPermit;
   final bool voiceMuted;
+
+  /// Vrai une fois l'écran de bienvenue lu : il ne s'affiche qu'au premier
+  /// lancement (et de nouveau après « Effacer mes données locales »).
+  final bool onboardingSeen;
 
   ParkingUserProfile get parkingProfile => ParkingUserProfile(
     vehicleKind: vehicle.vehicleKind,
@@ -57,16 +62,19 @@ class AppSettings {
     VehicleProfile? vehicle,
     bool? hasPmrPermit,
     bool? voiceMuted,
+    bool? onboardingSeen,
   }) => AppSettings(
     vehicle: vehicle ?? this.vehicle,
     hasPmrPermit: hasPmrPermit ?? this.hasPmrPermit,
     voiceMuted: voiceMuted ?? this.voiceMuted,
+    onboardingSeen: onboardingSeen ?? this.onboardingSeen,
   );
 
   Map<String, dynamic> toJson() => {
     'vehicle': vehicle.name,
     'hasPmrPermit': hasPmrPermit,
     'voiceMuted': voiceMuted,
+    'onboardingSeen': onboardingSeen,
   };
 
   /// Jamais d'exception : toute valeur inconnue reprend le défaut.
@@ -80,6 +88,7 @@ class AppSettings {
       ),
       hasPmrPermit: raw['hasPmrPermit'] == true,
       voiceMuted: raw['voiceMuted'] == true,
+      onboardingSeen: raw['onboardingSeen'] == true,
     );
   }
 
@@ -88,10 +97,12 @@ class AppSettings {
       other is AppSettings &&
       other.vehicle == vehicle &&
       other.hasPmrPermit == hasPmrPermit &&
-      other.voiceMuted == voiceMuted;
+      other.voiceMuted == voiceMuted &&
+      other.onboardingSeen == onboardingSeen;
 
   @override
-  int get hashCode => Object.hash(vehicle, hasPmrPermit, voiceMuted);
+  int get hashCode =>
+      Object.hash(vehicle, hasPmrPermit, voiceMuted, onboardingSeen);
 }
 
 abstract interface class AppSettingsStore {

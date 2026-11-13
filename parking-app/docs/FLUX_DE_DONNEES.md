@@ -40,7 +40,7 @@ Les chemins sont relatifs à `parking-app/app/` sauf mention contraire.
 | 6 | OpenStreetMap — `tile.openstreetmap.org` | numéros des tuiles affichées | carte de repli (web, démarrage, panne) | tuile d'environ 50 m au plus fin |
 | 7 | Supabase — `xkhsvwqzuzmrvdrghshv.supabase.co` (lecture) | rectangle autour de la destination | au choix d'une destination, puis toutes les 20 s tant que le service répond | rectangle calé sur une grille de 0,001° ; voir § 2.8 |
 | 8 | Supabase — même hôte (écriture) | type d'événement, zone arrondie, jeton d'installation | seulement si le service répond **et** si l'utilisateur choisit « Partager la zone » | 3 décimales (cellule d'environ 111 m × 73 m) |
-| 9 | App de cartes du téléphone | position de la voiture garée | seulement au toucher de « Y aller à pied » | 6 décimales |
+| 9 | App de cartes du téléphone | position de la voiture garée, ou destination | seulement au toucher de « Y aller à pied » ou de « Destination à … » (fiche de la voiture garée) | 6 décimales |
 | 10 | Navigateur | adresse ouverte | à la demande (liens) | — |
 
 Chaque requête expose en plus l'**adresse IP** de l'appareil à l'hôte contacté
@@ -354,7 +354,7 @@ Stockage `SharedPreferences` (préférences de l'app) :
 |---|---|---|---|
 | `active_parking_session_v1` | latitude et longitude de la voiture **à 6 décimales**, heure, indicateur « partagé » | 7 jours, puis effacée à la lecture ; effacée quand la place est libérée | `lib/services/parking_session_store.dart`, l. 41-46 |
 | `parking_timer_v1` | heure de fin du ticket, repère libre (120 caractères au plus), grille tarifaire de la zone relevée en se garant | jusqu'à la libération de la place | `lib/services/parking_timer_store.dart`, l. 51-63, 103, 114 |
-| `app_settings_v1` | type de véhicule, **carte mobilité inclusion**, voix coupée | sans limite | `lib/services/app_settings_store.dart`, l. 66-70, 103 |
+| `app_settings_v1` | type de véhicule, **carte mobilité inclusion**, voix coupée, écran de bienvenue déjà vu | sans limite | `lib/services/app_settings_store.dart`, l. 66-70, 103 |
 | `saved_places_v1` | domicile, travail, 20 favoris et 8 destinations récentes au plus : libellé, adresse, coordonnées, date du dernier usage | sans limite | `lib/services/saved_places_store.dart`, l. 28 ; `lib/models/saved_place.dart`, l. 131-139, 277-278 |
 | `search_outcomes_v1` | par guidage : heure de début, probabilité affichée, heure prévue, issue (trouvé ou abandonné), durée. **Aucune position.** | 500 entrées au plus, sans limite de temps | `lib/services/search_outcome_store.dart`, l. 39-40, 58-65, 91-103 |
 | `community_client_token_v1` | jeton aléatoire d'installation | sans limite, créé au premier partage | `lib/services/community_service.dart`, l. 78, 408-421 |

@@ -90,6 +90,11 @@ stratégique et technique 2026 est dans
   (`ios/Runner/AppDelegate.swift`, canal `parkradar/reminders`) ; sur Android
   et le web, seul le compte à rebours dans l'app existe pour l'instant, et
   l'écran le dit.
+- **Bienvenue** : au premier lancement, une feuille en quatre points (ce que
+  fait l'app, le guidage, « des estimations, pas des garanties », l'usage des
+  données), affichée une seule fois.
+- **Dernier bout à pied** : garé à distance de la destination, la fiche
+  propose l'itinéraire piéton vers celle-ci.
 - **Lieux enregistrés** : Domicile, Travail, favoris (étoile de la fiche de
   destination) et destinations récentes, sur l'appareil uniquement.
 - **Minimisation des données** : les positions envoyées aux services tiers

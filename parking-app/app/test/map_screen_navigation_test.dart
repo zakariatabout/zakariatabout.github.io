@@ -233,7 +233,11 @@ Future<void> _pump(
         speechEngine: engine ?? _SilentEngine(),
         timerStore: timerStore ?? InMemoryParkingTimerStore(),
         reminderScheduler: reminders ?? const NoopParkingReminderScheduler(),
-        settingsStore: settingsStore ?? InMemoryAppSettingsStore(),
+        // Par défaut, l'écran de bienvenue a déjà été vu : il ne doit pas
+        // s'interposer dans les tests qui ne le concernent pas.
+        settingsStore:
+            settingsStore ??
+            InMemoryAppSettingsStore(const AppSettings(onboardingSeen: true)),
         savedPlacesStore: savedPlacesStore ?? InMemorySavedPlacesStore(),
       ),
     ),
@@ -642,7 +646,9 @@ void main() {
     tester,
   ) async {
     final controller = await _readyController();
-    final settingsStore = InMemoryAppSettingsStore();
+    final settingsStore = InMemoryAppSettingsStore(
+      const AppSettings(onboardingSeen: true),
+    );
     await _pump(
       tester,
       controller: controller,
@@ -678,7 +684,11 @@ void main() {
       store: _MemoryStore(),
       location: _FixedLocation(),
       settingsStore: InMemoryAppSettingsStore(
-        const AppSettings(vehicle: VehicleProfile.motorbike, voiceMuted: true),
+        const AppSettings(
+          vehicle: VehicleProfile.motorbike,
+          voiceMuted: true,
+          onboardingSeen: true,
+        ),
       ),
     );
     await tester.pump();
@@ -858,7 +868,10 @@ void main() {
       ),
     );
     final settingsStore = InMemoryAppSettingsStore(
-      const AppSettings(vehicle: VehicleProfile.motorbike),
+      const AppSettings(
+        vehicle: VehicleProfile.motorbike,
+        onboardingSeen: true,
+      ),
     );
     final places = InMemorySavedPlacesStore(
       SavedPlaces.empty.withHome(
@@ -924,5 +937,77 @@ void main() {
     expect(find.textContaining('Cherchez une adresse'), findsOneWidget);
 
     await _dispose(tester, reporting);
+  });
+
+  testWidgets('la bienvenue s’affiche une seule fois, au premier lancement', (
+    tester,
+  ) async {
+    final controller = await _readyController(selectDestination: false);
+    final settingsStore = InMemoryAppSettingsStore();
+    await _pump(
+      tester,
+      controller: controller,
+      store: _MemoryStore(),
+      location: _FixedLocation(),
+      settingsStore: settingsStore,
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Bienvenue dans ParkRadar'), findsOneWidget);
+    expect(find.text('Des estimations, pas des garanties'), findsOneWidget);
+    expect(settingsStore.settings.onboardingSeen, isFalse);
+
+    await tester.ensureVisible(find.text('Commencer'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Commencer'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Bienvenue dans ParkRadar'), findsNothing);
+    expect(settingsStore.settings.onboardingSeen, isTrue);
+    // L'accueil normal est là, prêt à servir.
+    expect(find.text('Trouvez une rue, pas une promesse'), findsOneWidget);
+
+    await _dispose(tester, controller);
+  });
+
+  testWidgets('bienvenue déjà vue : rien ne s’interpose au lancement', (
+    tester,
+  ) async {
+    final controller = await _readyController(selectDestination: false);
+    await _pump(
+      tester,
+      controller: controller,
+      store: _MemoryStore(),
+      location: _FixedLocation(),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Bienvenue dans ParkRadar'), findsNothing);
+
+    await _dispose(tester, controller);
+  });
+
+  testWidgets('garé loin de la destination : le dernier bout à pied est '
+      'proposé', (tester) async {
+    final controller = await _readyController();
+    final store = _MemoryStore(
+      ParkedSession(
+        // ~330 m au nord de la destination.
+        position: LatLng(_destination.latitude + 0.003, _destination.longitude),
+        parkedAt: DateTime.now().subtract(const Duration(minutes: 2)),
+      ),
+    );
+    await _pump(
+      tester,
+      controller: controller,
+      store: store,
+      location: _FixedLocation(),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Stationnement enregistré'), findsOneWidget);
+    expect(find.textContaining('Destination à 33'), findsOneWidget);
+
+    await _dispose(tester, controller);
   });
 }

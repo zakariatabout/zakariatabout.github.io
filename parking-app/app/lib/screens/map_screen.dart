@@ -49,6 +49,7 @@ import '../widgets/park_about_sheet.dart';
 import '../widgets/park_insights.dart';
 import '../widgets/park_nav_banner.dart';
 import '../widgets/park_nav_bottom_bar.dart';
+import '../widgets/park_onboarding_sheet.dart';
 import '../widgets/park_parked_card.dart';
 import '../widgets/park_saved_places.dart';
 import '../widgets/park_settings_sheet.dart';
@@ -1259,15 +1260,21 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   /// Itinéraire à pied vers la voiture, dans l'app de cartes du téléphone.
   Future<void> _walkToCar() async {
     final parked = _controller.state.parkedPosition;
-    if (parked == null) return;
-    final target =
-        '${parked.latitude.toStringAsFixed(6)},'
-        '${parked.longitude.toStringAsFixed(6)}';
+    if (parked != null) await _walkTo(parked);
+  }
+
+  /// Ouvre l'itinéraire à pied vers [target] dans l'app de cartes du
+  /// téléphone. C'est une action explicite : la position visée est transmise
+  /// à cette app.
+  Future<void> _walkTo(LatLng target) async {
+    final point =
+        '${target.latitude.toStringAsFixed(6)},'
+        '${target.longitude.toStringAsFixed(6)}';
     final uri = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS
-        ? Uri.https('maps.apple.com', '/', {'daddr': target, 'dirflg': 'w'})
+        ? Uri.https('maps.apple.com', '/', {'daddr': point, 'dirflg': 'w'})
         : Uri.https('www.google.com', '/maps/dir/', {
             'api': '1',
-            'destination': target,
+            'destination': point,
             'travelmode': 'walking',
           });
     final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
@@ -1291,7 +1298,34 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       // Réglages illisibles : on garde les valeurs par défaut.
       return;
     }
-    if (mounted) _applySettings(settings, persist: false);
+    if (!mounted) return;
+    _applySettings(settings, persist: false);
+    if (!settings.onboardingSeen) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_showOnboarding());
+      });
+    }
+  }
+
+  /// Bienvenue, une seule fois : dès qu'elle a été affichée, on le retient,
+  /// qu'elle soit fermée par « Commencer » ou balayée.
+  Future<void> _showOnboarding() async {
+    var openAbout = false;
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheetContext) => ParkOnboardingSheet(
+        onStart: () => Navigator.pop(sheetContext),
+        onAbout: () {
+          openAbout = true;
+          Navigator.pop(sheetContext);
+        },
+      ),
+    );
+    if (!mounted) return;
+    _applySettings(_settings.copyWith(onboardingSeen: true));
+    if (openAbout) unawaited(_openAbout());
   }
 
   void _applySettings(AppSettings settings, {bool persist = true}) {
@@ -2986,6 +3020,13 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   Widget _buildParkedPanel(ParkingMapState state) {
     final parked = state.parkedPosition;
     final user = state.userPosition;
+    // Garé à distance de la destination : le dernier bout se fait à pied.
+    final destination = state.destination;
+    final walkMeters = parked == null || destination == null
+        ? null
+        : _distance(parked, destination);
+    final walkToDestination =
+        destination != null && walkMeters != null && walkMeters >= 60;
     return ParkParkedCard(
       parkedAt: state.parkedAt,
       timer: _timer,
@@ -3004,6 +3045,12 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       onSetTimer: () => unawaited(_chooseTimer()),
       onEditNote: () => unawaited(_editParkingNote()),
       onPay: () => unawaited(_openPayment()),
+      destinationLabel: walkToDestination
+          ? 'Destination à ${_formatDistance(walkMeters)}'
+          : null,
+      onWalkToDestination: walkToDestination
+          ? () => unawaited(_walkTo(destination))
+          : null,
       onRelease: () => unawaited(_reportFreed()),
     );
   }

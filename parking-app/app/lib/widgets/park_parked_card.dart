@@ -56,6 +56,8 @@ class ParkParkedCard extends StatefulWidget {
     this.onSetTimer,
     this.onEditNote,
     this.onPay,
+    this.destinationLabel,
+    this.onWalkToDestination,
     this.clock,
   });
 
@@ -81,6 +83,11 @@ class ParkParkedCard extends StatefulWidget {
   final VoidCallback? onSetTimer;
   final VoidCallback? onEditNote;
   final VoidCallback? onPay;
+
+  /// « Destination à 350 m » : le dernier bout se fait à pied. Null si
+  /// aucune destination n'est connue ou si la voiture est devant.
+  final String? destinationLabel;
+  final VoidCallback? onWalkToDestination;
   final DateTime Function()? clock;
 
   @override
@@ -252,6 +259,21 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
                 onPressed: widget.onPay,
                 icon: const Icon(Icons.euro, size: 18),
                 label: const Text('Payer'),
+              ),
+            if (widget.destinationLabel != null &&
+                widget.onWalkToDestination != null)
+              Semantics(
+                label:
+                    'Itinéraire à pied vers votre destination, '
+                    '${widget.destinationLabel}',
+                button: true,
+                child: ExcludeSemantics(
+                  child: OutlinedButton.icon(
+                    onPressed: widget.onWalkToDestination,
+                    icon: const Icon(Icons.flag_outlined, size: 18),
+                    label: Text(widget.destinationLabel!),
+                  ),
+                ),
               ),
           ],
         ),
