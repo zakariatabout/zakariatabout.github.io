@@ -8,10 +8,18 @@ dans le [README du projet](../README.md).
 
 ```bash
 flutter pub get
+../prepare_native_deps.sh
 flutter analyze --fatal-infos
 flutter test
 flutter run -d chrome
 ```
+
+`prepare_native_deps.sh` n'est utile que sur une machine neuve : le moteur de
+carte vectorielle compile un outil natif qui télécharge tinygltf à un commit
+que le projet amont a rendu injoignable en réécrivant son historique. Le script
+pose la même source (empreinte contrôlée) dans le cache pub ; sans lui,
+`flutter test` et `flutter build` échouent avec « unable to read tree ». Il
+faut `git`, `cmake` et `python3`.
 
 Le projet utilise par défaut :
 

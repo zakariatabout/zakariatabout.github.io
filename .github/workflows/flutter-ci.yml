@@ -51,9 +51,13 @@ jobs:
       - name: Résoudre les dépendances
         run: flutter pub get
 
+      - name: Préparer la source native de la carte vectorielle
+        working-directory: .
+        run: ./parking-app/prepare_native_deps.sh
+
       - name: Vérifier les scripts de livraison
         working-directory: .
-        run: bash -n parking-app/build_web.sh parking-app/verify_backend.sh parking-app/run_ios.sh
+        run: bash -n parking-app/build_web.sh parking-app/verify_backend.sh parking-app/run_ios.sh parking-app/prepare_native_deps.sh
 
       - name: Vérifier l'Edge Function
         working-directory: .
@@ -149,6 +153,10 @@ jobs:
 
       - name: Résoudre les dépendances
         run: flutter pub get
+
+      - name: Préparer la source native de la carte vectorielle
+        working-directory: .
+        run: ./parking-app/prepare_native_deps.sh
 
       - name: Vérifier la permission GPS Android
         if: matrix.label == 'Android'

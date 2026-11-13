@@ -105,6 +105,7 @@ deno test --allow-read parking-app/supabase/schema_parse_test.ts
 echo "Validation Flutter…"
 cd "$app_dir"
 flutter pub get
+"$script_dir/prepare_native_deps.sh"
 flutter analyze --fatal-infos
 flutter test --coverage
 awk -F: '

@@ -12,6 +12,9 @@ SUPABASE_ANON_KEY="sb_publishable_KmxkQQjvFmvblhBX3WBwHw__of4oMsF"
 
 cd "$(dirname "$0")/app"
 
+flutter pub get
+../prepare_native_deps.sh
+
 flutter run --release \
   --dart-define=SUPABASE_URL="$SUPABASE_URL" \
   --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY"
