@@ -159,8 +159,8 @@ class ParkAboutSheet extends StatelessWidget {
     ParkAboutSource(
       name: 'API Overpass',
       notice:
-          'Tracé des rues lu dans OpenStreetMap (ODbL) au moyen de l’API '
-          'Overpass.',
+          'Tracé des rues et parkings privés (souterrains ou à étages) lus '
+          'dans OpenStreetMap (ODbL) au moyen de l’API Overpass.',
       url: 'https://overpass-api.de/',
     ),
     ParkAboutSource(

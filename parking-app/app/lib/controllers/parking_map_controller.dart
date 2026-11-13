@@ -280,6 +280,7 @@ class ParkingMapController extends ChangeNotifier {
     this.communityPollInterval = const Duration(seconds: 20),
     this.streetLoadBudget = const Duration(seconds: 6),
     this.legalDataFreshnessWindow = const Duration(days: 30),
+    this.insightsRetryDelay = const Duration(seconds: 15),
   }) : _searchAddresses = searchAddresses,
        _fetchSegments = fetchSegments,
        _fetchSpots = fetchSpots,
@@ -312,11 +313,16 @@ class ParkingMapController extends ChangeNotifier {
   final Duration streetLoadBudget;
   final Duration legalDataFreshnessWindow;
 
+  /// Délai avant l'unique relecture des données de quartier, quand les
+  /// parkings privés (OpenStreetMap) n'étaient pas arrivés à temps.
+  final Duration insightsRetryDelay;
+
   ParkingMapState _state = const ParkingMapState();
   ParkingMapState get state => _state;
 
   Timer? _searchTimer;
   Timer? _communityTimer;
+  Timer? _insightsRetryTimer;
   var _searchGeneration = 0;
   var _destinationGeneration = 0;
   var _routeGeneration = 0;
@@ -395,6 +401,7 @@ class ParkingMapController extends ChangeNotifier {
     _searchGeneration++;
     _destinationGeneration++;
     _routeGeneration++;
+    _insightsRetryTimer?.cancel();
     _searchTimer?.cancel();
     _communityTimer?.cancel();
     _emit(
@@ -423,6 +430,7 @@ class ParkingMapController extends ChangeNotifier {
     final generation = ++_destinationGeneration;
     _routeGeneration++;
     _communityTimer?.cancel();
+    _insightsRetryTimer?.cancel();
     final inParis = ParisParkingService.isInParis(result.location);
     _emit(
       ParkingMapState(
@@ -487,21 +495,39 @@ class ParkingMapController extends ChangeNotifier {
     _startCommunityPolling(generation);
   }
 
-  Future<void> _loadInsights(LatLng center, int generation) async {
+  Future<void> _loadInsights(
+    LatLng center,
+    int generation, {
+    bool isRetry = false,
+  }) async {
     final fetch = _fetchInsights;
     if (fetch == null) return;
     final result = await _capture(() => fetch(center));
     if (_disposed || generation != _destinationGeneration) return;
-    if (result.error != null || result.value == null) {
-      _emit(_state.copyWith(insightsStatus: DataLayerStatus.unavailable));
+    final insights = result.value;
+    if (result.error != null || insights == null) {
+      // Une relecture ratée ne retire pas ce qui est déjà affiché.
+      if (!isRetry) {
+        _emit(_state.copyWith(insightsStatus: DataLayerStatus.unavailable));
+      }
       return;
     }
     _emit(
       _state.copyWith(
-        insights: result.value,
+        insights: insights,
         insightsStatus: DataLayerStatus.fresh,
       ),
     );
+    // Les parkings privés d'OpenStreetMap arrivent parfois après le délai
+    // de patience du service : leur réponse est alors en cache. Une seule
+    // relecture, plus tard, les fait apparaître sans rien changer d'autre.
+    if (!isRetry && !insights.isAvailable(CityDataSource.osmGarages)) {
+      _insightsRetryTimer?.cancel();
+      _insightsRetryTimer = Timer(insightsRetryDelay, () {
+        if (_disposed || generation != _destinationGeneration) return;
+        unawaited(_loadInsights(center, generation, isRetry: true));
+      });
+    }
   }
 
   void _applyStreetLayer(
@@ -1106,6 +1132,7 @@ class ParkingMapController extends ChangeNotifier {
     _disposed = true;
     _searchTimer?.cancel();
     _communityTimer?.cancel();
+    _insightsRetryTimer?.cancel();
     super.dispose();
   }
 }

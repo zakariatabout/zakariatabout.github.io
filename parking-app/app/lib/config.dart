@@ -11,7 +11,7 @@ import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
 class AppConfig {
   /// Version affichée dans l'app. Doit rester égale à celle de pubspec.yaml
   /// (un test le vérifie).
-  static const String appVersion = '1.3.0';
+  static const String appVersion = '1.4.0';
 
   // Valeurs par défaut = projet Supabase de ParkRadar. La clé "publishable"
   // est publique par conception. Son inclusion n'est sûre que si Edge, RPC,

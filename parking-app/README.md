@@ -32,6 +32,25 @@ stratégique et technique 2026 est dans
   point est converti en court segment technique : ce n'est ni une emprise de
   bordure officielle ni un moteur complet de règles temporelles ou d'arrêtés.
   Une donnée absente ou ambiguë devient `unknown`, jamais une autorisation.
+- **Carte « Places », emplacement par emplacement** (bouton « P » de la
+  carte, ou « Voir les places autour de moi » sans destination) : chaque
+  emplacement de l'inventaire de la Ville devient une pastille — « € »
+  payant, « 0 € » gratuit à cet instant, « ×N » nombre de places, icônes PMR,
+  livraison, recharge, deux-roues. Filtres Toutes / Gratuites / Payantes /
+  PMR / Livraison / Recharge (et Motos en deux-roues), avec le nombre de
+  places de chacun. La fiche d'un emplacement donne : payant ou gratuit
+  maintenant et jusqu'à quand, prix de la zone tarifaire de la place (zone 1
+  du 1er au 11e, zone 2 du 12e au 20e) pour le véhicule réglé, voie mixte ou
+  rotative, numéro de voie, disposition, date du relevé, rattachement à un
+  marché, puis « Y aller » et « Payer ». Les zones de livraison partagées
+  sont montrées ouvertes de 20 h à 7 h, le dimanche et les jours fériés
+  (FAQ stationnement de la Ville). C'est un inventaire daté : il dit que la
+  place existe, jamais qu'elle est libre, et l'écran le rappelle.
+- **Alerte marché** : au moment de se garer, la distance de la voiture à
+  l'emprise publiée des marchés proches est mesurée sur l'appareil. La fiche
+  « voiture garée » signale le prochain marché à moins de 100 m (« fiez-vous
+  aux panneaux », jamais « interdit ») et propose, sur iOS, un rappel la
+  veille à 19 h.
   La couche carte distingue payant, gratuit, résident, réservé et interdit par
   couleur et motif ; toucher une ligne ouvre régime, voie, capacité, provenance
   de capacité et date métier de la source.
@@ -61,7 +80,11 @@ stratégique et technique 2026 est dans
   sans rouler. Rien n'est mémorisé ni partagé pendant une démo.
 - **Données de quartier** (Paris Data, chargées en parallèle, jamais
   bloquantes) : tarif visiteur de la zone et coût estimé d'un séjour, parkings
-  couverts publics (places, tarifs, horaires, hauteur), bornes Belib' en temps
+  couverts (exploitant — Indigo, Saemes, SAGS, Q-Park… —, grille de 15 min à
+  24 h, tarif moto, places PMR, hauteur, horaires, page de l'exploitant ;
+  prix de la première heure affiché sur la carte ; parkings privés
+  d'OpenStreetMap ajoutés sans tarif quand il n'est pas publié ; parcs
+  réservés aux abonnés signalés et jamais proposés), bornes Belib' en temps
   réel, travaux perturbants, marchés découverts, zone à trafic limité et
   secteurs Paris Respire, secteur résidentiel, horodateurs. Chaque rubrique
   s'ouvre depuis une pastille de la fiche de destination ou un marqueur de la
@@ -151,7 +174,8 @@ parking-app/
 | Paris Data | Inventaire de régimes et capacités déclarées | Garde-fou incomplet et évolutif ; absence de donnée ≠ stationnement autorisé |
 | OSRM | Itinéraire et manœuvres | Le serveur public n'est pas un SLA de production ; il ne fournit pas les limitations de vitesse |
 | Paris Data — zones tarifaires | Prix marginal de chaque heure visiteur (voiture, deux-roues, véhicule lourd) | Les horaires payants (lundi–samedi 9 h–20 h, hors dimanches et fériés) viennent de paris.fr ; le prix affiché sur place fait foi |
-| Paris Data — stationnement en ouvrage | Parkings couverts publics : places, tarifs, horaires, hauteur | Tarifs déclarés par les exploitants ; le nombre de places libres n'est pas publié |
+| Paris Data — stationnement en ouvrage | Parkings concédés : exploitant, places, grille tarifaire, horaires, hauteur, page de l'exploitant | Tarifs déclarés par les exploitants, datés ; le nombre de places libres n'est pas publié ; 41 parcs sur 125 sont réservés aux abonnés |
+| OpenStreetMap (Overpass) — parkings | Parkings souterrains ou à étages hors concession : nom, exploitant, capacité, accès | Données de contributeurs ; presque jamais de tarif (affiché « non publié ») ; une panne n'empêche pas les parkings de la Ville |
 | Paris Data — Belib' temps réel | Bornes de recharge libres / occupées | Une borne libre peut être prise avant l'arrivée |
 | Paris Data — chantiers perturbants, marchés, ZTL, Paris Respire, secteurs résidentiels, horodateurs | Alertes et repères autour de la destination | Jeux parfois datés (horodateurs : 2024) ; l'itinéraire ne contourne pas les chantiers |
 | OpenFreeMap | Fond de carte vectoriel (iOS / Android) | L'URL des tuiles est versionnée : elle est lue dans le TileJSON au démarrage |

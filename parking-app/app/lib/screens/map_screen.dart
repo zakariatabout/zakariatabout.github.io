@@ -23,6 +23,7 @@ import '../navigation/nav_pose_animator.dart';
 import '../navigation/route_simulator.dart';
 import '../services/app_settings_store.dart';
 import '../services/community_service.dart';
+import '../services/curb_spot_rules.dart';
 import '../services/flutter_test_environment.dart';
 import '../services/geocoding_service.dart';
 import '../services/haptics_service.dart';
@@ -45,6 +46,7 @@ import '../services/saved_places_store.dart';
 import '../services/search_outcome_store.dart';
 import '../services/street_names.dart';
 import '../services/voice_guidance_service.dart';
+import '../widgets/park_curb_spots.dart';
 import '../widgets/park_about_sheet.dart';
 import '../widgets/park_insights.dart';
 import '../widgets/park_nav_banner.dart';
@@ -115,7 +117,10 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   late final MapCameraAnimator _camera;
   final _searchController = TextEditingController();
   final _searchFocusNode = FocusNode();
-  final LayerHitNotifier<ParkingSpot> _legalHitNotifier = ValueNotifier(null);
+
+  /// Carte « Places » : filtre choisi et rendu compact quand on dézoome.
+  CurbSpotFilter _spotFilter = CurbSpotFilter.all;
+  bool _spotsCompact = false;
 
   late final ParkingMapController _controller;
   late final LocationService _locationService;
@@ -226,8 +231,11 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   List<Marker>? _memoStaticMarkers;
   (Object?, Object?, Object?, Object?, _MapLayerMode, ParkRadarColors, Object?)?
   _memoStaticMarkersKey;
-  List<Polyline<ParkingSpot>>? _memoLegal;
-  (Object?, ParkRadarColors, double)? _memoLegalKey;
+  Map<CurbSpotFilter, int>? _memoSpotCounts;
+  (Object?, TariffVehicle, bool, int)? _memoSpotCountsKey;
+  List<Marker>? _memoSpotMarkers;
+  (Object?, CurbSpotFilter, bool, TariffVehicle, bool, Object?, int)?
+  _memoSpotMarkersKey;
   bool _mapReady = false;
   bool _tileUnavailable = false;
 
@@ -341,7 +349,6 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       _ownedCityData?.close();
     }
     _mapController.dispose();
-    _legalHitNotifier.dispose();
     _searchController.dispose();
     _searchFocusNode.dispose();
     super.dispose();
@@ -378,6 +385,21 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
           rotation: 0,
         ),
       );
+    }
+    if (!previous.showLegalLayer && next.showLegalLayer) {
+      // Carte « Places » : on s'approche assez pour lire chaque pastille,
+      // autour de la destination. Un zoom déjà plus serré est respecté.
+      final destination = next.destination;
+      if (destination != null) {
+        _afterMapReady(() {
+          if (_mapController.camera.zoom >= _spotBadgeMinZoom) return;
+          _camera.animateTo(
+            center: _centerShowing(destination, _spotOpeningZoom),
+            zoom: _spotOpeningZoom,
+            rotation: 0,
+          );
+        });
+      }
     }
     // Recalcul en cours de guidage : on le dit (voix + bandeau) puis on
     // repart sur le nouvel itinéraire.
@@ -1738,8 +1760,12 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
           // Palier de largeur des traits selon le zoom : setState uniquement
           // au franchissement d'un palier (4 valeurs possibles).
           final base = _strokeBaseForZoom(camera.zoom);
-          if (base != _availabilityStrokeBase) {
-            setState(() => _availabilityStrokeBase = base);
+          final compact = camera.zoom < _spotBadgeMinZoom;
+          if (base != _availabilityStrokeBase || compact != _spotsCompact) {
+            setState(() {
+              _availabilityStrokeBase = base;
+              _spotsCompact = compact;
+            });
           }
           if (hasGesture &&
               (_cameraFollowing || _overview) &&
@@ -1756,14 +1782,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         if (mode == _MapLayerMode.availability)
           PolylineLayer(polylines: _availabilityPolylinesMemo(state, colors)),
         if (mode == _MapLayerMode.legal)
-          GestureDetector(
-            onTap: _openTouchedLegalSpot,
-            child: PolylineLayer<ParkingSpot>(
-              hitNotifier: _legalHitNotifier,
-              minimumHitbox: ParkRadarSizes.minimumTouchTarget / 2,
-              polylines: _legalPolylinesMemo(state, colors),
-            ),
-          ),
+          MarkerLayer(rotate: true, markers: _spotMarkersMemo(state)),
         if (mode == _MapLayerMode.route) ...[
           PolylineLayer(polylines: _loopPolylinesMemo(state, colors)),
           if (state.route != null)
@@ -1939,20 +1958,134 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     return _memoLoopOnly!;
   }
 
-  List<Polyline<ParkingSpot>> _legalPolylinesMemo(
-    ParkingMapState state,
-    ParkRadarColors colors,
-  ) {
+  /// En deçà de ce zoom, les pastilles deviennent de simples points : à
+  /// l'échelle d'un quartier, des centaines d'étiquettes se chevaucheraient.
+  static const double _spotBadgeMinZoom = 17.2;
+
+  /// Zoom d'ouverture de la carte « Places ».
+  static const double _spotOpeningZoom = 17.6;
+
+  TariffVehicle get _tariffVehicle => _settings.vehicle.tariffVehicle;
+
+  /// Emplacements à montrer sous le filtre courant.
+  List<ParkingSpot> _visibleSpots(ParkingMapState state, DateTime now) => [
+    for (final spot in state.parisSpots)
+      if (curbSpotMatches(
+        spot,
+        _spotFilter,
+        now,
+        vehicle: _tariffVehicle,
+        hasDisabledPermit: _settings.hasPmrPermit,
+      ))
+        spot,
+  ];
+
+  List<Marker> _spotMarkersMemo(ParkingMapState state) {
+    final now = DateTime.now();
+    // Le statut d'une place change à heure fixe (7 h, 9 h, 20 h) : un
+    // recalcul par quart d'heure suffit.
+    final slot = now.millisecondsSinceEpoch ~/ (15 * 60 * 1000);
+    final tariff = state.insights?.tariff;
+    final key = (
+      state.parisSpots,
+      _spotFilter,
+      _spotsCompact,
+      _tariffVehicle,
+      _settings.hasPmrPermit,
+      tariff,
+      slot,
+    );
+    final previous = _memoSpotMarkersKey;
     final fresh =
-        _memoLegalKey == null ||
-        !identical(_memoLegalKey!.$1, state.parisSpots) ||
-        !identical(_memoLegalKey!.$2, colors) ||
-        _memoLegalKey!.$3 != _availabilityStrokeBase;
+        previous == null ||
+        !identical(previous.$1, key.$1) ||
+        previous.$2 != key.$2 ||
+        previous.$3 != key.$3 ||
+        previous.$4 != key.$4 ||
+        previous.$5 != key.$5 ||
+        !identical(previous.$6, key.$6) ||
+        previous.$7 != key.$7;
     if (fresh) {
-      _memoLegal = _legalPolylines(state, colors);
-      _memoLegalKey = (state.parisSpots, colors, _availabilityStrokeBase);
+      _memoSpotMarkers = _spotMarkers(state, now);
+      _memoSpotMarkersKey = key;
     }
-    return _memoLegal!;
+    return _memoSpotMarkers!;
+  }
+
+  List<Marker> _spotMarkers(ParkingMapState state, DateTime now) {
+    final compact = _spotsCompact;
+    return [
+      for (final spot in _visibleSpots(state, now))
+        _spotMarker(spot, now, compact: compact),
+    ];
+  }
+
+  Marker _spotMarker(ParkingSpot spot, DateTime now, {required bool compact}) {
+    final kind = curbSpotKind(spot);
+    final status = curbSpotStatus(
+      spot,
+      now,
+      vehicle: _tariffVehicle,
+      hasDisabledPermit: _settings.hasPmrPermit,
+      tariff: _controller.state.insights?.tariff,
+    );
+    final places = spot.capacity;
+    return Marker(
+      point: spot.anchor,
+      width: compact ? 28 : 84,
+      height: compact ? 28 : 36,
+      child: Center(
+        child: Semantics(
+          button: true,
+          label: [
+            if (places != null) '$places place${places > 1 ? 's' : ''}',
+            kind.label,
+            status.headline,
+          ].join(', '),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => unawaited(_openSpot(spot)),
+            child: Padding(
+              padding: const EdgeInsets.all(6),
+              child: ExcludeSemantics(
+                child: ParkSpotBadge(
+                  kind: kind,
+                  access: status.access,
+                  places: places,
+                  compact: compact,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Fiche d'un emplacement touché sur la carte « Places ».
+  Future<void> _openSpot(ParkingSpot spot) {
+    final street = spot.streetName;
+    final label = street == null ? 'Place' : prettyStreetName(street);
+    return showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheetContext) => ParkSpotSheet(
+        spot: spot,
+        now: DateTime.now(),
+        vehicle: _tariffVehicle,
+        hasDisabledPermit: _settings.hasPmrPermit,
+        tariff: _controller.state.insights?.tariff,
+        onGo: () {
+          Navigator.pop(sheetContext);
+          unawaited(_startDirectGuidance(spot.anchor, label));
+        },
+        onPay: () {
+          Navigator.pop(sheetContext);
+          unawaited(_openPayment());
+        },
+      ),
+    );
   }
 
   List<Marker> _staticMarkersMemo(
@@ -2064,122 +2197,6 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       borderStrokeWidth: emphasized ? 3.0 : 2.0,
       borderColor: colors.mapCasing,
       color: fill,
-    );
-  }
-
-  List<Polyline<ParkingSpot>> _legalPolylines(
-    ParkingMapState state,
-    ParkRadarColors colors,
-  ) {
-    return [
-      for (final spot in state.parisSpots)
-        Polyline(
-          points: spot.points,
-          // « La rue s'épaissit en approchant » : mêmes paliers de zoom que
-          // la disponibilité, +1.5 car cette couche est l'objet inspecté du
-          // mode (elle doit dominer et rester touchable).
-          strokeWidth: _availabilityStrokeBase + 1.5,
-          borderStrokeWidth: 2,
-          borderColor: colors.mapCasing,
-          color: _legalColor(spot.regime, colors),
-          pattern: _legalPattern(spot.regime),
-          hitValue: spot,
-        ),
-    ];
-  }
-
-  Color _legalColor(ParkingRegime regime, ParkRadarColors colors) {
-    return switch (regime) {
-      ParkingRegime.payant => colors.brand,
-      ParkingRegime.gratuit => colors.success.foreground,
-      ParkingRegime.resident => colors.confidenceLow.foreground,
-      ParkingRegime.interdit => colors.danger.foreground,
-      ParkingRegime.moto ||
-      ParkingRegime.velo ||
-      ParkingRegime.livraison ||
-      ParkingRegime.handicap ||
-      ParkingRegime.taxi ||
-      ParkingRegime.autocar => colors.warning.foreground,
-      ParkingRegime.autre => colors.neutral.foreground,
-    };
-  }
-
-  StrokePattern _legalPattern(ParkingRegime regime) {
-    return switch (regime) {
-      ParkingRegime.payant => const StrokePattern.solid(),
-      ParkingRegime.gratuit => const StrokePattern.dotted(spacingFactor: 2.2),
-      ParkingRegime.resident => StrokePattern.dashed(segments: const [12, 4]),
-      ParkingRegime.interdit => const StrokePattern.dotted(spacingFactor: 1.4),
-      ParkingRegime.autre => const StrokePattern.solid(),
-      _ => StrokePattern.dashed(segments: const [4, 5]),
-    };
-  }
-
-  void _openTouchedLegalSpot() {
-    final hits = _legalHitNotifier.value?.hitValues;
-    if (hits == null || hits.isEmpty || !mounted) return;
-    unawaited(_showLegalSpotDetails(hits.first));
-  }
-
-  Future<void> _showLegalSpotDetails(ParkingSpot spot) {
-    final capacity = switch ((spot.capacity, spot.capacitySource)) {
-      (final int count, ParkingCapacitySource.actual) =>
-        '$count place${count > 1 ? 's' : ''} relevée${count > 1 ? 's' : ''}',
-      (final int count, ParkingCapacitySource.calculated) =>
-        '$count place${count > 1 ? 's' : ''} calculée${count > 1 ? 's' : ''} par la source',
-      (final int count, null) =>
-        '$count place${count > 1 ? 's' : ''} publiée${count > 1 ? 's' : ''}',
-      _ => 'Capacité non renseignée',
-    };
-    final updatedAt = spot.sourceUpdatedAt;
-    final sourceDate = updatedAt == null
-        ? 'Date de mise à jour non renseignée'
-        : 'Source mise à jour ${_formatSourceDate(updatedAt)} '
-              '(${_formatDataAge(DateTime.now().difference(updatedAt))})';
-    return showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: Padding(
-          key: const Key('legal-spot-details-sheet'),
-          padding: const EdgeInsets.fromLTRB(
-            ParkRadarSpacing.md,
-            0,
-            ParkRadarSpacing.md,
-            ParkRadarSpacing.lg,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                spot.regime.label,
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const SizedBox(height: ParkRadarSpacing.xs),
-              Text(
-                spot.streetName == null
-                    ? 'Voie non renseignée'
-                    : prettyStreetName(spot.streetName!),
-              ),
-              const SizedBox(height: ParkRadarSpacing.xs),
-              Text(capacity),
-              Text(sourceDate),
-              if (spot.rawLabel case final rawLabel?)
-                Text(
-                  'Régime source : $rawLabel',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              const SizedBox(height: ParkRadarSpacing.sm),
-              Text(
-                'Inventaire Ville de Paris. Vérifiez toujours la '
-                'signalisation présente sur place.',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 
@@ -2458,16 +2475,48 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         ),
       );
     }
-    for (final garage in insights.publicGarages.take(10)) {
+    // Parkings couverts ouverts au public de passage : le prix publié de la
+    // première heure (grille moto en deux-roues) se lit sur la carte, sans
+    // ouvrir la fiche. Un parking sans prix publié n'affiche que « P ».
+    final moto = _tariffVehicle == TariffVehicle.motorbike;
+    for (final garage in insights.publicGarages.take(16)) {
+      final price = garage.isFree
+          ? null
+          : garage.priceAt(const Duration(hours: 1), moto: moto);
+      final priceLabel = garage.isFree
+          ? 'gratuit'
+          : price == null
+          ? null
+          : formatEuros(price);
       markers.add(
-        badge(
+        Marker(
           point: garage.position,
-          label: 'Parking couvert ${garage.name}',
-          icon: Icons.local_parking,
-          background: const Color(0xFF1D63ED),
-          foreground: Colors.white,
-          section: InsightSection.garages,
-          shape: BoxShape.rectangle,
+          width: 104,
+          height: 44,
+          child: Semantics(
+            button: true,
+            label: [
+              'Parking couvert ${garage.name}',
+              ?garage.operatorLabel,
+              if (garage.isFree)
+                'gratuit'
+              else if (price != null)
+                '${formatEuros(price)} la première heure',
+            ].join(', '),
+            child: ExcludeSemantics(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () =>
+                    unawaited(_openInsightSheet(InsightSection.garages)),
+                child: Center(
+                  child: _GaragePill(
+                    priceLabel: priceLabel,
+                    casing: colors.mapCasing,
+                  ),
+                ),
+              ),
+            ),
+          ),
         ),
       );
     }
@@ -2596,8 +2645,17 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     // Pinch et double-tap zoom sont actifs par défaut dans flutter_map :
     // aucun bouton de zoom nécessaire, comme Waze/Apple Plans.
     final guiding = state.phase == ParkingMapPhase.guiding;
+    // Le bouton « Places » reste proposé sans destination : il montre
+    // alors les places autour de la position actuelle. Pas quand la voiture
+    // est déjà garée : la colonne de boutons ne doit pas descendre sous la
+    // fiche.
+    final spotsAroundMe =
+        state.parisSpots.isEmpty &&
+        state.destination == null &&
+        state.parkedPosition == null &&
+        state.phase == ParkingMapPhase.idle;
     final showLegalToggle =
-        state.parisSpots.isNotEmpty &&
+        (state.parisSpots.isNotEmpty || spotsAroundMe) &&
         state.phase != ParkingMapPhase.preview &&
         !guiding;
     return Align(
@@ -2652,15 +2710,21 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                     transitionBuilder: (child, animation) =>
                         ScaleTransition(scale: animation, child: child),
                     child: Icon(
-                      state.showLegalLayer ? Icons.rule : Icons.rule_outlined,
+                      state.showLegalLayer
+                          ? Icons.local_parking
+                          : Icons.local_parking_outlined,
                       key: ValueKey<bool>(state.showLegalLayer),
                     ),
                   ),
-                  tooltip: state.showLegalLayer
+                  tooltip: spotsAroundMe
+                      ? 'Voir les places autour de moi'
+                      : state.showLegalLayer
                       ? 'Afficher les estimations'
-                      : 'Afficher la réglementation',
+                      : 'Afficher les places une par une',
                   active: state.showLegalLayer,
-                  onPressed: _controller.toggleLegalLayer,
+                  onPressed: spotsAroundMe
+                      ? () => unawaited(_showSpotsAroundMe())
+                      : _controller.toggleLegalLayer,
                 ),
               ),
             ],
@@ -2923,6 +2987,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   }
 
   Widget _buildLegend(_MapLayerMode mode) {
+    if (mode == _MapLayerMode.legal) return _buildSpotFilterBar();
     final colors = context.parkRadarColors;
     final entries = switch (mode) {
       // La légende reflète la hiérarchie réelle : même couleur ET même
@@ -2948,17 +3013,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
           strokeWidth: 5,
         ),
       ],
-      _MapLayerMode.legal => [
-        _LegendEntry('Payant', colors.brand, _LineKind.solid),
-        _LegendEntry('Gratuit', colors.success.foreground, _LineKind.dotted),
-        _LegendEntry(
-          'Résident',
-          colors.confidenceLow.foreground,
-          _LineKind.dashed,
-        ),
-        _LegendEntry('Réservé', colors.warning.foreground, _LineKind.dashed),
-        _LegendEntry('Interdit', colors.danger.foreground, _LineKind.dotted),
-      ],
+      _MapLayerMode.legal => const <_LegendEntry>[],
     };
     return ParkGlass(
       borderRadius: ParkRadarRadii.pill,
@@ -2979,20 +3034,84 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                 for (final entry in entries) _LegendItem(entry: entry),
               ],
             ),
-            if (mode == _MapLayerMode.legal) ...[
-              const SizedBox(height: 2),
-              Text(
-                'Touchez une ligne pour les détails',
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  fontSize: 10,
-                  height: 1.2,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ],
           ],
         ),
       ),
+    );
+  }
+
+  /// Phrase sous les filtres : ce que la sélection veut dire à cette heure.
+  String? _spotCaption(
+    CurbSpotFilter filter,
+    Map<CurbSpotFilter, int> places,
+    DateTime now,
+  ) {
+    if (filter != CurbSpotFilter.free || _settings.hasPmrPermit) return null;
+    final paris = atParis(now);
+    final change = ParisStreetParkingRules.nextChange(paris);
+    final when = formatRelativeHour(change, paris);
+    if (ParisStreetParkingRules.isPaidAt(paris)) {
+      return (places[filter] ?? 0) == 0
+          ? 'Aucune place gratuite ici à cette heure · les places payantes '
+                'le deviennent à $when'
+          : 'Les places payantes deviennent gratuites à $when';
+    }
+    return 'Places payantes gratuites jusqu’à $when';
+  }
+
+  /// Nombre de places publiées par filtre, recalculé au plus une fois par
+  /// quart d'heure (le statut d'une place ne change qu'à heure fixe).
+  Map<CurbSpotFilter, int> _spotCounts(ParkingMapState state, DateTime now) {
+    final slot = now.millisecondsSinceEpoch ~/ (15 * 60 * 1000);
+    final key = (
+      state.parisSpots,
+      _tariffVehicle,
+      _settings.hasPmrPermit,
+      slot,
+    );
+    final previous = _memoSpotCountsKey;
+    if (previous == null ||
+        !identical(previous.$1, key.$1) ||
+        previous.$2 != key.$2 ||
+        previous.$3 != key.$3 ||
+        previous.$4 != key.$4) {
+      _memoSpotCounts = {
+        for (final filter in CurbSpotFilter.values)
+          filter: curbSpotPlaces(
+            state.parisSpots.where(
+              (spot) => curbSpotMatches(
+                spot,
+                filter,
+                now,
+                vehicle: _tariffVehicle,
+                hasDisabledPermit: _settings.hasPmrPermit,
+              ),
+            ),
+          ),
+      };
+      _memoSpotCountsKey = key;
+    }
+    return _memoSpotCounts!;
+  }
+
+  /// Filtres de la carte « Places », avec le nombre de places de chacun.
+  Widget _buildSpotFilterBar() {
+    final state = _controller.state;
+    final now = DateTime.now();
+    final places = _spotCounts(state, now);
+    final filters = curbSpotFiltersFor(_tariffVehicle);
+    final selected = filters.contains(_spotFilter)
+        ? _spotFilter
+        : CurbSpotFilter.all;
+    return ParkSpotFilterBar(
+      filters: filters,
+      selected: selected,
+      places: places,
+      caption: _spotCaption(selected, places, now),
+      onSelected: (filter) {
+        Haptics.selection();
+        setState(() => _spotFilter = filter);
+      },
     );
   }
 
@@ -3000,6 +3119,11 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final guiding = state.phase == ParkingMapPhase.guiding;
     final (panelKey, panel) = switch (state.phase) {
       ParkingMapPhase.guiding => ('guiding', _buildGuidingSheet(state)),
+      // Carte « Places » : un résumé court, pour laisser la carte visible.
+      _
+          when _layerMode(state) == _MapLayerMode.legal &&
+              state.parisSpots.isNotEmpty =>
+        ('spots', _buildSpotsPanel(state)),
       _ when state.parkedPosition != null && !_destinationOverParked => (
         'parked',
         _buildParkedPanel(state),
@@ -3053,6 +3177,71 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         ),
         child: KeyedSubtree(key: ValueKey(panelKey), child: panel),
       ),
+    );
+  }
+
+  /// Résumé de la carte « Places » : combien d'emplacements, ce qu'ils
+  /// coûtent à cette heure, et le rappel que c'est un inventaire.
+  Widget _buildSpotsPanel(ParkingMapState state) {
+    final theme = Theme.of(context);
+    final now = DateTime.now();
+    final paris = atParis(now);
+    final places = _spotCounts(state, now);
+    final paid = places[CurbSpotFilter.paid] ?? 0;
+    final free = places[CurbSpotFilter.free] ?? 0;
+    final disabled = places[CurbSpotFilter.disabled] ?? 0;
+    final change = formatRelativeHour(
+      ParisStreetParkingRules.nextChange(paris),
+      paris,
+    );
+    final hours = _settings.hasPmrPermit
+        ? 'Gratuit avec votre carte de stationnement.'
+        : ParisStreetParkingRules.isPaidAt(paris)
+        ? 'Stationnement payant jusqu’à $change.'
+        : 'Stationnement gratuit jusqu’à $change.';
+    String count(int value, String one, String many) =>
+        '$value ${value > 1 ? many : one}';
+    return Column(
+      key: const Key('spots-panel'),
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Places à proximité',
+                style: theme.textTheme.titleMedium,
+              ),
+            ),
+            TextButton(
+              onPressed: _controller.toggleLegalLayer,
+              child: const Text('Estimations'),
+            ),
+          ],
+        ),
+        Text(
+          [
+            count(paid, 'payante', 'payantes'),
+            count(free, 'gratuite', 'gratuites'),
+            count(disabled, 'PMR', 'PMR'),
+          ].join(' · '),
+          style: theme.textTheme.bodyLarge?.copyWith(
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(hours, style: theme.textTheme.bodyMedium),
+        const SizedBox(height: ParkRadarSpacing.xs),
+        Text(
+          'Emplacements recensés par la Ville de Paris : ils existent, mais '
+          'rien ne dit s’ils sont libres. Touchez une pastille pour le '
+          'détail.',
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
     );
   }
 
@@ -3149,6 +3338,28 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         ),
       ],
     );
+  }
+
+  /// Places autour de la position actuelle : elle devient la destination
+  /// (arrondie avant tout envoi, comme toute destination), puis la carte
+  /// « Places » s'ouvre. Rien n'est gardé dans les lieux récents.
+  Future<void> _showSpotsAroundMe() async {
+    final position = await _requestCurrentLocation();
+    if (position == null || !mounted) return;
+    if (!ParisParkingService.isInParis(position)) {
+      _showSnack('La carte des places couvre Paris intra-muros.');
+      return;
+    }
+    await _controller.selectDestination(
+      GeocodingResult(displayName: 'Autour de moi', location: position),
+    );
+    if (!mounted) return;
+    final state = _controller.state;
+    if (state.parisSpots.isEmpty) {
+      _showSnack('Aucun emplacement publié autour de vous pour le moment.');
+      return;
+    }
+    if (!state.showLegalLayer) _controller.toggleLegalLayer();
   }
 
   // ── Lieux enregistrés ────────────────────────────────────────────────────
@@ -3926,12 +4137,6 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     return '$prefix à ${parisArrival.hour.toString().padLeft(2, '0')} h';
   }
 
-  String _formatSourceDate(DateTime value) {
-    final parisDate = atParis(value);
-    return 'le ${parisDate.day.toString().padLeft(2, '0')}/'
-        '${parisDate.month.toString().padLeft(2, '0')}/${parisDate.year}';
-  }
-
   String _formatDataAge(Duration age) {
     final safeAge = age.isNegative ? Duration.zero : age;
     if (safeAge.inDays >= 730) return 'il y a ${safeAge.inDays ~/ 365} ans';
@@ -4013,6 +4218,67 @@ class _ParkingNoteDialogState extends State<_ParkingNoteDialog> {
 }
 
 enum _MapLayerMode { availability, legal, route }
+
+/// Repère d'un parking couvert : « P » et, s'il est publié, le prix de la
+/// première heure.
+class _GaragePill extends StatelessWidget {
+  const _GaragePill({required this.priceLabel, required this.casing});
+
+  /// « 5,20 € », « gratuit », ou null si aucun prix n'est publié.
+  final String? priceLabel;
+  final Color casing;
+
+  @override
+  Widget build(BuildContext context) {
+    const fill = Color(0xFF1D63ED);
+    return Container(
+      height: 28,
+      padding: EdgeInsets.symmetric(horizontal: priceLabel == null ? 8 : 7),
+      decoration: BoxDecoration(
+        color: fill,
+        borderRadius: const BorderRadius.all(Radius.circular(8)),
+        border: Border.all(color: casing, width: 2),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x40000000),
+            blurRadius: 5,
+            offset: Offset(0, 2),
+          ),
+        ],
+      ),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'P',
+              style: TextStyle(
+                fontSize: 15,
+                height: 1,
+                fontWeight: FontWeight.w900,
+                color: Colors.white,
+              ),
+            ),
+            if (priceLabel != null) ...[
+              const SizedBox(width: 5),
+              Text(
+                priceLabel!,
+                style: const TextStyle(
+                  fontSize: 12,
+                  height: 1,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 enum _AvailabilityLevel { low, medium, high }
 

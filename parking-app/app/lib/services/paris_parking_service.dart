@@ -40,10 +40,45 @@ class ParkingSpot {
     this.sourceId,
     this.sourceUpdatedAt,
     this.sourceUpdatedField,
+    this.position,
+    this.primaryRegime,
+    this.detailedRegime,
+    this.layout,
+    this.houseNumber,
+    this.arrondissement,
+    this.residentialZone,
+    this.surveyedAt,
   });
 
   final ParkingRegime regime;
   final List<LatLng> points;
+
+  /// Point publié de l'emplacement (la Ville publie un point par
+  /// emplacement, pas son tracé). Null si la géométrie est d'un autre type.
+  final LatLng? position;
+
+  /// `regpri` et `regpar` bruts : « PAYANT MIXTE » / « Mixte Marché ».
+  final String? primaryRegime;
+  final String? detailedRegime;
+
+  /// `typsta` : « Longitudinal », « Epi », « Bataille ».
+  final String? layout;
+
+  /// Numéro de voie le plus proche (`numvoie` + complément), ou null.
+  final String? houseNumber;
+
+  /// Arrondissement (1 à 20), ou null.
+  final int? arrondissement;
+
+  /// Zone résidentielle (`zoneres`, ex. « 11H »), ou null.
+  final String? residentialZone;
+
+  /// Date du relevé sur le terrain (`datereleve`), ou null.
+  final DateTime? surveyedAt;
+
+  /// Où poser l'emplacement sur la carte : le point publié, sinon le
+  /// premier point du tracé.
+  LatLng get anchor => position ?? points.first;
 
   /// Libellé brut renvoyé par l'open data (pour affichage / debug).
   final String? rawLabel;
@@ -224,6 +259,14 @@ class ParisParkingService {
                 sourceId: sourceId,
                 sourceUpdatedAt: sourceUpdate.date,
                 sourceUpdatedField: sourceUpdate.field,
+                position: _extractPoint(record['geo_shape']),
+                primaryRegime: _cleanField(record['regpri']),
+                detailedRegime: _cleanField(record['regpar']),
+                layout: _cleanField(record['typsta']),
+                houseNumber: _extractHouseNumber(record),
+                arrondissement: _extractArrondissement(record),
+                residentialZone: _cleanField(record['zoneres']),
+                surveyedAt: _extractDay(record['datereleve']),
               ),
             );
           }
@@ -254,6 +297,54 @@ class ParisParkingService {
   void dispose() => close();
 
   // ── Parsing tolérant ────────────────────────────────────────────────────
+
+  String? _cleanField(Object? raw) {
+    if (raw is! String) return null;
+    final text = raw.trim();
+    return text.isEmpty ? null : text;
+  }
+
+  /// Point publié d'un emplacement ; null pour toute autre géométrie.
+  LatLng? _extractPoint(Object? geoShape) {
+    if (geoShape is! Map) return null;
+    final geometry = geoShape['geometry'] is Map
+        ? geoShape['geometry'] as Map
+        : geoShape;
+    if (geometry['type'] != 'Point') return null;
+    final coordinates = geometry['coordinates'];
+    if (coordinates is! List || coordinates.length < 2) return null;
+    final longitude = coordinates[0];
+    final latitude = coordinates[1];
+    if (longitude is! num || latitude is! num) return null;
+    if (latitude < -90 || latitude > 90) return null;
+    if (longitude < -180 || longitude > 180) return null;
+    return LatLng(latitude.toDouble(), longitude.toDouble());
+  }
+
+  /// « 2 », « 12 bis » ; null si la source ne publie pas de numéro (0).
+  String? _extractHouseNumber(Map<String, dynamic> record) {
+    final number = _positiveInt(record['numvoie']);
+    if (number == null) return null;
+    final complement = _cleanField(record['compnumvoie'])?.toLowerCase();
+    return complement == null ? '$number' : '$number $complement';
+  }
+
+  int? _extractArrondissement(Map<String, dynamic> record) {
+    final value = _positiveInt(record['arrond']);
+    return value != null && value <= 20 ? value : null;
+  }
+
+  /// Jour civil « AAAA-MM-JJ », à minuit UTC ; null si illisible.
+  DateTime? _extractDay(Object? raw) {
+    if (raw is! String) return null;
+    final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2})').firstMatch(raw.trim());
+    if (match == null) return null;
+    final year = int.parse(match.group(1)!);
+    final month = int.parse(match.group(2)!);
+    final day = int.parse(match.group(3)!);
+    final date = DateTime.utc(year, month, day);
+    return date.month == month && date.day == day ? date : null;
+  }
 
   /// Cherche le libellé de régime dans plusieurs champs candidats.
   String? _extractLabel(Map<String, dynamic> r) {

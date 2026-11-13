@@ -28,6 +28,63 @@ Les chemins sont relatifs à `parking-app/app/` sauf mention contraire.
 
 ---
 
+## 0. Mise à jour 1.4.0 (13 novembre 2026, soir)
+
+Le reste de ce document décrit la 1.3.0 ; ses numéros de ligne datent de ce
+relevé. La 1.4.0 ne contacte **aucun nouvel hôte**. Ce qui change :
+
+| Sujet | Ce qui change | Ce qui sort de l'appareil |
+|---|---|---|
+| Carte « Places » (un repère par emplacement) | lecture plus complète des enregistrements déjà téléchargés de `stationnement-voie-publique-emplacements` (point, régimes `regpri` / `regpar`, `typsta`, numéro de voie, arrondissement, `zoneres`, `datereleve`) — `lib/services/paris_parking_service.dart`, logique dans `lib/services/curb_spot_rules.dart` | rien de plus : même requête qu'en 1.3.0 |
+| « Voir les places autour de moi » | sur un toucher explicite, la position actuelle devient la destination (`_showSpotsAroundMe`, `lib/screens/map_screen.dart`) | la position, **arrondie comme toute destination** (4 décimales, environ 11 m) vers Overpass et Paris Data ; elle n'est pas rangée dans les lieux récents |
+| Marchés | la requête `marches-decouverts` demande en plus le champ `geo_shape` (emprise) — `_marketFields`, `lib/services/paris_city_data_service.dart` | rien de plus : même filtre, même centre arrondi |
+| Alerte marché de la voiture garée | la distance voiture → emprise est calculée **sur l'appareil** au moment de se garer (`ParkedMarket.near`, `lib/services/parking_timer_store.dart`), à partir des marchés déjà chargés autour de la destination | rien : la position de la voiture n'est envoyée nulle part pour ce calcul |
+| Rappel « marché » (iOS) | notification locale la veille à 19 h, identifiant `parkradar.market.eve`, programmée sur demande (`ios/Runner/AppDelegate.swift`) | rien : notification locale, aucun serveur |
+| Parkings couverts | exploitant, grille complète, page de l'exploitant, lues dans `stationnement-en-ouvrage` ; complément OpenStreetMap par Overpass (`lib/services/osm_parking_service.dart`) | une requête Overpass de plus au choix d'une destination, **même hôte, même centre arrondi à 4 décimales** |
+
+Ce qui reste sur l'appareil en plus (clé `parking_timer_v1`, effacée en
+libérant la place ou par « Effacer mes données locales ») : les marchés
+proches de la voiture (nom, jours, horaires, distance arrondie au mètre) et
+l'heure du rappel « marché » demandé. L'emprise elle-même n'est pas
+conservée.
+
+Règles affichées et leur source, vérifiées le 13/11/2026 :
+
+- zones de livraison partagées ouvertes à tous de 20 h à 7 h, le dimanche et
+  les jours fériés ; zones à double ligne réservées en permanence ; voies
+  rotatives sans tarif résident — Ville de Paris, « FAQ stationnement »
+  (`https://www.paris.fr/pages/stationnement-foire-aux-questions-7571`) [S] ;
+- zone tarifaire par arrondissement (1er au 11e : zone 1 ; 12e au 20e :
+  zone 2) — relevée sur les vingt arrondissements en croisant un emplacement
+  de chacun avec le jeu `stationnement-sur-voie-publique-zones-tarifaires`
+  [O] ;
+- géométrie de l'inventaire : un **point** par emplacement (55 enregistrements
+  sur 55 autour de la Bastille) [O] ; l'app pose donc un repère par
+  emplacement et n'en dessine pas le tracé.
+
+Parkings privés OpenStreetMap, ce qu'il faut savoir :
+
+- la requête part vers le même hôte Overpass que les rues, avec le même
+  centre arrondi ; le service attend sa réponse 3 secondes, puis affiche les
+  parkings de la Ville sans elle (`osmPatience`,
+  `lib/services/paris_city_data_service.dart`) ; si elle arrive ensuite, une
+  unique relecture 15 secondes plus tard la fait apparaître
+  (`insightsRetryDelay`, `lib/controllers/parking_map_controller.dart`) ;
+- mesure du 13/11/2026 vers 19 h 10 [O] : le serveur public a répondu en 27 à
+  44 secondes à trois requêtes (parkings et rues) et par une erreur 502 à une
+  quatrième. Ce soir-là, les parkings privés ne se sont donc pas affichés dans
+  l'app ; les parkings concédés de la Ville (Indigo, Saemes, SAGS, Q-Park…),
+  eux, viennent de Paris Data et s'affichent. Ce serveur public n'offre
+  aucune garantie : voir § 8.1.
+
+Non vérifié : aucune capture du trafic réseau d'un appareil ; le rappel
+« marché » n'a été observé que sur simulateur iOS (bannière affichée par le
+système, journaux SpringBoard) ; l'affichage des parkings privés
+OpenStreetMap dans l'app n'a pas été observé (serveur trop lent ce soir-là),
+seulement leur lecture sur une réponse réelle enregistrée.
+
+---
+
 ## 1. Vue d'ensemble
 
 | # | Destinataire (hôte) | Ce qui part | Quand | Précision |

@@ -90,6 +90,88 @@ void main() {
     expect(regimes, isNot(contains(ParkingRegime.autre)));
   });
 
+  test(
+    'enregistrement réel : point, régime détaillé, numéro, relevé',
+    () async {
+      // Enregistrement relevé sur l'API de la Ville le 13/11/2026 (abrégé).
+      final service = ParisParkingService(
+        client: mockReturning({
+          'results': [
+            {
+              'regpri': '2 ROUES',
+              'regpar': 'Motos payant Mixte',
+              'typsta': 'Bataille',
+              'arrond': 11,
+              'placal': 5,
+              'plarel': 5,
+              'zoneres': '11G',
+              'numvoie': 2,
+              'typevoie': 'RUE',
+              'nomvoie': 'AMELOT',
+              'compnumvoie': null,
+              'mtlast_edit_date_field': '2023-06-22',
+              'datereleve': '2022-08-31',
+              'geo_shape': {
+                'type': 'Feature',
+                'geometry': {
+                  'type': 'Point',
+                  'coordinates': [2.3693967347072653, 48.85532979256698],
+                },
+                'properties': <String, dynamic>{},
+              },
+            },
+            {
+              'regpri': 'PAYANT MIXTE',
+              'regpar': 'Mixte',
+              'arrond': 0,
+              'numvoie': 12,
+              'compnumvoie': 'BIS',
+              'datereleve': '2022-02-31',
+              'geo_shape': {
+                'type': 'Feature',
+                'geometry': {
+                  'type': 'LineString',
+                  'coordinates': [
+                    [2.3522, 48.8566],
+                    [2.3530, 48.8566],
+                  ],
+                },
+              },
+            },
+          ],
+        }),
+      );
+      final spots = await service.fetchSpots(paris);
+      expect(spots, hasLength(2));
+
+      final moto = spots.first;
+      expect(
+        moto.position,
+        const LatLng(48.85532979256698, 2.3693967347072653),
+      );
+      expect(moto.anchor, moto.position);
+      expect(moto.primaryRegime, '2 ROUES');
+      expect(moto.detailedRegime, 'Motos payant Mixte');
+      expect(moto.layout, 'Bataille');
+      expect(moto.houseNumber, '2');
+      expect(moto.arrondissement, 11);
+      expect(moto.residentialZone, '11G');
+      expect(moto.capacity, 5);
+      expect(moto.surveyedAt, DateTime.utc(2022, 8, 31));
+      expect(moto.streetName, 'RUE AMELOT');
+
+      // Tracé sans point publié : l'ancre est le début du tracé ; un
+      // arrondissement ou une date impossibles sont écartés.
+      final line = spots.last;
+      expect(line.position, isNull);
+      expect(line.anchor, const LatLng(48.8566, 2.3522));
+      expect(line.houseNumber, '12 bis');
+      expect(line.arrondissement, isNull);
+      expect(line.surveyedAt, isNull);
+      expect(line.layout, isNull);
+    },
+  );
+
   test('gère MultiLineString', () async {
     final service = ParisParkingService(
       client: mockReturning({

@@ -5,7 +5,8 @@
 //
 // Ce fichier ne contient que des modèles immuables et de la logique pure :
 // aucun appel réseau, aucune règle qui ne figure pas dans la donnée publiée.
-// Le chargement est assuré par `ParisCityDataService`.
+// Le chargement est assuré par `ParisCityDataService` ; les parkings privés
+// hors concession viennent d'OpenStreetMap (`OsmParkingService`).
 
 import 'dart:math' as math;
 
@@ -14,8 +15,10 @@ import 'package:timezone/timezone.dart' as timezone;
 
 import '../services/paris_time.dart';
 
-/// Sources officielles agrégées dans [CityInsights].
+/// Sources agrégées dans [CityInsights] : les jeux officiels de la Ville,
+/// plus OpenStreetMap pour les parkings privés.
 enum CityDataSource {
+  /// Parkings concédés de la Ville (jeu `stationnement-en-ouvrage`).
   garages,
   charging,
   roadworks,
@@ -24,6 +27,12 @@ enum CityDataSource {
   restrictedZones,
   residentialSector,
   meters,
+
+  /// Parkings privés hors concession, relevés dans OpenStreetMap. Quand
+  /// cette source manque, [CityInsights.garages] ne contient que les
+  /// parkings de la Ville. (Ajoutée en dernier : l'ordre des sources
+  /// officielles est inchangé.)
+  osmGarages,
 }
 
 /// Catégorie de véhicule visiteur de la grille tarifaire de voirie.
@@ -62,7 +71,40 @@ enum ChargingPointStatus {
 
 // ── Parkings en ouvrage ────────────────────────────────────────────────────
 
-/// Parking couvert du jeu `stationnement-en-ouvrage`.
+/// Provenance d'un parking couvert.
+enum GarageSource {
+  /// Jeu `stationnement-en-ouvrage` de la Ville de Paris : parcs concédés.
+  parisData,
+
+  /// OpenStreetMap (via Overpass) : parkings privés, hors concession. Les
+  /// contributeurs n'y publient presque jamais de tarif.
+  openStreetMap,
+}
+
+/// Palier d'une grille tarifaire : prix TOTAL publié pour une durée de
+/// stationnement (ce n'est pas un prix à l'heure).
+class GarageRate {
+  const GarageRate(this.duration, this.price);
+
+  final Duration duration;
+
+  /// Prix en euros TTC pour [duration].
+  final double price;
+
+  @override
+  bool operator ==(Object other) =>
+      other is GarageRate && other.duration == duration && other.price == price;
+
+  @override
+  int get hashCode => Object.hash(duration, price);
+
+  @override
+  String toString() => 'GarageRate(${duration.inMinutes} min, $price €)';
+}
+
+/// Parking couvert : parc concédé du jeu `stationnement-en-ouvrage` de la
+/// Ville de Paris, ou parking privé relevé dans OpenStreetMap (voir
+/// [source]).
 class ParkingGarage {
   const ParkingGarage({
     required this.id,
@@ -88,18 +130,41 @@ class ParkingGarage {
     this.isParkAndRide = false,
     this.notes = const [],
     this.sourceUpdatedAt,
+    this.source = GarageSource.parisData,
+    this.isSubscribersOnly = false,
+    this.isCustomersOnly = false,
+    this.bikeSpaces,
+    this.carRates = const [],
+    this.motorbikeRates = const [],
+    this.motorbikePassHourly,
+    this.monthlyResident,
+    this.monthlyNonResident,
+    this.ratesDate,
   });
+
+  /// Deux fiches à moins de cette distance décrivent le même ouvrage.
+  static const double duplicateRadiusMeters = 80;
+
+  /// Au-delà, un même nom ou une même page web ne suffit plus à conclure
+  /// qu'il s'agit du même ouvrage.
+  static const double sameNameMaxDistanceMeters = 500;
 
   final String id;
   final String name;
   final String? address;
   final LatLng position;
 
-  /// Vrai si `type_usagers` vaut « tous ». Les parcs « abonnés » ne sont pas
-  /// accessibles à un visiteur de passage.
+  /// Vrai si le parc accueille le public de passage : `type_usagers` vaut
+  /// « tous » (Paris Data) ou `access` vaut `yes` / `permissive`
+  /// (OpenStreetMap). Faux pour un parc réservé aux abonnés
+  /// ([isSubscribersOnly]) ou aux clients ([isCustomersOnly]), et quand
+  /// l'accès n'est pas précisé.
   final bool isPublic;
 
-  /// Vrai si le champ `gratuit` vaut 1.
+  /// Vrai si le champ `gratuit` vaut 1 (Paris Data). Jamais déduit
+  /// d'OpenStreetMap : un `fee=no` de contributeur n'est pas assez fiable
+  /// (relevé du 13/11/2026 : un parc payant de la Ville y est noté gratuit)
+  /// et n'est repris que comme remarque dans [notes].
   final bool isFree;
 
   final int? totalSpaces;
@@ -121,10 +186,16 @@ class ParkingGarage {
   final double? price24h;
 
   /// Libellé d'ouverture tel que publié (« 24h / 24 », « 07h / 23h »,
-  /// « POUR ABONNES »).
+  /// « POUR ABONNES »). Pour OpenStreetMap : `opening_hours` brut.
   final String? hoursLabel;
+
+  /// Exploitant tel que publié (`deleg` : « INDIGO », « Q PARK »… ; ou
+  /// `operator` / `brand` d'OpenStreetMap). Pour l'affichage, voir
+  /// [operatorLabel].
   final String? operatorName;
   final String? phone;
+
+  /// Page de l'exploitant : uniquement http(s).
   final String? url;
   final bool isParkAndRide;
 
@@ -134,8 +205,217 @@ class ParkingGarage {
   /// Date métier `mis_a_jour` publiée par la source.
   final DateTime? sourceUpdatedAt;
 
+  /// Provenance de la fiche.
+  final GarageSource source;
+
+  /// Vrai si `type_usagers` vaut « abonnés » : le parc n'est PAS ouvert au
+  /// public de passage et ne doit jamais être proposé comme solution.
+  final bool isSubscribersOnly;
+
+  /// Vrai si OpenStreetMap indique `access=customers` : réservé aux clients
+  /// (hôtel, commerce, réservation en ligne).
+  final bool isCustomersOnly;
+
+  /// `nb_velo` : places de vélo.
+  final int? bikeSpaces;
+
+  /// Grille horaire voiture publiée, du palier le plus court au plus long
+  /// (15 min, 30 min, 1 h, 1 h 30, 2 h, 3 h, 4 h, 7 h … 12 h, 24 h). Vide si
+  /// rien n'est publié. Pour la grille effective, voir [rates].
+  final List<GarageRate> carRates;
+
+  /// Grille horaire deux-roues motorisé publiée (15 min, 30 min, 1 h, 24 h).
+  final List<GarageRate> motorbikeRates;
+
+  /// `pass_2rm_1h` : tarif horaire préférentiel réservé aux titulaires du
+  /// Pass 2RM. Jamais utilisé par [costFor].
+  final double? motorbikePassHourly;
+
+  /// Abonnements mensuels types (`abo_resident`, `abo_non_resident`).
+  final double? monthlyResident;
+  final double? monthlyNonResident;
+
+  /// Jour d'application de la grille horaire (`date_th`), jour civil de
+  /// Paris stocké à minuit UTC ; `null` si la source ne le publie pas.
+  final DateTime? ratesDate;
+
   /// Distance à vol d'oiseau, en mètres.
   double distanceTo(LatLng origin) => _distance(origin, position);
+
+  /// Exploitant prêt à afficher (« Indigo », « Saemes », « SAGS »,
+  /// « Q-Park »…) ; `null` s'il n'est pas publié.
+  String? get operatorLabel => operatorLabelFor(operatorName);
+
+  /// Faux quand la source annonce zéro place voiture ET zéro place moto
+  /// (cas réel : les vélostations du jeu de la Ville).
+  bool get hasMotorVehicleSpaces =>
+      !(totalSpaces == 0 && (motorbikeSpaces ?? 0) == 0);
+
+  /// Grille horaire publiée pour une voiture, ou pour un deux-roues motorisé
+  /// si [moto] est vrai, du palier le plus court au plus long. La grille
+  /// moto n'est jamais remplacée par la grille voiture.
+  List<GarageRate> rates({bool moto = false}) {
+    if (moto) return motorbikeRates;
+    if (carRates.isNotEmpty) return carRates;
+    // Fiche construite à la main avec les seuls champs historiques.
+    return _coherentRates([
+      if (price15min case final price?)
+        GarageRate(const Duration(minutes: 15), price),
+      if (price30min case final price?)
+        GarageRate(const Duration(minutes: 30), price),
+      if (price1h case final price?)
+        GarageRate(const Duration(hours: 1), price),
+      if (price2h case final price?)
+        GarageRate(const Duration(hours: 2), price),
+      if (price24h case final price?)
+        GarageRate(const Duration(hours: 24), price),
+    ], isFree: isFree);
+  }
+
+  /// Prix publié pour le palier exact [duration] (« 1 h », « 24 h »…) ;
+  /// `null` si ce palier n'est pas publié.
+  double? priceAt(Duration duration, {bool moto = false}) {
+    for (final rate in rates(moto: moto)) {
+      if (rate.duration == duration) return rate.price;
+    }
+    return null;
+  }
+
+  /// Plus petit palier publié couvrant un stationnement de [stay] ; `null`
+  /// si la grille ne va pas jusque-là, ou pour une durée négative.
+  GarageRate? rateCovering(Duration stay, {bool moto = false}) {
+    if (stay.isNegative) return null;
+    for (final rate in rates(moto: moto)) {
+      if (rate.duration >= stay) return rate;
+    }
+    return null;
+  }
+
+  /// Prix publié du plus petit palier couvrant [stay], en euros : 0 pour un
+  /// parc que la Ville déclare gratuit, `null` si la grille ne couvre pas la
+  /// durée (ou n'est pas publiée, cas des parkings OpenStreetMap).
+  ///
+  /// Rien n'est interpolé : entre deux paliers, c'est le prix du palier
+  /// SUPÉRIEUR qui est rendu (5 h → prix publié pour 7 h). C'est donc un
+  /// plafond, pas forcément le montant exact à payer.
+  double? costFor(Duration stay, {bool moto = false}) {
+    if (stay.isNegative) return null;
+    if (isFree) return 0;
+    return rateCovering(stay, moto: moto)?.price;
+  }
+
+  /// Vrai si [other] désigne très probablement le même ouvrage : à moins de
+  /// [maxDistanceMeters], ou — dans un rayon de
+  /// [sameNameMaxDistanceMeters] — même page d'exploitant ou même nom une
+  /// fois normalisé (sans exploitants contradictoires).
+  bool isSameFacilityAs(
+    ParkingGarage other, {
+    double maxDistanceMeters = duplicateRadiusMeters,
+  }) {
+    final distance = distanceTo(other.position);
+    if (distance < maxDistanceMeters) return true;
+    if (distance > sameNameMaxDistanceMeters) return false;
+    final page = _pageKey(url);
+    if (page != null && page == _pageKey(other.url)) return true;
+    final key = _garageNameKey(name);
+    if (key.isEmpty || key != _garageNameKey(other.name)) return false;
+    final mine = operatorLabel;
+    final theirs = other.operatorLabel;
+    return mine == null || theirs == null || mine == theirs;
+  }
+
+  /// Nom d'exploitant prêt à afficher : marques connues normalisées
+  /// (« Q PARK » → « Q-Park », « REALPARK S.A. » → « Realpark »), nom tout
+  /// en capitales remis en casse de titre, autre valeur inchangée.
+  static String? operatorLabelFor(String? raw) {
+    final text = _text(raw);
+    if (text == null) return null;
+    final key = _fold(text).replaceAll(RegExp('[^a-z0-9]'), '');
+    if (key.isEmpty) return null;
+    if (key == 'sim') return 'SIM';
+    for (final MapEntry(key: prefix, value: label) in _operatorBrands.entries) {
+      if (key.startsWith(prefix)) return label;
+    }
+    if (text != text.toUpperCase()) return text;
+    return text
+        .split(RegExp(r'\s+'))
+        .map(
+          (word) => word.length <= 3 || word.contains('.')
+              ? word
+              : word[0] + word.substring(1).toLowerCase(),
+        )
+        .join(' ');
+  }
+
+  static const _operatorBrands = {
+    'indigo': 'Indigo',
+    'saemes': 'Saemes',
+    'sags': 'SAGS',
+    'qpark': 'Q-Park',
+    'interparking': 'Interparking',
+    'realpark': 'Realpark',
+    'effia': 'Effia',
+    'zenpark': 'Zenpark',
+    'onepark': 'Onepark',
+    'urbispark': 'Urbispark',
+  };
+
+  static const _carRateFields = <(Duration, String)>[
+    (Duration(minutes: 15), 'tf_15mn_e'),
+    (Duration(minutes: 30), 'tf_30mn_e'),
+    (Duration(hours: 1), 'tarif_1h'),
+    (Duration(minutes: 90), 'tf_1h30_e'),
+    (Duration(hours: 2), 'tarif_2h'),
+    (Duration(hours: 3), 'tarif_3h'),
+    (Duration(hours: 4), 'tarif_4h'),
+    (Duration(hours: 7), 'tf_7h_e'),
+    (Duration(hours: 8), 'tf_8h_e'),
+    (Duration(hours: 9), 'tf_9h_e'),
+    (Duration(hours: 10), 'tf_10h_e'),
+    (Duration(hours: 11), 'tf_11h_e'),
+    (Duration(hours: 12), 'tf_12h_e'),
+    (Duration(hours: 24), 'tarif_24h'),
+  ];
+
+  static const _motorbikeRateFields = <(Duration, String)>[
+    (Duration(minutes: 15), 'tf_15mn_mo'),
+    (Duration(minutes: 30), 'tf_30mn_mo'),
+    (Duration(hours: 1), 'tmoto_1ehe'),
+    (Duration(hours: 24), 'tf_24h_mot'),
+  ];
+
+  static List<GarageRate> _publishedRates(
+    Map<String, dynamic> record,
+    List<(Duration, String)> fields, {
+    required bool isFree,
+  }) {
+    return _coherentRates([
+      for (final (duration, field) in fields)
+        if (_amount(record[field]) case final price?)
+          GarageRate(duration, price),
+    ], isFree: isFree);
+  }
+
+  /// Écarte les paliers manifestement non renseignés, sans jamais en
+  /// corriger ni en inventer :
+  /// - un palier moins cher qu'un palier plus court (cas réel : 10 h, 11 h
+  ///   et 12 h publiés à 0 € après 9 h à 50,40 €) ;
+  /// - une grille entièrement à 0 € pour un parc qui n'est pas déclaré
+  ///   gratuit.
+  static List<GarageRate> _coherentRates(
+    List<GarageRate> rates, {
+    required bool isFree,
+  }) {
+    final kept = <GarageRate>[];
+    var highest = 0.0;
+    for (final rate in rates) {
+      if (rate.price < highest) continue;
+      highest = rate.price;
+      kept.add(rate);
+    }
+    if (!isFree && highest == 0) return const [];
+    return List.unmodifiable(kept);
+  }
 
   /// Retourne `null` si l'identité ou la position manque.
   static ParkingGarage? fromRecord(Map<String, dynamic> record) {
@@ -146,13 +426,15 @@ class ParkingGarage {
     final id = rawId ?? rawName;
     final name = rawName ?? rawId;
     if (id == null || name == null) return null;
+    final users = _fold(_text(record['type_usagers']) ?? '');
+    final isFree = _flag(record['gratuit']) ?? false;
     return ParkingGarage(
       id: id,
       name: name,
       position: position,
       address: _text(record['adresse']),
-      isPublic: _fold(_text(record['type_usagers']) ?? '') == 'tous',
-      isFree: _flag(record['gratuit']) ?? false,
+      isPublic: users == 'tous',
+      isFree: isFree,
       totalSpaces: _count(record['nb_places']),
       pmrSpaces: _count(record['nb_pmr']),
       evSpaces: _count(record['nb_voitures_electriques']),
@@ -168,10 +450,154 @@ class ParkingGarage {
       phone: _text(record['tel']),
       url: _httpUrl(record['url']),
       isParkAndRide: _flag(record['parc_relai']) ?? false,
-      notes: _textList(record['info']),
+      notes: _noteList(record['info']),
       sourceUpdatedAt: _instant(record['mis_a_jour']),
+      isSubscribersOnly: users.startsWith('abonn'),
+      bikeSpaces: _count(record['nb_velo']),
+      carRates: _publishedRates(record, _carRateFields, isFree: isFree),
+      motorbikeRates: _publishedRates(
+        record,
+        _motorbikeRateFields,
+        isFree: isFree,
+      ),
+      motorbikePassHourly: _positiveAmount(record['pass_2rm_1h']),
+      monthlyResident: _positiveAmount(record['abo_resident']),
+      monthlyNonResident: _positiveAmount(record['abo_non_resident']),
+      ratesDate: _parisDay(record['date_th']),
     );
   }
+
+  /// Parking hors voirie décrit par un élément OpenStreetMap (réponse
+  /// Overpass `out center tags`) : `amenity=parking` souterrain ou à étages,
+  /// ou `amenity=parking_entrance`.
+  ///
+  /// Retourne `null` — jamais d'exception — si l'élément n'est pas un
+  /// parking couvert, n'a pas de position, ou n'est pas ouvert au public de
+  /// passage :
+  /// - `access=yes` / `permissive` : ouvert à tous ([isPublic]) ;
+  /// - `access=customers` : gardé, étiqueté [isCustomersOnly] ;
+  /// - accès non précisé : gardé seulement s'il est identifiable (nom ou
+  ///   exploitant), sans être présenté comme public ;
+  /// - toute autre valeur (`private`, `no`, `permit`, `residents`…) : écarté.
+  ///
+  /// Aucun prix n'est déduit : sans grille publiée, [costFor] rend `null`.
+  /// Un tarif (`charge`) ou une gratuité (`fee=no`) saisis par un
+  /// contributeur ne sont repris que comme remarques, en clair.
+  static ParkingGarage? fromOsmElement(Map<String, dynamic> element) {
+    final type = _text(element['type']);
+    final rawId = _number(element['id']);
+    final rawTags = element['tags'];
+    if (type == null || rawId == null || rawTags is! Map) return null;
+    final position = _osmPosition(element);
+    if (position == null) return null;
+    String? tag(String key) => _text(rawTags[key]);
+
+    final amenity = tag('amenity');
+    final isEntrance = amenity == 'parking_entrance';
+    if (amenity != 'parking' && !isEntrance) return null;
+    final kind = tag('parking');
+    if (isEntrance) {
+      if (tag('entrance') == 'exit') return null;
+    } else if (kind != 'underground' && kind != 'multi-storey') {
+      return null;
+    }
+
+    final operatorName = tag('operator') ?? tag('brand');
+    final rawName = tag('name');
+    final bool isPublic;
+    final bool isCustomersOnly;
+    switch (_fold(tag('access') ?? '')) {
+      case 'yes' || 'permissive' || 'public':
+        isPublic = true;
+        isCustomersOnly = false;
+      case 'customers':
+        isPublic = false;
+        isCustomersOnly = true;
+      case '':
+        // Une simple entrée, ou un ouvrage sans nom ni exploitant : rien ne
+        // permet de dire qu'un visiteur peut y entrer.
+        if (isEntrance || (rawName == null && operatorName == null)) {
+          return null;
+        }
+        isPublic = false;
+        isCustomersOnly = false;
+      default:
+        return null;
+    }
+
+    final operatorLabel = operatorLabelFor(operatorName);
+    final charge = tag('charge');
+    return ParkingGarage(
+      id: 'osm:$type/${rawId.round()}',
+      name:
+          rawName ??
+          (operatorLabel != null
+              ? 'Parking $operatorLabel'
+              : switch (kind) {
+                  'multi-storey' => 'Parking à étages',
+                  'underground' => 'Parking souterrain',
+                  _ => 'Parking couvert',
+                }),
+      position: position,
+      address: _osmAddress(tag),
+      isPublic: isPublic,
+      totalSpaces: _positiveCount(tag('capacity')),
+      pmrSpaces: _positiveCount(tag('capacity:disabled')),
+      evSpaces: _positiveCount(tag('capacity:charging')),
+      motorbikeSpaces: _positiveCount(tag('capacity:motorcycle')),
+      heightLimitCm: _osmHeightCm(tag('maxheight')),
+      hoursLabel: switch (tag('opening_hours')) {
+        '24/7' => '24h / 24',
+        final hours => hours,
+      },
+      operatorName: operatorName,
+      phone: tag('phone') ?? tag('contact:phone'),
+      url:
+          _httpUrl(tag('website')) ??
+          _httpUrl(tag('contact:website')) ??
+          _httpUrl(tag('url')),
+      notes: List.unmodifiable([
+        if (_fold(tag('fee') ?? '') == 'no')
+          'Gratuit d’après OpenStreetMap, à vérifier sur place',
+        if (charge != null) 'Tarif indiqué par OpenStreetMap : $charge',
+      ]),
+      source: GarageSource.openStreetMap,
+      isCustomersOnly: isCustomersOnly,
+    );
+  }
+}
+
+/// Réunit les parkings de la Ville ([official], tous gardés) et ceux d'une
+/// source complémentaire ([others], OpenStreetMap) : un parking de [others]
+/// n'est ajouté que s'il ne doublonne ni un parking de la Ville, ni un
+/// parking complémentaire déjà retenu (voir
+/// [ParkingGarage.isSameFacilityAs]).
+///
+/// Avec [origin], le résultat est trié du plus proche au plus éloigné ;
+/// sinon l'ordre d'entrée est conservé, la Ville d'abord.
+List<ParkingGarage> mergeGarages(
+  List<ParkingGarage> official,
+  List<ParkingGarage> others, {
+  LatLng? origin,
+  double duplicateRadiusMeters = ParkingGarage.duplicateRadiusMeters,
+}) {
+  final merged = [...official];
+  for (final candidate in others) {
+    final isDuplicate = merged.any(
+      (kept) => kept.isSameFacilityAs(
+        candidate,
+        maxDistanceMeters: duplicateRadiusMeters,
+      ),
+    );
+    if (!isDuplicate) merged.add(candidate);
+  }
+  if (origin != null) {
+    final distances = {
+      for (final garage in merged) garage: garage.distanceTo(origin),
+    };
+    merged.sort((a, b) => distances[a]!.compareTo(distances[b]!));
+  }
+  return List.unmodifiable(merged);
 }
 
 // ── Bornes de recharge Belib' ──────────────────────────────────────────────
@@ -1084,6 +1510,122 @@ int? _count(Object? raw) {
 int? _positiveCount(Object? raw) {
   final value = _count(raw);
   return value != null && value > 0 ? value : null;
+}
+
+// ── Utilitaires des parkings couverts ──────────────────────────────────────
+
+/// Montant en euros strictement positif (un abonnement à 0 € n'est pas un
+/// prix publié).
+double? _positiveAmount(Object? raw) {
+  final value = _amount(raw);
+  return value != null && value > 0 ? value : null;
+}
+
+/// Remarques d'un parking : les entrées sans aucune lettre sont écartées
+/// (cas réel : une remarque « 0 »).
+List<String> _noteList(Object? raw) => List.unmodifiable(
+  _textList(raw).where((note) => RegExp('[A-Za-zÀ-ÿ]').hasMatch(note)),
+);
+
+/// Jour civil de Paris d'un instant publié, stocké à minuit UTC. Les dates
+/// sentinelles (cas réel : « 1900-01-01 » pour les parcs sans grille
+/// horaire) sont ignorées.
+DateTime? _parisDay(Object? raw) {
+  final instant = _instant(raw);
+  if (instant == null || instant.year < 2000) return null;
+  final paris = _toParis(instant);
+  return DateTime.utc(paris.year, paris.month, paris.day);
+}
+
+/// Position d'un élément OpenStreetMap : `lat`/`lon` d'un nœud, sinon le
+/// `center` calculé par Overpass pour un chemin ou une relation.
+LatLng? _osmPosition(Map<String, dynamic> element) =>
+    _point(element) ?? _point(element['center']);
+
+/// Adresse d'un élément OpenStreetMap (« 33 Rue de la Roquette, 75011
+/// Paris »), lue dans `addr:*` puis `contact:*` ; `null` sans nom de voie.
+String? _osmAddress(String? Function(String key) tag) {
+  for (final prefix in const ['addr', 'contact']) {
+    final street = tag('$prefix:street');
+    if (street == null) continue;
+    final number = tag('$prefix:housenumber');
+    final postcode = tag('$prefix:postcode');
+    final city = tag('$prefix:city');
+    return [
+      if (number == null) street else '$number $street',
+      if (postcode != null || city != null) [?postcode, ?city].join(' '),
+    ].join(', ');
+  }
+  return null;
+}
+
+/// `maxheight` d'OpenStreetMap, en centimètres. La valeur est en mètres par
+/// défaut (« 1.9 », « 2,10 », « 1.90 m ») ; les valeurs sans mesure
+/// (« default », « none ») ou hors de 1,5 – 5 m sont ignorées plutôt que
+/// devinées.
+int? _osmHeightCm(String? raw) {
+  if (raw == null) return null;
+  final match = RegExp(
+    r'^(\d+(?:[.,]\d+)?)\s*(m|cm)?$',
+    caseSensitive: false,
+  ).firstMatch(raw.trim());
+  if (match == null) return null;
+  final value = double.parse(match.group(1)!.replaceAll(',', '.'));
+  final centimeters = match.group(2)?.toLowerCase() == 'cm'
+      ? value
+      : value * 100;
+  return centimeters >= 150 && centimeters <= 500 ? centimeters.round() : null;
+}
+
+/// Nom de parking ramené à ses mots distinctifs (« Parking de la
+/// Bastille » → « bastille »), pour repérer deux fiches du même ouvrage. Les
+/// noms d'exploitant sont gardés : « Zenpark Bastille » n'est pas
+/// « Bastille ».
+String _garageNameKey(String name) {
+  const generic = {
+    'parking',
+    'parkings',
+    'parc',
+    'garage',
+    'stationnement',
+    'souterrain',
+    'couvert',
+    'etages',
+    'public',
+    'paris',
+    'de',
+    'du',
+    'des',
+    'la',
+    'le',
+    'les',
+    'l',
+    'd',
+    'a',
+    'au',
+    'aux',
+    'et',
+  };
+  return _fold(name)
+      .split(RegExp('[^a-z0-9]+'))
+      .where((word) => word.isNotEmpty && !generic.contains(word))
+      .join(' ');
+}
+
+/// Clé d'une page d'exploitant (hôte sans « www. » + chemin) ; `null` pour
+/// une page trop générique (accueil ou rubrique de premier niveau) pour
+/// désigner un ouvrage précis.
+String? _pageKey(String? url) {
+  if (url == null) return null;
+  final uri = Uri.tryParse(url);
+  if (uri == null || uri.host.isEmpty) return null;
+  final segments = [
+    for (final segment in uri.pathSegments)
+      if (segment.isNotEmpty) segment.toLowerCase(),
+  ];
+  if (segments.length < 2) return null;
+  final host = uri.host.toLowerCase().replaceFirst(RegExp(r'^www\.'), '');
+  return '$host/${segments.join('/')}';
 }
 
 /// Booléen publié sous forme 0/1, « OUI »/« NON » ou vrai/faux.

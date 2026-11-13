@@ -4,11 +4,14 @@ import 'package:latlong2/latlong.dart';
 import '../config.dart';
 import '../models/city_insights.dart';
 import 'network_client.dart';
+import 'osm_parking_service.dart';
 import 'paris_parking_service.dart';
 import 'ttl_cache.dart';
 
 /// Données de quartier autour d'une destination, lues dans les jeux
-/// officiels de Paris Data (Opendatasoft Explore API v2.1).
+/// officiels de Paris Data (Opendatasoft Explore API v2.1). Les parkings
+/// couverts de la Ville (parcs concédés) sont complétés par les parkings
+/// privés d'OpenStreetMap, via [OsmParkingService].
 ///
 /// [fetchInsights] est tolérant : il n'échoue jamais et liste les sources en
 /// panne dans `unavailableSources`. Les méthodes par source lèvent au
@@ -23,6 +26,8 @@ class ParisCityDataService {
     Duration cacheTtl = const Duration(minutes: 10),
     Duration liveCacheTtl = const Duration(seconds: 90),
     DateTime Function()? clock,
+    OsmParkingService? osmParking,
+    this.osmPatience = defaultOsmPatience,
   }) : _baseUri = parseHttpEndpoint(
          baseUrl ?? AppConfig.parisDataBaseUrl,
          configName: 'PARIS_DATA_BASE_URL',
@@ -33,7 +38,13 @@ class ParisCityDataService {
        ),
        _clock = clock ?? DateTime.now,
        _cache = TtlCache(ttl: cacheTtl, maxEntries: 256, clock: clock),
-       _liveCache = TtlCache(ttl: liveCacheTtl, clock: clock);
+       _liveCache = TtlCache(ttl: liveCacheTtl, clock: clock),
+       // Par défaut, le service OpenStreetMap partage le client HTTP injecté
+       // (les tests restent hermétiques) mais garde le délai propre à
+       // Overpass, plus lent que Paris Data.
+       _osmParking =
+           osmParking ?? OsmParkingService(client: client, clock: clock),
+       _ownsOsmParking = osmParking == null;
 
   // Rayons de recherche par défaut, en mètres.
   static const int defaultGarageRadiusMeters = 1200;
@@ -44,6 +55,17 @@ class ParisCityDataService {
 
   /// Nombre d'horodateurs conservés (les plus proches).
   static const int defaultMaxMeters = 5;
+
+  /// Parkings privés d'OpenStreetMap : rayon plus court que celui de la
+  /// Ville, pour qu'un parking en bord de zone ait toujours sa fiche
+  /// officielle dans la zone de la Ville (pas de doublon en lisière).
+  static const int defaultPrivateGarageRadiusMeters =
+      OsmParkingService.defaultRadiusMeters;
+
+  /// Temps laissé à OpenStreetMap par [fetchInsights] avant de rendre les
+  /// données de la Ville sans lui. Overpass met parfois plusieurs dizaines
+  /// de secondes à répondre : la fiche de destination n'attend pas.
+  static const Duration defaultOsmPatience = Duration(seconds: 3);
 
   static const garagesDataset = 'stationnement-en-ouvrage';
   static const chargingDataset =
@@ -63,9 +85,14 @@ class ParisCityDataService {
   // sert de filtre côté serveur mais n'est jamais téléchargé.
   static const _garageFields =
       'id,nom,adresse,url,type_usagers,gratuit,nb_places,nb_pmr,'
-      'nb_voitures_electriques,nb_2_rm,hauteur_max,tarif_1h,tarif_2h,'
-      'tarif_24h,tf_15mn_e,tf_30mn_e,horaire_na,deleg,tel,mis_a_jour,'
-      'parc_relai,info,geo_point_2d';
+      'nb_voitures_electriques,nb_2_rm,nb_velo,hauteur_max,'
+      // Grille horaire voiture, du palier le plus court au plus long.
+      'tf_15mn_e,tf_30mn_e,tarif_1h,tf_1h30_e,tarif_2h,tarif_3h,tarif_4h,'
+      'tf_7h_e,tf_8h_e,tf_9h_e,tf_10h_e,tf_11h_e,tf_12h_e,tarif_24h,'
+      // Grille horaire deux-roues motorisé et tarif Pass 2RM.
+      'tf_15mn_mo,tf_30mn_mo,tmoto_1ehe,tf_24h_mot,pass_2rm_1h,'
+      'abo_resident,abo_non_resident,date_th,'
+      'horaire_na,deleg,tel,mis_a_jour,parc_relai,info,geo_point_2d';
   static const _chargingFields =
       'id_pdc,statut_pdc,last_updated,adresse_station,coordonneesxy';
   static const _roadworkFields =
@@ -104,6 +131,15 @@ class ParisCityDataService {
   final NetworkClient _network;
   final DateTime Function() _clock;
 
+  /// Parkings privés d'OpenStreetMap ; fermé avec ce service seulement s'il
+  /// a été créé ici.
+  final OsmParkingService _osmParking;
+  final bool _ownsOsmParking;
+
+  /// Temps laissé à OpenStreetMap par [fetchInsights] (voir
+  /// [defaultOsmPatience]).
+  final Duration osmPatience;
+
   /// Référentiels peu mouvants (parkings, chantiers, zones, marchés…).
   final TtlCache<String, _CachedValue> _cache;
 
@@ -134,12 +170,28 @@ class ParisCityDataService {
       }
     }
 
-    // Les huit chargements démarrent ici, avant le premier `await`.
+    // Les neuf chargements démarrent ici, avant le premier `await`.
     final garages = guarded(
       CityDataSource.garages,
       () => fetchGarages(center),
       const <ParkingGarage>[],
     );
+    // OpenStreetMap est gardé à part : sa panne ou sa lenteur ne retire rien
+    // aux parkings de la Ville. Passé le délai de patience, l'agrégat part
+    // sans lui ; l'appel se poursuit et alimente le cache, pour la prochaine
+    // sélection de la même destination.
+    final osmGarages =
+        guarded(
+          CityDataSource.osmGarages,
+          () => fetchPrivateGarages(center),
+          const <ParkingGarage>[],
+        ).timeout(
+          osmPatience,
+          onTimeout: () {
+            unavailable.add(CityDataSource.osmGarages);
+            return const <ParkingGarage>[];
+          },
+        );
     final charging = guarded(
       CityDataSource.charging,
       () => fetchChargingStations(center),
@@ -177,7 +229,7 @@ class ParisCityDataService {
     );
 
     return CityInsights(
-      garages: await garages,
+      garages: mergeGarages(await garages, await osmGarages, origin: center),
       chargingStations: await charging,
       roadworks: await roadworks,
       tariff: await tariff,
@@ -191,8 +243,10 @@ class ParisCityDataService {
     );
   }
 
-  /// Parkings en ouvrage dans le rayon, du plus proche au plus éloigné
-  /// (abonnés compris : filtrer avec `isPublic`).
+  /// Parkings en ouvrage de la Ville dans le rayon, du plus proche au plus
+  /// éloigné (abonnés compris : filtrer avec `isPublic`). Les parkings
+  /// privés d'OpenStreetMap sont rendus par [fetchPrivateGarages] ;
+  /// [fetchInsights] réunit les deux sans doublon.
   Future<List<ParkingGarage>> fetchGarages(
     LatLng center, {
     int radiusMeters = defaultGarageRadiusMeters,
@@ -212,6 +266,19 @@ class ParisCityDataService {
         return _sortedByDistance(garages, (g) => g.distanceTo(center));
       },
     );
+  }
+
+  /// Parkings couverts privés relevés dans OpenStreetMap (hors concession
+  /// de la Ville), du plus proche au plus éloigné. Ils peuvent doublonner
+  /// ceux de [fetchGarages] : voir `mergeGarages`. Presque aucun ne publie
+  /// de tarif.
+  Future<List<ParkingGarage>> fetchPrivateGarages(
+    LatLng center, {
+    int radiusMeters = defaultPrivateGarageRadiusMeters,
+  }) async {
+    if (!ParisParkingService.isInParis(center)) return const [];
+    _requirePositive(radiusMeters, 'radiusMeters');
+    return _osmParking.fetchParkings(center, radiusMeters: radiusMeters);
   }
 
   /// Stations Belib' dans le rayon, agrégées par adresse, de la plus proche
@@ -395,7 +462,10 @@ class ParisCityDataService {
     );
   }
 
-  void close() => _network.close();
+  void close() {
+    _network.close();
+    if (_ownsOsmParking) _osmParking.close();
+  }
 
   void dispose() => close();
 

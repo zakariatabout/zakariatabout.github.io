@@ -111,6 +111,21 @@ stationnement,parking,place,garer,rue,paris,voiture,guidage,gps,tarif,horodateur
 Treize mots, sans accent (un caractère accentué compte deux octets), sans le
 nom de l'app, sans nom d'app ou de société.
 
+### Nouveautés de la 1.4.0 — 698 caractères sur 4 000
+
+```
+• Carte « Places » : chaque emplacement de stationnement recensé par la Ville de Paris a son repère — payant ou gratuit à cet instant, nombre de places, PMR, livraison, recharge. Touchez-en un pour le prix de sa zone, les horaires et l’itinéraire.
+• Filtres : gratuites, payantes, PMR, livraison, recharge. Le soir, le dimanche et les jours fériés, la carte montre ce qui devient gratuit.
+• « Voir les places autour de moi », sans saisir d’adresse.
+• Parkings couverts : prix de la première heure sur la carte, exploitant et grille tarifaire dans la fiche.
+• Alerte marché : garé sur l’emprise d’un marché, l’app le signale et peut vous prévenir la veille. Les panneaux sur place font toujours foi.
+```
+
+Chaque ligne correspond à une fonction présente dans le code de la 1.4.0
+(`lib/services/curb_spot_rules.dart`, `lib/widgets/park_curb_spots.dart`,
+`lib/widgets/park_parked_card.dart`). La carte « Places » est un inventaire :
+elle ne dit pas si une place est libre, et l'écran le rappelle.
+
 ### Nouveautés de la 1.3.0 — 700 caractères sur 4 000
 
 ```

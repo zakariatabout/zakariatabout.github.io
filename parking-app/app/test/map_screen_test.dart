@@ -10,11 +10,13 @@ import 'package:parking_app/design_system/design_system.dart';
 import 'package:parking_app/models/street_segment.dart';
 import 'package:parking_app/screens/map_screen.dart';
 import 'package:parking_app/services/community_service.dart';
+import 'package:parking_app/services/curb_spot_rules.dart';
 import 'package:parking_app/services/geocoding_service.dart';
 import 'package:parking_app/services/location_service.dart';
 import 'package:parking_app/services/paris_parking_service.dart';
 import 'package:parking_app/services/parking_session_store.dart';
 import 'package:parking_app/services/routing_service.dart';
+import 'package:parking_app/widgets/park_curb_spots.dart';
 
 const position = LatLng(48.8566, 2.3522);
 
@@ -293,30 +295,38 @@ void main() {
   });
 
   testWidgets(
-    'distingue les régimes officiels et rend les lignes inspectables',
+    'carte « Places » : une pastille par emplacement, filtres et fiche',
     (tester) async {
-      final now = DateTime.now();
-      const regimes = [
-        ParkingRegime.payant,
-        ParkingRegime.gratuit,
-        ParkingRegime.resident,
-        ParkingRegime.livraison,
-        ParkingRegime.interdit,
-      ];
+      ParkingSpot spot(
+        int index,
+        ParkingRegime regime,
+        String primary,
+        String detail,
+        // À l'écart de la destination : son repère ne doit pas couvrir les
+        // pastilles.
+      ) => ParkingSpot(
+        regime: regime,
+        points: [
+          LatLng(48.8564 + index * 0.00012, 2.3529),
+          LatLng(48.8564 + index * 0.00012, 2.35291),
+        ],
+        position: LatLng(48.8564 + index * 0.00012, 2.3529),
+        streetName: 'RUE DE TEST',
+        houseNumber: '${index + 1}',
+        capacity: index + 2,
+        capacitySource: ParkingCapacitySource.actual,
+        primaryRegime: primary,
+        detailedRegime: detail,
+        layout: 'Longitudinal',
+        arrondissement: 4,
+        surveyedAt: DateTime.utc(2022, 8, 31),
+      );
       final spots = [
-        for (var index = 0; index < regimes.length; index++)
-          ParkingSpot(
-            regime: regimes[index],
-            points: [
-              LatLng(48.8564 + index * 0.00005, 2.3520),
-              LatLng(48.8564 + index * 0.00005, 2.3530),
-            ],
-            streetName: 'Rue $index',
-            capacity: index + 1,
-            capacitySource: ParkingCapacitySource.actual,
-            rawLabel: regimes[index].label,
-            sourceUpdatedAt: now.subtract(const Duration(minutes: 5)),
-          ),
+        spot(0, ParkingRegime.payant, 'PAYANT MIXTE', 'Mixte'),
+        spot(1, ParkingRegime.gratuit, 'GRATUIT', 'Gratuit'),
+        spot(2, ParkingRegime.handicap, 'GIG/GIC', 'GIG/GIC Standard'),
+        spot(3, ParkingRegime.livraison, 'LIVRAISON', 'ZL permanente'),
+        spot(4, ParkingRegime.velo, '2 ROUES', 'Vélos'),
       ];
       final controller = ParkingMapController(
         searchAddresses: (_) async => const [],
@@ -338,26 +348,50 @@ void main() {
         store: _FakeSessionStore(null),
       );
 
-      for (final label in [
-        'Payant',
-        'Gratuit',
-        'Résident',
-        'Réservé',
-        'Interdit',
-      ]) {
-        expect(find.text(label), findsOneWidget);
-      }
-      expect(find.text('Touchez une ligne pour les détails'), findsOneWidget);
+      // « Toutes » ne montre que ce qui concerne une voiture : ni les vélos
+      // ni la zone de livraison permanente.
+      expect(find.byType(ParkSpotFilterBar), findsOneWidget);
+      expect(find.byType(ParkSpotBadge), findsNWidgets(3));
+      // 2 (mixte) + 3 (gratuit) + 4 (PMR) places publiées.
+      expect(find.text('Toutes · 9'), findsOneWidget);
+      expect(find.text('PMR · 4'), findsOneWidget);
+      expect(find.text('Livraison · 5'), findsOneWidget);
+      // Une voiture n'a pas de filtre « Motos ».
+      expect(find.textContaining('Motos'), findsNothing);
 
-      final layer = tester.widget<PolylineLayer<ParkingSpot>>(
-        find.byWidgetPredicate(
-          (widget) => widget is PolylineLayer<ParkingSpot>,
-        ),
+      await tester.ensureVisible(find.text('Livraison · 5'));
+      await tester.pump();
+      await tester.tap(find.text('Livraison · 5'));
+      await tester.pump();
+      expect(find.byType(ParkSpotBadge), findsOneWidget);
+
+      await tester.ensureVisible(find.text('PMR · 4'));
+      await tester.pump();
+      await tester.tap(find.text('PMR · 4'));
+      await tester.pump();
+      final badge = tester.widget<ParkSpotBadge>(find.byType(ParkSpotBadge));
+      expect(badge.kind, CurbSpotKind.disabled);
+      expect(badge.access, CurbSpotAccess.reserved);
+      expect(badge.places, 4);
+
+      // Toucher la pastille ouvre la fiche de l'emplacement.
+      await tester.tap(find.byType(ParkSpotBadge));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('curb-spot-sheet')), findsOneWidget);
+      expect(
+        find.text('Réservé aux titulaires d’une carte de stationnement'),
+        findsOneWidget,
       );
-      expect(layer.polylines, hasLength(regimes.length));
-      expect(layer.polylines.map((line) => line.color).toSet(), hasLength(5));
-      expect(layer.polylines.every((line) => line.hitValue != null), isTrue);
-      expect(layer.minimumHitbox, greaterThanOrEqualTo(24));
+      expect(find.text('Au niveau du 3 rue de Test'), findsOneWidget);
+      expect(find.textContaining('relevé du 31/08/2022'), findsOneWidget);
+      // Réservé à d'autres : pas de guidage proposé.
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('curb-spot-sheet')),
+          matching: find.text('Y aller'),
+        ),
+        findsNothing,
+      );
     },
   );
 

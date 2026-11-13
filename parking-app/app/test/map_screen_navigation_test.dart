@@ -20,6 +20,7 @@ import 'package:parking_app/services/parking_timer_store.dart';
 import 'package:parking_app/services/routing_service.dart';
 import 'package:parking_app/services/saved_places_store.dart';
 import 'package:parking_app/services/voice_guidance_service.dart';
+import 'package:parking_app/widgets/park_curb_spots.dart';
 import 'package:parking_app/widgets/park_insights.dart';
 import 'package:parking_app/widgets/park_nav_banner.dart';
 import 'package:parking_app/widgets/park_speedometer.dart';
@@ -535,6 +536,50 @@ void main() {
     expect(store.session, isNotNull);
     expect(store.session!.sharedWithCommunity, isFalse);
     expect(controller.state.isDirectGuidance, isFalse);
+
+    await _dispose(tester, controller);
+  });
+
+  testWidgets('« Voir les places autour de moi » : la position devient la '
+      'destination et la carte « Places » s’ouvre', (tester) async {
+    final controller = await _readyController(selectDestination: false);
+    final location = _FixedLocation();
+    final savedPlaces = InMemorySavedPlacesStore();
+    await _pump(
+      tester,
+      controller: controller,
+      store: _MemoryStore(),
+      location: location,
+      savedPlacesStore: savedPlaces,
+    );
+    await tester.pump();
+    expect(controller.state.destination, isNull);
+
+    await tester.tap(find.byTooltip('Voir les places autour de moi'));
+    await _settleAsync(tester);
+    await tester.pump(const Duration(milliseconds: 600));
+
+    expect(location.currentCalls, 1);
+    expect(controller.state.destination, _destination);
+    expect(controller.state.showLegalLayer, isTrue);
+    expect(find.byKey(const Key('spots-panel')), findsOneWidget);
+    expect(find.text('Places à proximité'), findsOneWidget);
+    expect(find.byType(ParkSpotFilterBar), findsOneWidget);
+    // L'inventaire n'est pas l'occupation : la fiche le dit.
+    expect(
+      find.textContaining('rien ne dit s’ils sont libres'),
+      findsOneWidget,
+    );
+    // La position n'est pas rangée dans les lieux récents.
+    expect((await savedPlaces.load()).recents, isEmpty);
+
+    // « Estimations » revient à la carte de disponibilité.
+    await tester.tap(find.text('Estimations'));
+    await tester.pump();
+    // Laisse finir le fondu entre les deux fiches.
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(controller.state.showLegalLayer, isFalse);
+    expect(find.byKey(const Key('spots-panel')), findsNothing);
 
     await _dispose(tester, controller);
   });
