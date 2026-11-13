@@ -33,8 +33,8 @@ class ParkMapFab extends StatelessWidget {
     final background = active
         ? colors.brand
         : opaque
-            ? colors.mapControlSurface
-            : colors.mapControlSurface.withValues(alpha: 0.94);
+        ? colors.mapControlSurface
+        : colors.mapControlSurface.withValues(alpha: 0.94);
     final foreground = active ? colors.onBrand : colors.mapControlForeground;
     return Material(
       color: background,
@@ -42,10 +42,9 @@ class ParkMapFab extends StatelessWidget {
           ? const CircleBorder()
           : CircleBorder(
               side: BorderSide(
-                color: Theme.of(context)
-                    .colorScheme
-                    .outlineVariant
-                    .withValues(alpha: 0.4),
+                color: Theme.of(
+                  context,
+                ).colorScheme.outlineVariant.withValues(alpha: 0.4),
               ),
             ),
       elevation: active ? 6 : 3,

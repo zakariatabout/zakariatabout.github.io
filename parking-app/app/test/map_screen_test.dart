@@ -406,6 +406,18 @@ void main() {
     final store = _FakeSessionStore(null);
     await _pumpMap(tester, controller: controller, store: store);
 
+    // La fiabilité est repliée par défaut : le niveau de confiance reste
+    // lisible sur la ligne de titre, le détail s'ouvre d'un geste.
+    expect(
+      find.text('Fiabilité des données · confiance faible'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('0 observation terrain'), findsNothing);
+    await tester.ensureVisible(find.byKey(const Key('reliability-toggle')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('reliability-toggle')));
+    await tester.pumpAndSettle();
+
     expect(find.textContaining('Confiance faible'), findsOneWidget);
     expect(find.textContaining('0 observation terrain'), findsOneWidget);
     expect(

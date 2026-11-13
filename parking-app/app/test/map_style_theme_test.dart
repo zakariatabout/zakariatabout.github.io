@@ -3,7 +3,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parking_app/services/map_style_repository.dart';
-import 'package:vector_tile_renderer/vector_tile_renderer.dart' as vtr
+import 'package:vector_tile_renderer/vector_tile_renderer.dart'
+    as vtr
     show Logger, Theme, ThemeReader;
 
 /// Les styles vectoriels sont du DATA embarqué : ce test garantit qu'ils
@@ -52,9 +53,7 @@ void main() {
     test('aucun layer perdu en route (type/filtre non supporté)', () {
       for (final mode in assetPaths.keys) {
         final declared = (styles[mode]!['layers'] as List)
-            .where(
-              (layer) => (layer as Map)['layout']?['visibility'] != 'none',
-            )
+            .where((layer) => (layer as Map)['layout']?['visibility'] != 'none')
             .length;
         expect(
           themes[mode]!.layers.length,
@@ -66,19 +65,20 @@ void main() {
       }
     });
 
-    test('ids distincts (ThemeRepo.themeById est un index statique global)', () {
-      expect(themes['dark']!.id, 'parkradar-dark');
-      expect(themes['light']!.id, 'parkradar-light');
-      expect(themes['dark']!.id, isNot(themes['light']!.id));
-    });
+    test(
+      'ids distincts (ThemeRepo.themeById est un index statique global)',
+      () {
+        expect(themes['dark']!.id, 'parkradar-dark');
+        expect(themes['light']!.id, 'parkradar-light');
+        expect(themes['dark']!.id, isNot(themes['light']!.id));
+      },
+    );
 
     test('source unique "openmaptiles" (= clé de TileProviders)', () {
       for (final mode in assetPaths.keys) {
-        expect(
-          themes[mode]!.tileSources,
-          {'openmaptiles'},
-          reason: 'style $mode',
-        );
+        expect(themes[mode]!.tileSources, {
+          'openmaptiles',
+        }, reason: 'style $mode');
       }
     });
 
@@ -121,7 +121,11 @@ void main() {
         if (node is Map) {
           node.forEach((key, value) {
             if (key is String && key.endsWith('-dasharray')) {
-              expect(value, isA<List<num>>(), reason: 'style $mode, $path.$key');
+              expect(
+                value,
+                isA<List<num>>(),
+                reason: 'style $mode, $path.$key',
+              );
               expect(
                 (value as List).length,
                 greaterThanOrEqualTo(2),
@@ -154,17 +158,20 @@ void main() {
       }
     });
 
-    test('MapStyleRepository.ensureLoaded charge les assets déclarés', () async {
-      await MapStyleRepository.instance.ensureLoaded();
-      expect(
-        MapStyleRepository.instance.isReady,
-        isTrue,
-        reason: 'assets non déclarés dans pubspec.yaml ou parse en échec',
-      );
-      expect(
-        MapStyleRepository.instance.dark!.theme.id,
-        isNot(MapStyleRepository.instance.light!.theme.id),
-      );
-    });
+    test(
+      'MapStyleRepository.ensureLoaded charge les assets déclarés',
+      () async {
+        await MapStyleRepository.instance.ensureLoaded();
+        expect(
+          MapStyleRepository.instance.isReady,
+          isTrue,
+          reason: 'assets non déclarés dans pubspec.yaml ou parse en échec',
+        );
+        expect(
+          MapStyleRepository.instance.dark!.theme.id,
+          isNot(MapStyleRepository.instance.light!.theme.id),
+        );
+      },
+    );
   });
 }

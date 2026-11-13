@@ -44,6 +44,28 @@ stratégique et technique 2026 est dans
   une certitude d'obtenir une place.
 - **Itinéraire** : route OSRM, étapes de manœuvre structurées et reroutage
   seulement après un écart réel à la polyligne.
+- **Guidage façon GPS de voiture** : bandeau bleu (flèche de manœuvre
+  dessinée, distance, voie, onglet « Puis »), carte orientée selon le cap,
+  véhicule recalé sur la route et placé au tiers bas de l'écran, trait
+  d'itinéraire qui s'efface derrière soi, compteur de vitesse, heure
+  d'arrivée / durée / distance restantes, vue d'ensemble et recentrage.
+  Ronds-points avec rang de sortie, virages légers ou serrés, fourches et
+  bretelles sont distingués à l'écran et à la voix. La voix enchaîne deux
+  manœuvres rapprochées (« …, puis tournez à gauche »), annonce l'entrée dans
+  chaque rue de la boucle et la fin d'itinéraire. Aucune limitation de vitesse
+  n'est affichée : aucune source ouverte fiable ne la fournit rue par rue.
+- **Guidage direct** : « Y aller » vers un parking couvert (ou toute cible
+  choisie), sans boucle de recherche. En fin de boucle infructueuse, l'app
+  propose de refaire un tour ou de rejoindre le parking couvert le plus proche.
+- **Mode démonstration** : rejoue un trajet au simulateur pour voir le guidage
+  sans rouler. Rien n'est mémorisé ni partagé pendant une démo.
+- **Données de quartier** (Paris Data, chargées en parallèle, jamais
+  bloquantes) : tarif visiteur de la zone et coût estimé d'un séjour, parkings
+  couverts publics (places, tarifs, horaires, hauteur), bornes Belib' en temps
+  réel, travaux perturbants, marchés découverts, zone à trafic limité et
+  secteurs Paris Respire, secteur résidentiel, horodateurs. Chaque rubrique
+  s'ouvre depuis une pastille de la fiche de destination ou un marqueur de la
+  carte.
 - **Communauté** : signalements `parked` / `freed` récupérés par polling,
   agrégés par cellule de 70–110 m, effet maximal de 12 points et TTL. Le flux
   public tronque l'horodatage à la minute ; la ligne privée garde son heure
@@ -93,7 +115,12 @@ parking-app/
 | IGN Géoplateforme | Recherche d'adresses et de lieux | Service distant soumis à quota ; l'UI doit conserver son debounce |
 | OpenStreetMap / Overpass | Rues, sens uniques, tags de stationnement | Données contributives et non exhaustives |
 | Paris Data | Inventaire de régimes et capacités déclarées | Garde-fou incomplet et évolutif ; absence de donnée ≠ stationnement autorisé |
-| OSRM | Itinéraire et manœuvres | Le serveur public n'est pas un SLA de production |
+| OSRM | Itinéraire et manœuvres | Le serveur public n'est pas un SLA de production ; il ne fournit pas les limitations de vitesse |
+| Paris Data — zones tarifaires | Prix marginal de chaque heure visiteur (voiture, deux-roues, véhicule lourd) | Les horaires payants (lundi–samedi 9 h–20 h, hors dimanches et fériés) viennent de paris.fr ; le prix affiché sur place fait foi |
+| Paris Data — stationnement en ouvrage | Parkings couverts publics : places, tarifs, horaires, hauteur | Tarifs déclarés par les exploitants ; le nombre de places libres n'est pas publié |
+| Paris Data — Belib' temps réel | Bornes de recharge libres / occupées | Une borne libre peut être prise avant l'arrivée |
+| Paris Data — chantiers perturbants, marchés, ZTL, Paris Respire, secteurs résidentiels, horodateurs | Alertes et repères autour de la destination | Jeux parfois datés (horodateurs : 2024) ; l'itinéraire ne contourne pas les chantiers |
+| OpenFreeMap | Fond de carte vectoriel (iOS / Android) | L'URL des tuiles est versionnée : elle est lue dans le TileJSON au démarrage |
 | Supabase | Signalements communautaires | Signal indirect et temporaire, jamais preuve qu'une place attend l'utilisateur |
 
 ## Configuration de compilation
@@ -108,8 +135,13 @@ ci-dessous sont celles de `app/lib/config.dart`.
 | `OVERPASS_URL` | `https://overpass-api.de/api/interpreter` | Réseau viaire OSM |
 | `OVERPASS_FALLBACK_URL` | vide | Secours désactivé ; n'injecter qu'un service contractuel ou autohébergé |
 | `OSRM_DRIVING_BASE_URL` | `https://router.project-osrm.org/route/v1/driving` | Routage voiture |
-| `MAP_TILE_URL_TEMPLATE` | `https://tile.openstreetmap.org/{z}/{x}/{y}.png` | Fond cartographique |
+| `MAP_RENDERER` | `vector` | `vector` = fond vectoriel GPU (iOS / Android) ; `raster` = tuiles image. Le web utilise toujours le raster |
+| `VECTOR_TILEJSON_URL` | `https://tiles.openfreemap.org/planet` | TileJSON lu au démarrage pour obtenir le gabarit versionné des tuiles |
+| `VECTOR_TILE_URL_TEMPLATE` | vide | Gabarit explicite (fournisseur contractuel) ; vide = résolu depuis le TileJSON |
+| `MAP_TILE_URL_TEMPLATE` | `https://tile.openstreetmap.org/{z}/{x}/{y}.png` | Fond raster (web, repli) |
+| `MAP_TILE_URL_TEMPLATE_DARK` | vide | Fond raster sombre dédié ; vide = fond clair assombri par filtre |
 | `MAP_TILE_ATTRIBUTION` | `© contributeurs OpenStreetMap` | Attribution visible |
+| `ENABLE_SIMULATION` | web et debug : oui ; natif release : non | Affiche « Voir une démo du guidage » |
 | `SUPABASE_URL` | `https://xkhsvwqzuzmrvdrghshv.supabase.co` | API communautaire |
 | `SUPABASE_ANON_KEY` | clé publishable ParkRadar | Authentification PostgREST publique |
 | `COMMUNITY_LEGACY_FALLBACK` | `false` | Repli temporaire vers l'ancienne table brute ; interdit en fonctionnement normal |
@@ -125,6 +157,16 @@ ci-dessous sont celles de `app/lib/config.dart`.
 `NOMINATIM_SEARCH_URL` n'est conservé que pour une migration contrôlée d'un
 ancien build. Il ne doit pas être défini pour le build normal : l'API publique
 Nominatim n'autorise pas l'autocomplétion intensive.
+
+Deux pièges de fournisseurs, constatés en novembre 2026 et corrigés dans le
+code : les fonds CARTO sans clé renvoient désormais une tuile filigranée
+« API KEY REQUIRED », et l'URL OpenFreeMap non versionnée
+(`…/planet/{z}/{x}/{y}.pbf`) répond 200 avec un corps vide. Le premier n'est
+plus un défaut ; le second est évité en lisant le TileJSON.
+
+Le moteur vectoriel (`vector_map_tiles` 10, via `flutter_gpu` et `dart:ffi`)
+n'existe pas sur le web : il est isolé derrière `lib/map/vector_base_map.dart`
+(import conditionnel) pour que `flutter build web` compile.
 
 Le template de tuiles OSM par défaut convient au développement et aux faibles
 volumes, pas à une montée en charge sans accord. En production, fournir un
@@ -227,6 +269,12 @@ Le projet contient les cibles iOS et Android. Les mêmes limites de vérité
 produit, de réglementation et de confidentialité s'appliquent aux builds
 mobiles. Une clé publishable Supabase peut être distribuée dans l'app ; une clé
 `service_role` ou tout autre secret serveur ne le peut jamais.
+
+La cible minimale iOS est **15.0** (Xcode 27 refuse les cibles inférieures).
+Avec Flutter 3.44 et Xcode 27.2, `flutter build ios --simulator` échoue sur la
+vérification d'architectures (`lipo -verify_arch arm64 x86_64`) : lancer
+plutôt `flutter run -d <udid du simulateur>`, qui ne compile que `arm64`. Les
+builds pour appareil réel et `flutter build ipa` ne sont pas concernés.
 
 Le build Android `release` n'utilise jamais la signature de debug : il est non
 signé en CI et ne devient distribuable qu'avec un `android/key.properties` et

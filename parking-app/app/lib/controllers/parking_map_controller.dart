@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../models/availability_estimate.dart';
+import '../models/city_insights.dart';
 import '../models/street_segment.dart';
 import '../services/community_adjuster.dart';
 import '../services/community_service.dart';
@@ -29,6 +30,7 @@ typedef SpotFetcher = Future<List<ParkingSpot>> Function(LatLng center);
 typedef EventFetcher = Future<List<ParkingEvent>> Function(LatLng center);
 typedef RouteFetcher = Future<DrivingRoute?> Function(List<LatLng> waypoints);
 typedef EventReporter = Future<bool> Function(String type, LatLng position);
+typedef InsightsFetcher = Future<CityInsights> Function(LatLng center);
 
 class ParkingMapState {
   const ParkingMapState({
@@ -60,6 +62,10 @@ class ParkingMapState {
     this.showLegalLayer = false,
     this.reporting = false,
     this.routing = false,
+    this.directTarget,
+    this.directTargetLabel,
+    this.insights,
+    this.insightsStatus = DataLayerStatus.idle,
   });
 
   final ParkingMapPhase phase;
@@ -93,6 +99,20 @@ class ParkingMapState {
   final bool showLegalLayer;
   final bool reporting;
   final bool routing;
+
+  /// Cible d'un guidage direct (parking couvert, adresse…). Non nul
+  /// uniquement pendant un guidage « point à point », sans boucle de
+  /// recherche.
+  final LatLng? directTarget;
+  final String? directTargetLabel;
+
+  bool get isDirectGuidance => directTarget != null;
+
+  /// Données de quartier autour de la destination (parkings couverts,
+  /// bornes, tarifs, chantiers, marchés…). Facultatives : leur absence ne
+  /// bloque jamais la recherche de place.
+  final CityInsights? insights;
+  final DataLayerStatus insightsStatus;
 
   bool get isNow => plannedArrival == null;
   bool get hasVerifiedLegalCoverage =>
@@ -174,6 +194,10 @@ class ParkingMapState {
     bool? showLegalLayer,
     bool? reporting,
     bool? routing,
+    Object? directTarget = _unset,
+    Object? directTargetLabel = _unset,
+    Object? insights = _unset,
+    DataLayerStatus? insightsStatus,
   }) {
     return ParkingMapState(
       phase: phase ?? this.phase,
@@ -219,6 +243,14 @@ class ParkingMapState {
       showLegalLayer: showLegalLayer ?? this.showLegalLayer,
       reporting: reporting ?? this.reporting,
       routing: routing ?? this.routing,
+      directTarget: directTarget == _unset
+          ? this.directTarget
+          : directTarget as LatLng?,
+      directTargetLabel: directTargetLabel == _unset
+          ? this.directTargetLabel
+          : directTargetLabel as String?,
+      insights: insights == _unset ? this.insights : insights as CityInsights?,
+      insightsStatus: insightsStatus ?? this.insightsStatus,
     );
   }
 }
@@ -236,6 +268,7 @@ class ParkingMapController extends ChangeNotifier {
     required EventFetcher fetchEvents,
     required RouteFetcher fetchRoute,
     required EventReporter reportEvent,
+    InsightsFetcher? fetchInsights,
     ProbabilityEngine engine = const ProbabilityEngine(),
     SearchLoopPlanner planner = const SearchLoopPlanner(),
     ParkingEligibilityService eligibilityService =
@@ -253,6 +286,7 @@ class ParkingMapController extends ChangeNotifier {
        _fetchEvents = fetchEvents,
        _fetchRoute = fetchRoute,
        _reportEvent = reportEvent,
+       _fetchInsights = fetchInsights,
        _engine = engine,
        _planner = planner,
        _eligibilityService = eligibilityService,
@@ -266,6 +300,7 @@ class ParkingMapController extends ChangeNotifier {
   final EventFetcher _fetchEvents;
   final RouteFetcher _fetchRoute;
   final EventReporter _reportEvent;
+  final InsightsFetcher? _fetchInsights;
   final ProbabilityEngine _engine;
   final SearchLoopPlanner _planner;
   final ParkingEligibilityService _eligibilityService;
@@ -404,8 +439,15 @@ class ParkingMapController extends ChangeNotifier {
         parkedPosition: _state.parkedPosition,
         parkedAt: _state.parkedAt,
         notice: inParis ? null : 'Destination hors de la couverture Paris.',
+        insightsStatus: _fetchInsights != null && inParis
+            ? DataLayerStatus.loading
+            : DataLayerStatus.idle,
       ),
     );
+    // Données de quartier : chargées en parallèle, jamais attendues. Elles
+    // enrichissent la fiche quand elles arrivent ; en panne, la recherche de
+    // place fonctionne exactement comme avant.
+    if (inParis) unawaited(_loadInsights(result.location, generation));
 
     final streetsFuture = _capture(
       () => _fetchSegments(result.location).timeout(streetLoadBudget),
@@ -443,6 +485,23 @@ class ParkingMapController extends ChangeNotifier {
       return;
     }
     _startCommunityPolling(generation);
+  }
+
+  Future<void> _loadInsights(LatLng center, int generation) async {
+    final fetch = _fetchInsights;
+    if (fetch == null) return;
+    final result = await _capture(() => fetch(center));
+    if (_disposed || generation != _destinationGeneration) return;
+    if (result.error != null || result.value == null) {
+      _emit(_state.copyWith(insightsStatus: DataLayerStatus.unavailable));
+      return;
+    }
+    _emit(
+      _state.copyWith(
+        insights: result.value,
+        insightsStatus: DataLayerStatus.fresh,
+      ),
+    );
   }
 
   void _applyStreetLayer(
@@ -717,6 +776,43 @@ class ParkingMapController extends ChangeNotifier {
     return _loadRoute(origin: origin, targetPhase: ParkingMapPhase.guiding);
   }
 
+  /// Guidage direct vers [target] (parking couvert, adresse précise…), sans
+  /// boucle de recherche. Indépendant de l'inventaire des régimes : on ne
+  /// recommande ici aucune place en voirie, on conduit à un point choisi par
+  /// l'utilisateur.
+  Future<bool> startDirectGuidance(
+    LatLng origin,
+    LatLng target, {
+    required String label,
+  }) async {
+    if (!_isValidPosition(origin) || !_isValidPosition(target)) return false;
+    final generation = ++_routeGeneration;
+    _emit(_state.copyWith(routing: true, notice: null));
+    final result = await _capture(() => _fetchRoute([origin, target]));
+    if (_disposed || generation != _routeGeneration) return false;
+    if (result.error != null || result.value == null) {
+      _emit(
+        _state.copyWith(
+          routing: false,
+          notice: 'Itinéraire indisponible. Réessayez.',
+        ),
+      );
+      return false;
+    }
+    _lastRouteAt = _clock();
+    _consecutiveOffRouteSamples = 0;
+    _emit(
+      _state.copyWith(
+        phase: ParkingMapPhase.guiding,
+        route: result.value,
+        routing: false,
+        directTarget: target,
+        directTargetLabel: label,
+      ),
+    );
+    return true;
+  }
+
   void stopGuidance() {
     _routeGeneration++;
     _emit(
@@ -726,6 +822,8 @@ class ParkingMapController extends ChangeNotifier {
             : ParkingMapPhase.ready,
         route: null,
         routing: false,
+        directTarget: null,
+        directTargetLabel: null,
       ),
     );
   }
@@ -790,7 +888,13 @@ class ParkingMapController extends ChangeNotifier {
     }
     _lastRouteAt = _clock();
     _emit(
-      _state.copyWith(phase: targetPhase, route: result.value, routing: false),
+      _state.copyWith(
+        phase: targetPhase,
+        route: result.value,
+        routing: false,
+        directTarget: null,
+        directTargetLabel: null,
+      ),
     );
     return true;
   }
@@ -827,6 +931,17 @@ class ParkingMapController extends ChangeNotifier {
     _consecutiveOffRouteSamples++;
     if (_consecutiveOffRouteSamples < _offRouteSamplesRequired) return;
     _consecutiveOffRouteSamples = 0;
+    final directTarget = _state.directTarget;
+    if (directTarget != null) {
+      unawaited(
+        startDirectGuidance(
+          position,
+          directTarget,
+          label: _state.directTargetLabel ?? 'Destination',
+        ),
+      );
+      return;
+    }
     unawaited(
       _loadRoute(
         origin: position,

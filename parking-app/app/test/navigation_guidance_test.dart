@@ -1,0 +1,458 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:parking_app/navigation/maneuver.dart';
+import 'package:parking_app/navigation/maneuver_icon.dart';
+import 'package:parking_app/navigation/nav_pose_animator.dart';
+import 'package:parking_app/services/route_progress_tracker.dart';
+import 'package:parking_app/services/routing_service.dart';
+import 'package:parking_app/services/voice_guidance_service.dart';
+import 'package:parking_app/widgets/park_nav_banner.dart';
+import 'package:parking_app/widgets/park_nav_bottom_bar.dart';
+import 'package:parking_app/widgets/park_speedometer.dart';
+
+class _RecordingEngine implements SpeechEngine {
+  final List<String> spoken = [];
+
+  @override
+  Future<void> speak(String text) async => spoken.add(text);
+
+  @override
+  Future<void> stop() async {}
+
+  @override
+  Future<void> dispose() async {}
+}
+
+RouteProgressSnapshot _snapshot(double toManeuver, {int stepIndex = 0}) =>
+    RouteProgressSnapshot(
+      alongRouteMeters: 100,
+      distanceToRouteMeters: 3,
+      stepIndex: stepIndex,
+      distanceToNextManeuverMeters: toManeuver,
+      remainingRouteMeters: 500,
+      remainingDurationSeconds: 120,
+    );
+
+RouteStep _step(
+  String instruction, {
+  String maneuver = 'turn:right',
+  double distance = 200,
+  String? street,
+  int? exit,
+}) => RouteStep(
+  instruction: instruction,
+  maneuver: maneuver,
+  location: const LatLng(48.8566, 2.3522),
+  durationSeconds: 30,
+  distanceMeters: distance,
+  streetName: street,
+  roundaboutExit: exit,
+);
+
+/// Itinéraire en L : ~111 m plein nord puis ~73 m plein est.
+DrivingRoute _lRoute() => DrivingRoute(
+  points: const [
+    LatLng(48.8560, 2.3500),
+    LatLng(48.8570, 2.3500),
+    LatLng(48.8570, 2.3510),
+  ],
+  durationSeconds: 60,
+  distanceMeters: 184,
+  steps: [
+    RouteStep(
+      instruction: 'Démarrez',
+      maneuver: 'depart',
+      location: const LatLng(48.8560, 2.3500),
+      durationSeconds: 40,
+      distanceMeters: 111,
+    ),
+    RouteStep(
+      instruction: 'Tournez à droite',
+      maneuver: 'turn:right',
+      location: const LatLng(48.8570, 2.3500),
+      durationSeconds: 20,
+      distanceMeters: 73,
+    ),
+    RouteStep(
+      instruction: 'Vous êtes arrivé',
+      maneuver: 'arrive',
+      location: const LatLng(48.8570, 2.3510),
+      durationSeconds: 0,
+      distanceMeters: 0,
+    ),
+  ],
+);
+
+void main() {
+  group('guidage vocal enrichi', () {
+    test('enchaîne deux manœuvres rapprochées avec « puis »', () async {
+      final engine = _RecordingEngine();
+      final voice = VoiceGuidanceService(engine: engine);
+      final first = _step(
+        'Tournez à droite sur Rue Oberkampf',
+        distance: 60, // la manœuvre suivante arrive 60 m plus loin
+      );
+      final second = _step(
+        'Tournez à gauche sur Rue Saint-Maur',
+        maneuver: 'turn:left',
+      );
+
+      await voice.onProgress(_snapshot(110), first, nextStep: second);
+
+      expect(
+        engine.spoken.single,
+        contains('tournez à droite sur Rue Oberkampf'),
+      );
+      expect(engine.spoken.single, endsWith(', puis tournez à gauche'));
+    });
+
+    test('ne chaîne ni une étape longue ni une arrivée', () async {
+      final engine = _RecordingEngine();
+      final voice = VoiceGuidanceService(engine: engine);
+      final arrival = _step('Vous êtes arrivé', maneuver: 'arrive');
+
+      await voice.onProgress(
+        _snapshot(20),
+        _step('Tournez à droite', distance: 400),
+        nextStep: _step('Tournez à gauche', maneuver: 'turn:left'),
+      );
+      await voice.onProgress(
+        _snapshot(20, stepIndex: 1),
+        _step('Tournez à gauche', maneuver: 'turn:left', distance: 40),
+        nextStep: arrival,
+      );
+
+      expect(engine.spoken, ['Tournez à droite', 'Tournez à gauche']);
+    });
+
+    test('annonce une longue ligne droite après une manœuvre', () async {
+      final engine = _RecordingEngine();
+      final voice = VoiceGuidanceService(engine: engine);
+
+      await voice.onProgress(_snapshot(20), _step('Tournez à droite'));
+      await voice.onProgress(
+        _snapshot(1240, stepIndex: 1),
+        _step('Tournez à gauche', maneuver: 'turn:left'),
+      );
+
+      expect(engine.spoken.last, 'Continuez pendant 1,2 kilomètre.');
+    });
+
+    test('annonce chaque rue de recherche une seule fois', () async {
+      final engine = _RecordingEngine();
+      final voice = VoiceGuidanceService(engine: engine);
+
+      await voice.announceSearchZone('Rue Oberkampf', index: 0, total: 4);
+      await voice.announceSearchZone('Rue Oberkampf', index: 0, total: 4);
+      await voice.announceSearchZone('Rue Saint-Maur', index: 1, total: 4);
+
+      expect(engine.spoken, hasLength(2));
+      expect(engine.spoken.first, startsWith('Zone 1 sur 4. Rue Oberkampf.'));
+      expect(engine.spoken.first, contains('cherchez une place'));
+    });
+
+    test('l’arrivée n’est dite qu’une fois, puis réarmée au départ', () async {
+      final engine = _RecordingEngine();
+      final voice = VoiceGuidanceService(engine: engine);
+
+      await voice.announceArrival('Fin de la boucle.');
+      await voice.announceArrival('Fin de la boucle.');
+      expect(engine.spoken, ['Fin de la boucle.']);
+
+      await voice.announceStart();
+      await voice.announceArrival();
+      expect(engine.spoken.last, 'Vous êtes arrivé.');
+    });
+
+    test('prononce les distances comme on les lit', () {
+      expect(VoiceGuidanceService.spokenDistance(400), '400 mètres');
+      expect(VoiceGuidanceService.spokenDistance(1000), '1 kilomètre');
+      expect(VoiceGuidanceService.spokenDistance(1240), '1,2 kilomètre');
+      expect(VoiceGuidanceService.spokenDistance(2600), '2,6 kilomètres');
+    });
+  });
+
+  group('position recalée sur l’itinéraire', () {
+    test('expose le point recalé, le cap et le reste à parcourir', () {
+      final tracker = RouteProgressTracker();
+      final route = _lRoute();
+      // 55 m au nord du départ, décalé de ~7 m à l'est (bruit GPS).
+      final snapshot = tracker.update(route, const LatLng(48.8565, 2.3501));
+
+      expect(snapshot.isOnRoute, isTrue);
+      expect(snapshot.snappedPosition!.longitude, closeTo(2.3500, 1e-6));
+      expect(snapshot.snappedPosition!.latitude, closeTo(48.8565, 1e-5));
+      expect(snapshot.routeBearingDegrees, closeTo(0, 1));
+      expect(snapshot.segmentIndex, 0);
+
+      final remaining = tracker.remainingPoints(route, snapshot);
+      expect(remaining.first, snapshot.snappedPosition);
+      expect(remaining.skip(1), route.points.skip(1));
+    });
+
+    test('le cap suit le second tronçon après le virage', () {
+      final tracker = RouteProgressTracker();
+      final route = _lRoute();
+      tracker.update(route, const LatLng(48.8560, 2.3500));
+      final snapshot = tracker.update(route, const LatLng(48.8570, 2.3505));
+
+      expect(snapshot.routeBearingDegrees, closeTo(90, 1));
+      expect(snapshot.segmentIndex, 1);
+      expect(tracker.remainingPoints(route, snapshot), hasLength(2));
+    });
+
+    test('une mesure loin de l’itinéraire n’est pas « sur la route »', () {
+      final tracker = RouteProgressTracker();
+      final snapshot = tracker.update(
+        _lRoute(),
+        const LatLng(48.8565, 2.3515), // ~110 m à l'est du premier tronçon
+      );
+      expect(snapshot.isOnRoute, isFalse);
+    });
+
+    test('les abscisses de manœuvre sont croissantes', () {
+      final tracker = RouteProgressTracker();
+      tracker.update(_lRoute(), const LatLng(48.8560, 2.3500));
+      final offsets = tracker.stepOffsets;
+      expect(offsets, hasLength(3));
+      expect(offsets[0], closeTo(0, 1));
+      expect(offsets[1], closeTo(111, 2));
+      expect(offsets[2], greaterThan(offsets[1]));
+    });
+  });
+
+  group('lissage de pose', () {
+    testWidgets('saute à la première pose puis glisse vers la suivante', (
+      tester,
+    ) async {
+      final poses = <NavPose>[];
+      final animator = NavPoseAnimator(
+        vsync: const TestVSync(),
+        onPose: poses.add,
+      );
+      addTearDown(animator.dispose);
+
+      animator.setTarget(
+        const NavPose(
+          position: LatLng(48.8560, 2.3500),
+          bearingDegrees: 350,
+          zoom: 17,
+        ),
+      );
+      expect(poses, hasLength(1), reason: 'première pose : sans animation');
+
+      animator.setTarget(
+        const NavPose(
+          position: LatLng(48.8562, 2.3500),
+          bearingDegrees: 10,
+          zoom: 17.5,
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      final mid = animator.current!;
+      expect(mid.position.latitude, greaterThan(48.8560));
+      expect(mid.position.latitude, lessThan(48.8562));
+      // 350° → 10° passe par le nord (chemin court), jamais par le sud.
+      expect(mid.bearingDegrees > 350 || mid.bearingDegrees < 10, isTrue);
+
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(animator.current!.position.latitude, closeTo(48.8562, 1e-9));
+      expect(animator.current!.zoom, 17.5);
+      // Convergé : plus aucune image demandée.
+      expect(tester.binding.hasScheduledFrame, isFalse);
+    });
+
+    testWidgets('téléporte au lieu d’animer un saut de plus de 250 m', (
+      tester,
+    ) async {
+      final poses = <NavPose>[];
+      final animator = NavPoseAnimator(
+        vsync: const TestVSync(),
+        onPose: poses.add,
+      );
+      addTearDown(animator.dispose);
+
+      animator.setTarget(
+        const NavPose(
+          position: LatLng(48.8560, 2.3500),
+          bearingDegrees: 0,
+          zoom: 17,
+        ),
+      );
+      animator.setTarget(
+        const NavPose(
+          position: LatLng(48.8660, 2.3500),
+          bearingDegrees: 0,
+          zoom: 17,
+        ),
+      );
+      expect(poses.last.position.latitude, 48.8660);
+      expect(tester.binding.hasScheduledFrame, isFalse);
+    });
+  });
+
+  group('habillage du guidage', () {
+    Widget host(Widget child) => MaterialApp(
+      home: Scaffold(body: Center(child: child)),
+    );
+
+    test('le titre du bandeau privilégie la voie', () {
+      expect(
+        ParkNavBanner.headline(
+          _step('Tournez à droite sur Rue Oberkampf', street: 'Rue Oberkampf'),
+        ),
+        'Rue Oberkampf',
+      );
+      expect(
+        ParkNavBanner.headline(_step('Tournez à droite')),
+        'Tournez à droite',
+      );
+      expect(
+        ParkNavBanner.headline(
+          _step(
+            'Au rond-point, prenez la 2e sortie sur Avenue Foch',
+            maneuver: 'roundabout:straight',
+            street: 'Avenue Foch',
+            exit: 2,
+          ),
+        ),
+        '2e sortie · Avenue Foch',
+      );
+      expect(
+        ParkNavBanner.headline(_step('Vous êtes arrivé', maneuver: 'arrive')),
+        'Vous êtes arrivé',
+      );
+      expect(ParkNavBanner.headline(null), 'Suivez l’itinéraire');
+    });
+
+    testWidgets('le bandeau montre distance, voie, « Puis » et zone', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        host(
+          ParkNavBanner(
+            step: _step(
+              'Tournez à droite sur Rue Oberkampf',
+              street: 'Rue Oberkampf',
+            ),
+            nextStep: _step('Tournez à gauche', maneuver: 'turn:left'),
+            distanceLabel: '350 m',
+            zoneLabel: 'Zone 2/6 · Rue Saint-Maur',
+            demo: true,
+          ),
+        ),
+      );
+
+      expect(find.text('Rue Oberkampf'), findsOneWidget);
+      expect(find.text('Puis'), findsOneWidget);
+      expect(find.text('Zone 2/6 · Rue Saint-Maur'), findsOneWidget);
+      expect(find.text('DÉMO'), findsOneWidget);
+      expect(find.byType(ManeuverIcon), findsNWidgets(2));
+      expect(
+        tester.widget<ManeuverIcon>(find.byType(ManeuverIcon).first).kind,
+        ManeuverKind.right,
+      );
+      expect(
+        find.bySemanticsLabel('350 m, Tournez à droite sur Rue Oberkampf'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('le bandeau signale un recalcul et une perte de GPS', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        host(
+          ParkNavBanner(
+            step: _step('Tournez à droite'),
+            distanceLabel: '120 m',
+            rerouting: true,
+            gpsLost: true,
+          ),
+        ),
+      );
+
+      expect(find.text('Recalcul de l’itinéraire…'), findsOneWidget);
+      expect(find.textContaining('Signal GPS perdu'), findsOneWidget);
+      expect(find.byType(ManeuverIcon), findsNothing);
+    });
+
+    testWidgets('toutes les flèches se dessinent sans erreur', (tester) async {
+      await tester.pumpWidget(
+        host(
+          Wrap(
+            children: [
+              for (final kind in ManeuverKind.values)
+                ManeuverIcon(
+                  kind: kind,
+                  size: 48,
+                  roundaboutExit: kind == ManeuverKind.roundabout ? 3 : null,
+                ),
+            ],
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      expect(
+        find.byType(ManeuverIcon),
+        findsNWidgets(ManeuverKind.values.length),
+      );
+    });
+
+    testWidgets('la barre basse expose arrivée, actions et issues de fin', (
+      tester,
+    ) async {
+      var stops = 0;
+      var mutes = 0;
+      var found = 0;
+      var again = 0;
+      var garage = 0;
+      await tester.pumpWidget(
+        host(
+          ParkNavBottomBar(
+            etaLabel: '18h42',
+            remainingLabel: '6 min · 2.4 km',
+            onStop: () => stops++,
+            onToggleMute: () => mutes++,
+            muted: false,
+            caption: 'Fin de la boucle',
+            primaryLabel: 'Place trouvée',
+            primaryIcon: Icons.local_parking,
+            onPrimary: () => found++,
+            secondaryLabel: 'Refaire un tour',
+            onSecondary: () => again++,
+            tertiaryLabel: 'Parking couvert BASTILLE',
+            onTertiary: () => garage++,
+          ),
+        ),
+      );
+
+      expect(find.text('18h42'), findsOneWidget);
+      expect(find.text('6 min · 2.4 km'), findsOneWidget);
+      await tester.tap(find.byTooltip('Arrêter le guidage'));
+      await tester.tap(find.byTooltip('Couper le guidage vocal'));
+      await tester.tap(find.text('Place trouvée'));
+      await tester.tap(find.text('Refaire un tour'));
+      await tester.tap(find.text('Parking couvert BASTILLE'));
+      expect([stops, mutes, found, again, garage], [1, 1, 1, 1, 1]);
+    });
+
+    testWidgets('le compteur convertit en km/h et reste neutre', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        host(const ParkSpeedometer(speedMetersPerSecond: 8.34)),
+      );
+      expect(find.text('30'), findsOneWidget);
+      expect(find.text('km/h'), findsOneWidget);
+
+      await tester.pumpWidget(
+        host(const ParkSpeedometer(speedMetersPerSecond: double.nan)),
+      );
+      expect(find.text('0'), findsOneWidget);
+    });
+  });
+}

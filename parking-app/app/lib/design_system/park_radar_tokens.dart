@@ -494,6 +494,45 @@ abstract final class ParkRadarHud {
   static const BorderRadius radius = BorderRadius.all(Radius.circular(20));
 }
 
+/// Palette du guidage façon GPS de voiture : bandeau BLEU plein, flèche et
+/// texte blancs. Figée hors ColorScheme (même convention que
+/// [ParkRadarHud]) : identique de jour comme de nuit, lisible d'un coup d'œil.
+abstract final class ParkRadarNav {
+  static const Color bannerTop = Color(0xFF3B8BFF); // haut du dégradé
+  static const Color banner = Color(0xFF1D63ED); // corps (blanc dessus 5,0:1)
+  static const Color bannerShadow = Color(0x661D4ED8);
+  static const Color onBanner = Color(0xFFFFFFFF);
+  static const Color thenTab = Color(0xFF174BB8); // onglet « Puis »
+  static const Color zoneTab = Color(0xFF0B1220); // onglet de zone
+  static const Color onZoneTab = Color(0xFF86EFAC);
+  static const BorderRadius bannerRadius = BorderRadius.all(
+    Radius.circular(22),
+  );
+
+  /// Flèche de manœuvre du bandeau.
+  static const double arrowSize = 64;
+
+  /// Barre basse : heure d'arrivée, durée, distance.
+  static const Color bar = Color(0xFF101A30);
+  static const Color barRim = Color(0xFF26324D);
+  static const Color onBar = Color(0xFFF8FAFC);
+  static const Color barMuted = Color(0xFF9CB0CC);
+  static const Color barControl = Color(0xFF24314B);
+
+  /// Action reine « Place trouvée ».
+  static const Color found = Color(0xFF22C55E);
+  static const Color onFound = Color(0xFF052E16);
+
+  /// Trait d'itinéraire : bleu vif, liseré blanc, comme sur un GPS.
+  static const Color route = Color(0xFF2F80FF);
+  static const Color routeCasing = Color(0xFFFFFFFF);
+  static const Color routeTravelled = Color(0xFF64748B);
+
+  /// Flèche du véhicule.
+  static const Color vehicle = Color(0xFF2F80FF);
+  static const Color vehicleRim = Color(0xFFFFFFFF);
+}
+
 abstract final class ParkRadarBreakpoints {
   static const double phone = 600;
   static const double sidePanel = 840;

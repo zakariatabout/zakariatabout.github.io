@@ -56,7 +56,9 @@ abstract final class ParkRadarTheme {
           // Rampe ardoise complète : map_screen lit surfaceContainer et le
           // chipTheme lit surfaceContainerHighest — sans overrides, fromSeed
           // injecte des gris M3 teintés hors palette.
-          surfaceDim: isDark ? const Color(0xFF0B1220) : const Color(0xFFEDE9E1),
+          surfaceDim: isDark
+              ? const Color(0xFF0B1220)
+              : const Color(0xFFEDE9E1),
           surfaceBright: isDark ? const Color(0xFF334155) : Colors.white,
           surfaceContainerLowest: isDark
               ? const Color(0xFF0B1220)

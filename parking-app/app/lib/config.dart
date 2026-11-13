@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
+
 /// Configuration du backend communautaire Supabase de ParkRadar.
 ///
 /// Les valeurs sont injectées à la compilation :
@@ -50,6 +52,7 @@ class AppConfig {
     'OSRM_DRIVING_BASE_URL',
     defaultValue: 'https://router.project-osrm.org/route/v1/driving',
   );
+
   /// Template OSM « standard » (criard, très détaillé). Conservé comme
   /// référence : quand il est actif, l'app applique un filtre de couleur
   /// pour l'adoucir ; les fonds pré-stylés (CARTO, Stadia) n'en ont pas
@@ -57,39 +60,50 @@ class AppConfig {
   static const String osmStandardTileTemplate =
       'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 
-  /// Fond minimaliste façon Waze : CARTO Positron (clair) / Dark Matter
-  /// (sombre) — uniquement rues et libellés, pas de bruit visuel. Convient à
-  /// l'usage de développement/test actuel ; pour une diffusion publique,
-  /// injecter un fournisseur contractuel (ex. Stadia avec clé gratuite) via
-  /// ces variables d'environnement.
+  /// Fond raster de repli (web, tests, styles vectoriels indisponibles) :
+  /// tuiles OSM standard, adoucies ou assombries par [ParkRadarMapFilters].
+  /// Les fonds CARTO sans clé renvoient désormais une tuile filigranée
+  /// « API KEY REQUIRED » : ils ne peuvent plus servir de défaut. Pour une
+  /// diffusion à fort trafic, injecter un fournisseur contractuel via ces
+  /// variables (la politique d'usage de tile.openstreetmap.org exclut les
+  /// gros volumes).
   static const String mapTileUrlTemplate = String.fromEnvironment(
     'MAP_TILE_URL_TEMPLATE',
-    defaultValue:
-        'https://a.basemaps.cartocdn.com/light_all/{z}/{x}/{y}@2x.png',
+    defaultValue: osmStandardTileTemplate,
   );
 
   /// Template dédié au thème sombre, en paire avec le clair.
-  /// Vide = on réutilise le template clair (assombri par filtre si OSM brut).
+  /// Vide (défaut) = on réutilise le template clair, assombri par filtre.
   static const String _mapTileUrlTemplateDark = String.fromEnvironment(
     'MAP_TILE_URL_TEMPLATE_DARK',
-    defaultValue:
-        'https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png',
   );
   static String get mapTileUrlTemplateDark => _mapTileUrlTemplateDark.isEmpty
       ? mapTileUrlTemplate
       : _mapTileUrlTemplateDark;
   static const String mapTileAttribution = String.fromEnvironment(
     'MAP_TILE_ATTRIBUTION',
-    defaultValue: '© OpenStreetMap · © CARTO',
+    defaultValue: '© contributeurs OpenStreetMap',
   );
 
   // ── Rendu vectoriel (VectorTileLayer GPU, styles ParkRadar) ─────────────
   /// Tuiles vectorielles OpenFreeMap : gratuites, sans clé, usage commercial
-  /// autorisé, schéma OpenMapTiles. Seuls {z} {x} {y} sont substitués.
-  /// Le maxzoom réel du tileset planet est 14 (voir map_screen.dart).
+  /// autorisé, schéma OpenMapTiles.
+  ///
+  /// L'URL des tuiles est VERSIONNÉE (…/planet/20261101_080013_pt/{z}/…) et
+  /// change à chaque import hebdomadaire : l'ancienne forme non versionnée
+  /// `…/planet/{z}/{x}/{y}.pbf` répond 200 avec un corps VIDE
+  /// (`x-ofm-debug: empty tile wildcard`), donc une carte unie sans erreur.
+  /// L'app lit donc ce TileJSON au démarrage pour obtenir le gabarit courant.
+  static const String vectorTileJsonUrl = String.fromEnvironment(
+    'VECTOR_TILEJSON_URL',
+    defaultValue: 'https://tiles.openfreemap.org/planet',
+  );
+
+  /// Gabarit explicite (fournisseur contractuel ou autohébergé). Vide
+  /// (défaut) = résolu depuis [vectorTileJsonUrl]. Seuls {z} {x} {y} sont
+  /// substitués. Le maxzoom réel du tileset planet est 14.
   static const String vectorTileUrlTemplate = String.fromEnvironment(
     'VECTOR_TILE_URL_TEMPLATE',
-    defaultValue: 'https://tiles.openfreemap.org/planet/{z}/{x}/{y}.pbf',
   );
 
   /// 'vector' (défaut) = fond vectoriel GPU stylé ParkRadar.
@@ -106,6 +120,14 @@ class AppConfig {
     'VECTOR_TILE_ATTRIBUTION',
     defaultValue: '© OpenStreetMap · OpenFreeMap',
   );
+
+  /// Mode démonstration : rejoue un trajet au simulateur pour montrer le
+  /// guidage sans rouler. Actif par défaut sur le web et en développement ;
+  /// masqué dans les builds natifs de production, sauf
+  /// `--dart-define=ENABLE_SIMULATION=true`.
+  static const String _simulation = String.fromEnvironment('ENABLE_SIMULATION');
+  static bool get simulationEnabled =>
+      _simulation.isEmpty ? (kIsWeb || kDebugMode) : _simulation == 'true';
 
   static const int networkTimeoutSeconds = int.fromEnvironment(
     'NETWORK_TIMEOUT_SECONDS',

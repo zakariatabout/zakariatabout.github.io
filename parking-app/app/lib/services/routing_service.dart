@@ -2,6 +2,7 @@ import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 
 import '../config.dart';
+import '../navigation/maneuver.dart';
 import 'network_client.dart';
 
 class RouteStep {
@@ -12,9 +13,10 @@ class RouteStep {
     required this.durationSeconds,
     required this.distanceMeters,
     this.streetName,
+    this.roundaboutExit,
   });
 
-  /// Formulation courte, exploitable plus tard par l'UI vocale/guidage.
+  /// Formulation courte, affichée par le HUD et prononcée par la voix.
   final String instruction;
 
   /// Type OSRM normalisé, par exemple `turn:right` ou `arrive`.
@@ -23,6 +25,12 @@ class RouteStep {
   final double durationSeconds;
   final double distanceMeters;
   final String? streetName;
+
+  /// Rang de la sortie à prendre dans un rond-point, quand OSRM le fournit.
+  final int? roundaboutExit;
+
+  /// Classification utilisée par la flèche du HUD.
+  ManeuverKind get kind => maneuverKindOf(maneuver);
 }
 
 class DrivingRoute {
@@ -152,9 +160,20 @@ class RoutingService {
     final modifier = maneuver['modifier'] as String?;
     final normalized = modifier == null ? type : '$type:$modifier';
     final location = maneuver['location'] as List;
-    final streetName = (raw['name'] as String?)?.trim();
+    final rawName = (raw['name'] as String?)?.trim();
+    final streetName = rawName == null || rawName.isEmpty ? null : rawName;
+    final rawExit = maneuver['exit'];
+    final exit = rawExit is num && rawExit >= 1 && rawExit <= 12
+        ? rawExit.toInt()
+        : null;
+    final isRoundabout = type == 'roundabout' || type == 'rotary';
     return RouteStep(
-      instruction: _instruction(type, modifier, streetName),
+      instruction: maneuverInstruction(
+        type,
+        modifier,
+        streetName,
+        exit: isRoundabout ? exit : null,
+      ),
       maneuver: normalized,
       location: LatLng(
         (location[1] as num).toDouble(),
@@ -162,30 +181,9 @@ class RoutingService {
       ),
       durationSeconds: (raw['duration'] as num).toDouble(),
       distanceMeters: (raw['distance'] as num).toDouble(),
-      streetName: streetName == null || streetName.isEmpty ? null : streetName,
+      streetName: streetName,
+      roundaboutExit: isRoundabout ? exit : null,
     );
-  }
-
-  String _instruction(String type, String? modifier, String? streetName) {
-    final road = streetName == null || streetName.isEmpty
-        ? ''
-        : ' sur $streetName';
-    return switch (type) {
-      'depart' => 'Démarrez$road',
-      'arrive' => 'Vous êtes arrivé',
-      'roundabout' || 'rotary' => 'Prenez le rond-point$road',
-      'merge' => 'Insérez-vous$road',
-      'fork' =>
-        modifier == 'left' ? 'Restez à gauche$road' : 'Restez à droite$road',
-      'continue' || 'new name' => 'Continuez$road',
-      _ => switch (modifier) {
-        'left' || 'sharp left' || 'slight left' => 'Tournez à gauche$road',
-        'right' || 'sharp right' || 'slight right' => 'Tournez à droite$road',
-        'uturn' => 'Faites demi-tour$road',
-        'straight' => 'Continuez tout droit$road',
-        _ => 'Continuez$road',
-      },
-    };
   }
 
   void close() => _network.close();

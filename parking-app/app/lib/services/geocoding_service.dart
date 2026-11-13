@@ -29,8 +29,17 @@ class GeocodingService {
   final Uri _endpoint;
   final NetworkClient _network;
 
-  Future<List<GeocodingResult>> search(String query) async {
-    if (query.trim().length < 3) return const [];
+  Future<List<GeocodingResult>> search(String rawQuery) async {
+    // L'API IGN exige 3 à 200 caractères commençant par une lettre ou un
+    // chiffre et répond 400 sinon. Une saisie comme « &é rue… » (pavé
+    // numérique AZERTY sans majuscule) n'est pas une panne réseau : on la
+    // nettoie, et faute de texte exploitable on ne cherche simplement pas.
+    var query = rawQuery.trim().replaceFirst(
+      RegExp(r'^[^\p{L}\p{N}]+', unicode: true),
+      '',
+    );
+    if (query.length > 200) query = query.substring(0, 200);
+    if (query.length < 3) return const [];
     final legacyNominatim = _endpoint.host.toLowerCase().contains('nominatim');
     final legacyIgnCompletion = _endpoint.path.toLowerCase().contains(
       '/completion',

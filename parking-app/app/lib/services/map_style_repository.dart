@@ -3,7 +3,8 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 import 'package:flutter/services.dart' show AssetBundle, rootBundle;
-import 'package:vector_tile_renderer/vector_tile_renderer.dart' as vtr
+import 'package:vector_tile_renderer/vector_tile_renderer.dart'
+    as vtr
     show Logger, Theme, ThemeReader;
 
 /// Style vectoriel prêt à l'emploi : thème parsé + couleur du layer

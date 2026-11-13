@@ -4,10 +4,10 @@ import 'package:flutter/material.dart';
 
 import 'config.dart';
 import 'design_system/design_system.dart';
+import 'map/vector_base_map.dart';
 import 'screens/map_screen.dart';
 import 'services/calibration_store.dart';
 import 'services/flutter_test_environment.dart';
-import 'services/map_style_repository.dart';
 import 'services/probability_calibrator.dart';
 
 Future<void> main() async {
@@ -16,7 +16,7 @@ Future<void> main() async {
   // Le premier build part sur le repli raster si le parse (quelques ms) n'est
   // pas fini ; MapScreen bascule ensuite via son propre ensureLoaded().
   if (AppConfig.useVectorRenderer && !isFlutterTestEnvironment) {
-    unawaited(MapStyleRepository.instance.ensureLoaded());
+    unawaited(ensureVectorStylesLoaded());
   }
   // Calibration supervisée : chargée si des paramètres ont été appris,
   // sinon calibrateur identité (comportement honnêtement non calibré).

@@ -1,0 +1,222 @@
+import 'package:flutter/material.dart';
+
+import '../design_system/design_system.dart';
+
+/// Barre basse du guidage : heure d'arrivée en grand, durée et distance
+/// restantes, puis l'action principale sur toute la largeur.
+///
+/// Les deux boutons ronds (arrêter, son) encadrent l'heure d'arrivée, à
+/// portée de pouce, exactement là où on les cherche sur un GPS de voiture.
+class ParkNavBottomBar extends StatelessWidget {
+  const ParkNavBottomBar({
+    super.key,
+    required this.etaLabel,
+    required this.remainingLabel,
+    required this.onStop,
+    required this.onToggleMute,
+    required this.muted,
+    required this.primaryLabel,
+    required this.primaryIcon,
+    required this.onPrimary,
+    this.primaryBusy = false,
+    this.caption,
+    this.secondaryLabel,
+    this.onSecondary,
+    this.tertiaryLabel,
+    this.onTertiary,
+  });
+
+  /// « 18h42 », ou null tant qu'aucune position n'a été reçue.
+  final String? etaLabel;
+
+  /// « 6 min · 2.4 km ».
+  final String? remainingLabel;
+  final VoidCallback onStop;
+  final VoidCallback onToggleMute;
+  final bool muted;
+  final String primaryLabel;
+  final IconData primaryIcon;
+  final VoidCallback? onPrimary;
+  final bool primaryBusy;
+
+  /// Ligne d'aide au-dessus de l'action (« Visez Rue X »), ou null.
+  final String? caption;
+  final String? secondaryLabel;
+  final VoidCallback? onSecondary;
+
+  /// Seconde issue proposée en fin de boucle (parking couvert le plus
+  /// proche), ou null.
+  final String? tertiaryLabel;
+  final VoidCallback? onTertiary;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            _RoundButton(
+              icon: Icons.close,
+              tooltip: 'Arrêter le guidage',
+              onPressed: onStop,
+            ),
+            Expanded(
+              child: Semantics(
+                container: true,
+                label: etaLabel == null
+                    ? 'Calcul de l’heure d’arrivée'
+                    : 'Arrivée à $etaLabel, ${remainingLabel ?? ''}',
+                child: ExcludeSemantics(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        etaLabel ?? '—',
+                        style: const TextStyle(
+                          fontSize: 30,
+                          height: 1.05,
+                          fontWeight: FontWeight.w800,
+                          color: ParkRadarNav.onBar,
+                          letterSpacing: -0.5,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        remainingLabel ?? 'Calcul en cours…',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: ParkRadarNav.barMuted,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            _RoundButton(
+              icon: muted ? Icons.volume_off : Icons.volume_up,
+              tooltip: muted
+                  ? 'Réactiver le guidage vocal'
+                  : 'Couper le guidage vocal',
+              onPressed: onToggleMute,
+              dimmed: muted,
+            ),
+          ],
+        ),
+        if (caption != null) ...[
+          const SizedBox(height: ParkRadarSpacing.xs),
+          Text(
+            caption!,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: ParkRadarNav.barMuted,
+            ),
+          ),
+        ],
+        const SizedBox(height: ParkRadarSpacing.sm),
+        FilledButton.icon(
+          onPressed: primaryBusy ? null : onPrimary,
+          style: FilledButton.styleFrom(
+            backgroundColor: ParkRadarNav.found,
+            foregroundColor: ParkRadarNav.onFound,
+            disabledBackgroundColor: const Color(0xFF14532D),
+            disabledForegroundColor: const Color(0xFF86EFAC),
+            minimumSize: const Size.fromHeight(ParkRadarSizes.hudActionHeight),
+            shape: const RoundedRectangleBorder(
+              borderRadius: ParkRadarRadii.card,
+            ),
+            textStyle: const TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.2,
+            ),
+            elevation: 4,
+            shadowColor: const Color(0x8022C55E),
+          ),
+          icon: primaryBusy
+              ? const SizedBox.square(
+                  dimension: 20,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.5,
+                    color: Color(0xFF86EFAC),
+                  ),
+                )
+              : Icon(primaryIcon, size: 26),
+          label: Text(primaryLabel),
+        ),
+        if (secondaryLabel != null && onSecondary != null) ...[
+          const SizedBox(height: ParkRadarSpacing.xxs),
+          TextButton(
+            onPressed: onSecondary,
+            style: TextButton.styleFrom(
+              foregroundColor: ParkRadarNav.onBar,
+              minimumSize: const Size.fromHeight(
+                ParkRadarSizes.minimumTouchTarget,
+              ),
+            ),
+            child: Text(secondaryLabel!),
+          ),
+        ],
+        if (tertiaryLabel != null && onTertiary != null)
+          TextButton.icon(
+            onPressed: onTertiary,
+            style: TextButton.styleFrom(
+              foregroundColor: ParkRadarNav.onBar,
+              minimumSize: const Size.fromHeight(
+                ParkRadarSizes.minimumTouchTarget,
+              ),
+            ),
+            icon: const Icon(Icons.local_parking, size: 18),
+            label: Text(
+              tertiaryLabel!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _RoundButton extends StatelessWidget {
+  const _RoundButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+    this.dimmed = false,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onPressed;
+  final bool dimmed;
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      onPressed: onPressed,
+      tooltip: tooltip,
+      style: IconButton.styleFrom(
+        backgroundColor: ParkRadarNav.barControl,
+        foregroundColor: dimmed ? ParkRadarNav.barMuted : ParkRadarNav.onBar,
+        minimumSize: const Size(
+          ParkRadarSizes.minimumTouchTarget,
+          ParkRadarSizes.minimumTouchTarget,
+        ),
+        shape: const CircleBorder(),
+      ),
+      icon: Icon(icon, size: 22),
+    );
+  }
+}

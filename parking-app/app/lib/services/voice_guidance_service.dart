@@ -69,28 +69,51 @@ class VoiceGuidanceService {
   static const nearThresholdMeters = 120.0;
   static const nowThresholdMeters = 30.0;
 
+  /// Deux manœuvres séparées de moins que cette distance sont enchaînées
+  /// dans la même phrase (« …, puis tournez à droite »).
+  static const chainThresholdMeters = 90.0;
+
+  /// Au-delà, une ligne droite est annoncée (« Continuez pendant… »).
+  static const longStretchMeters = 600.0;
+
   bool muted = false;
 
   int? _announcedStepIndex;
   final Set<double> _announcedThresholds = {};
+  final Set<String> _announcedZones = {};
+  bool _arrivalAnnounced = false;
 
   /// Annonce de départ du guidage.
   Future<void> announceStart() async {
+    _announcedZones.clear();
+    _arrivalAnnounced = false;
     if (muted) return;
     await engine.speak('Le guidage démarre. Suivez les instructions.');
   }
 
   /// À appeler sur chaque mise à jour de progression. [step] est l'étape dont
-  /// on approche la manœuvre.
-  Future<void> onProgress(RouteProgressSnapshot snapshot, RouteStep step) async {
+  /// on approche la manœuvre ; [nextStep] la suivante, pour l'enchaînement.
+  Future<void> onProgress(
+    RouteProgressSnapshot snapshot,
+    RouteStep step, {
+    RouteStep? nextStep,
+  }) async {
     if (muted) return;
 
+    final meters = snapshot.distanceToNextManeuverMeters;
     if (_announcedStepIndex != snapshot.stepIndex) {
+      final firstStep = _announcedStepIndex == null;
       _announcedStepIndex = snapshot.stepIndex;
       _announcedThresholds.clear();
+      // Longue ligne droite : on rassure tout de suite, sans attendre le
+      // palier des 400 m (jamais au tout premier échantillon, déjà couvert
+      // par l'annonce de départ).
+      if (!firstStep && meters >= longStretchMeters) {
+        await engine.speak('Continuez pendant ${spokenDistance(meters)}.');
+        return;
+      }
     }
 
-    final meters = snapshot.distanceToNextManeuverMeters;
     final threshold = _dueThreshold(meters);
     if (threshold == null || _announcedThresholds.contains(threshold)) return;
     // Une arrivée directe sous un palier « saute » les paliers supérieurs :
@@ -99,7 +122,29 @@ class VoiceGuidanceService {
       ..add(threshold)
       ..addAll(_skippedAbove(threshold));
 
-    await engine.speak(_phrase(step, threshold, meters));
+    await engine.speak(_phrase(step, threshold, meters, nextStep));
+  }
+
+  /// Entrée dans une rue de la boucle de recherche : c'est LE moment où le
+  /// conducteur doit lever les yeux vers les places. Une fois par rue.
+  Future<void> announceSearchZone(
+    String streetName, {
+    required int index,
+    required int total,
+  }) async {
+    if (!_announcedZones.add('$index|$streetName') || muted) return;
+    final rank = total > 1 ? 'Zone ${index + 1} sur $total. ' : '';
+    await engine.speak(
+      '$rank$streetName. Roulez doucement et cherchez une place.',
+    );
+  }
+
+  /// Fin d'itinéraire. [message] précise la suite proposée à l'écran.
+  Future<void> announceArrival([String? message]) async {
+    if (_arrivalAnnounced) return;
+    _arrivalAnnounced = true;
+    if (muted) return;
+    await engine.speak(message ?? 'Vous êtes arrivé.');
   }
 
   Future<void> announceRerouting() async {
@@ -116,6 +161,19 @@ class VoiceGuidanceService {
 
   Future<void> dispose() => engine.dispose();
 
+  /// Distance telle qu'on la prononce : « 400 mètres », « 1,2 kilomètre ».
+  static String spokenDistance(double meters) {
+    if (meters >= 950) {
+      final km = (meters / 100).round() / 10;
+      final whole = km == km.roundToDouble();
+      final label = whole
+          ? km.round().toString()
+          : km.toStringAsFixed(1).replaceAll('.', ',');
+      return '$label kilomètre${km >= 2 ? 's' : ''}';
+    }
+    return '${_roundDistance(meters)} mètres';
+  }
+
   double? _dueThreshold(double meters) {
     if (meters <= nowThresholdMeters) return nowThresholdMeters;
     if (meters <= nearThresholdMeters) return nearThresholdMeters;
@@ -128,13 +186,37 @@ class VoiceGuidanceService {
     if (threshold <= nearThresholdMeters) yield farThresholdMeters;
   }
 
-  String _phrase(RouteStep step, double threshold, double meters) {
-    if (threshold == nowThresholdMeters) return step.instruction;
+  String _phrase(
+    RouteStep step,
+    double threshold,
+    double meters,
+    RouteStep? nextStep,
+  ) {
+    // Enchaînement : la manœuvre suivante arrive trop vite pour avoir sa
+    // propre pré-annonce. On ne chaîne ni depuis ni vers une arrivée.
+    final chained =
+        nextStep != null &&
+            !step.kind.isArrival &&
+            !nextStep.kind.isArrival &&
+            step.distanceMeters > 0 &&
+            step.distanceMeters <= chainThresholdMeters
+        ? ', puis ${_lowerFirst(_withoutStreet(nextStep))}'
+        : '';
+    if (threshold == nowThresholdMeters) return '${step.instruction}$chained';
     final rounded = _roundDistance(meters);
-    return 'Dans $rounded mètres, ${_lowerFirst(step.instruction)}';
+    return 'Dans $rounded mètres, ${_lowerFirst(step.instruction)}$chained';
   }
 
-  int _roundDistance(double meters) {
+  /// Version courte d'une instruction pour un enchaînement : sans le nom de
+  /// voie, qui alourdit une phrase déjà longue.
+  String _withoutStreet(RouteStep step) {
+    final marker = step.instruction.indexOf(' sur ');
+    return marker == -1
+        ? step.instruction
+        : step.instruction.substring(0, marker);
+  }
+
+  static int _roundDistance(double meters) {
     if (meters >= 300) return (meters / 100).round() * 100;
     if (meters >= 100) return (meters / 50).round() * 50;
     return (meters / 10).round() * 10;

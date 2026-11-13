@@ -23,8 +23,7 @@ void main() {
     expect(calls, 3);
   });
 
-  test('le 5xx persistant est rendu après épuisement des tentatives',
-      () async {
+  test('le 5xx persistant est rendu après épuisement des tentatives', () async {
     var calls = 0;
     final client = NetworkClient(
       client: MockClient((request) async {

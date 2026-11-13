@@ -104,10 +104,9 @@ class SearchOutcomeStore {
 
   Future<List<SearchObservation>> all() async {
     final prefs = await SharedPreferences.getInstance();
-    return _decode(prefs.getString(_key))
-        .map(SearchObservation.fromJson)
-        .whereType<SearchObservation>()
-        .toList();
+    return _decode(
+      prefs.getString(_key),
+    ).map(SearchObservation.fromJson).whereType<SearchObservation>().toList();
   }
 
   /// Export JSON brut (pour analyse hors-ligne : Brier, reliability diagram,

@@ -1,0 +1,1179 @@
+// Données de quartier issues des jeux officiels Paris Data (Opendatasoft
+// Explore v2.1) : parkings en ouvrage, bornes Belib', chantiers perturbants,
+// zone tarifaire, marchés découverts, zones à circulation restreinte, secteur
+// résidentiel et horodateurs.
+//
+// Ce fichier ne contient que des modèles immuables et de la logique pure :
+// aucun appel réseau, aucune règle qui ne figure pas dans la donnée publiée.
+// Le chargement est assuré par `ParisCityDataService`.
+
+import 'package:latlong2/latlong.dart';
+import 'package:timezone/timezone.dart' as timezone;
+
+import '../services/paris_time.dart';
+
+/// Sources officielles agrégées dans [CityInsights].
+enum CityDataSource {
+  garages,
+  charging,
+  roadworks,
+  tariff,
+  markets,
+  restrictedZones,
+  residentialSector,
+  meters,
+}
+
+/// Catégorie de véhicule visiteur de la grille tarifaire de voirie.
+enum TariffVehicle {
+  /// Véhicule léger (`vis_vl_*`).
+  car,
+
+  /// Deux-roues motorisé (`vis_2rm_*`).
+  motorbike,
+
+  /// Véhicule lourd, libellé « SUV » dans le jeu (`vis_suv_*`).
+  heavy,
+}
+
+/// Nature d'une zone à circulation restreinte.
+enum RestrictedZoneKind {
+  /// Zone à trafic limité (jeu `ztl`).
+  limitedTraffic,
+
+  /// Secteur Paris Respire (jeu `secteurs-paris-respire`).
+  parisRespire,
+}
+
+/// État d'un point de charge Belib', ramené à trois familles.
+enum ChargingPointStatus {
+  /// « Disponible ».
+  available,
+
+  /// « Occupé (en charge) ».
+  occupied,
+
+  /// « En maintenance », « Inconnu », « Mise en service planifiée » ou toute
+  /// valeur non reconnue : le point ne peut pas être promis à l'utilisateur.
+  unavailable,
+}
+
+// ── Parkings en ouvrage ────────────────────────────────────────────────────
+
+/// Parking couvert du jeu `stationnement-en-ouvrage`.
+class ParkingGarage {
+  const ParkingGarage({
+    required this.id,
+    required this.name,
+    required this.position,
+    this.address,
+    this.isPublic = false,
+    this.isFree = false,
+    this.totalSpaces,
+    this.pmrSpaces,
+    this.evSpaces,
+    this.motorbikeSpaces,
+    this.heightLimitCm,
+    this.price15min,
+    this.price30min,
+    this.price1h,
+    this.price2h,
+    this.price24h,
+    this.hoursLabel,
+    this.operatorName,
+    this.phone,
+    this.url,
+    this.isParkAndRide = false,
+    this.notes = const [],
+    this.sourceUpdatedAt,
+  });
+
+  final String id;
+  final String name;
+  final String? address;
+  final LatLng position;
+
+  /// Vrai si `type_usagers` vaut « tous ». Les parcs « abonnés » ne sont pas
+  /// accessibles à un visiteur de passage.
+  final bool isPublic;
+
+  /// Vrai si le champ `gratuit` vaut 1.
+  final bool isFree;
+
+  final int? totalSpaces;
+  final int? pmrSpaces;
+
+  /// `nb_voitures_electriques` : non renseigné sur la plupart des parcs.
+  final int? evSpaces;
+  final int? motorbikeSpaces;
+
+  /// Hauteur maximale admise, en centimètres (`hauteur_max`).
+  final int? heightLimitCm;
+
+  /// Tarifs visiteurs en euros ; `null` quand le parc est réservé aux abonnés
+  /// ou que la valeur n'est pas publiée.
+  final double? price15min;
+  final double? price30min;
+  final double? price1h;
+  final double? price2h;
+  final double? price24h;
+
+  /// Libellé d'ouverture tel que publié (« 24h / 24 », « 07h / 23h »,
+  /// « POUR ABONNES »).
+  final String? hoursLabel;
+  final String? operatorName;
+  final String? phone;
+  final String? url;
+  final bool isParkAndRide;
+
+  /// Remarques libres de la source (`info`).
+  final List<String> notes;
+
+  /// Date métier `mis_a_jour` publiée par la source.
+  final DateTime? sourceUpdatedAt;
+
+  /// Distance à vol d'oiseau, en mètres.
+  double distanceTo(LatLng origin) => _distance(origin, position);
+
+  /// Retourne `null` si l'identité ou la position manque.
+  static ParkingGarage? fromRecord(Map<String, dynamic> record) {
+    final position = _point(record['geo_point_2d']);
+    if (position == null) return null;
+    final rawId = _text(record['id']);
+    final rawName = _text(record['nom']);
+    final id = rawId ?? rawName;
+    final name = rawName ?? rawId;
+    if (id == null || name == null) return null;
+    return ParkingGarage(
+      id: id,
+      name: name,
+      position: position,
+      address: _text(record['adresse']),
+      isPublic: _fold(_text(record['type_usagers']) ?? '') == 'tous',
+      isFree: _flag(record['gratuit']) ?? false,
+      totalSpaces: _count(record['nb_places']),
+      pmrSpaces: _count(record['nb_pmr']),
+      evSpaces: _count(record['nb_voitures_electriques']),
+      motorbikeSpaces: _count(record['nb_2_rm']),
+      heightLimitCm: _positiveCount(record['hauteur_max']),
+      price15min: _amount(record['tf_15mn_e']),
+      price30min: _amount(record['tf_30mn_e']),
+      price1h: _amount(record['tarif_1h']),
+      price2h: _amount(record['tarif_2h']),
+      price24h: _amount(record['tarif_24h']),
+      hoursLabel: _text(record['horaire_na']),
+      operatorName: _text(record['deleg']),
+      phone: _text(record['tel']),
+      url: _httpUrl(record['url']),
+      isParkAndRide: _flag(record['parc_relai']) ?? false,
+      notes: _textList(record['info']),
+      sourceUpdatedAt: _instant(record['mis_a_jour']),
+    );
+  }
+}
+
+// ── Bornes de recharge Belib' ──────────────────────────────────────────────
+
+/// Un point de charge Belib' (une ligne du jeu temps réel).
+class ChargingPoint {
+  const ChargingPoint({
+    required this.id,
+    required this.stationAddress,
+    required this.position,
+    required this.status,
+    this.rawStatus,
+    this.lastUpdated,
+  });
+
+  final String id;
+  final String stationAddress;
+  final LatLng position;
+  final ChargingPointStatus status;
+
+  /// Valeur brute de `statut_pdc`.
+  final String? rawStatus;
+
+  /// Date de relevé `last_updated` du point.
+  final DateTime? lastUpdated;
+
+  /// Retourne `null` si l'adresse de station ou la position manque (cas réel
+  /// des points « Mise en service planifiée » pas encore localisés).
+  static ChargingPoint? fromRecord(Map<String, dynamic> record) {
+    final position = _point(record['coordonneesxy']);
+    final address = _text(record['adresse_station']);
+    if (position == null || address == null) return null;
+    final rawStatus = _text(record['statut_pdc']);
+    return ChargingPoint(
+      id: _text(record['id_pdc']) ?? address,
+      stationAddress: address,
+      position: position,
+      status: _statusOf(rawStatus),
+      rawStatus: rawStatus,
+      lastUpdated: _instant(record['last_updated']),
+    );
+  }
+
+  static ChargingPointStatus _statusOf(String? raw) {
+    final status = _fold(raw ?? '');
+    if (status.startsWith('disponible')) return ChargingPointStatus.available;
+    if (status.startsWith('occup')) return ChargingPointStatus.occupied;
+    return ChargingPointStatus.unavailable;
+  }
+}
+
+/// Station Belib' : agrégat des points de charge partageant la même
+/// `adresse_station`.
+class ChargingStation {
+  const ChargingStation({
+    required this.address,
+    required this.position,
+    required this.totalPoints,
+    required this.availablePoints,
+    required this.occupiedPoints,
+    required this.unavailablePoints,
+    this.lastUpdated,
+  });
+
+  final String address;
+  final LatLng position;
+  final int totalPoints;
+  final int availablePoints;
+  final int occupiedPoints;
+
+  /// Points en maintenance, d'état inconnu ou pas encore en service.
+  final int unavailablePoints;
+
+  /// Relevé le plus récent parmi les points de la station.
+  final DateTime? lastUpdated;
+
+  bool get hasAvailablePoint => availablePoints > 0;
+
+  /// Distance à vol d'oiseau, en mètres.
+  double distanceTo(LatLng origin) => _distance(origin, position);
+
+  /// Station réduite à un seul point de charge. Pour une station complète,
+  /// utiliser [fromRecords].
+  static ChargingStation? fromRecord(Map<String, dynamic> record) {
+    final point = ChargingPoint.fromRecord(record);
+    return point == null ? null : fromPoints([point]).single;
+  }
+
+  /// Agrège des lignes brutes par station ; les lignes malformées sont
+  /// ignorées.
+  static List<ChargingStation> fromRecords(
+    Iterable<Map<String, dynamic>> records,
+  ) {
+    return fromPoints([
+      for (final record in records) ?ChargingPoint.fromRecord(record),
+    ]);
+  }
+
+  /// Agrège des points de charge par adresse de station, dans l'ordre de
+  /// première apparition.
+  static List<ChargingStation> fromPoints(Iterable<ChargingPoint> points) {
+    final groups = <String, List<ChargingPoint>>{};
+    for (final point in points) {
+      groups.putIfAbsent(_fold(point.stationAddress), () => []).add(point);
+    }
+    return List.unmodifiable([
+      for (final group in groups.values) _aggregate(group),
+    ]);
+  }
+
+  static ChargingStation _aggregate(List<ChargingPoint> points) {
+    var available = 0;
+    var occupied = 0;
+    DateTime? latest;
+    for (final point in points) {
+      switch (point.status) {
+        case ChargingPointStatus.available:
+          available++;
+        case ChargingPointStatus.occupied:
+          occupied++;
+        case ChargingPointStatus.unavailable:
+          break;
+      }
+      final updated = point.lastUpdated;
+      if (updated != null && (latest == null || _isAfter(updated, latest))) {
+        latest = updated;
+      }
+    }
+    return ChargingStation(
+      address: points.first.stationAddress,
+      position: points.first.position,
+      totalPoints: points.length,
+      availablePoints: available,
+      occupiedPoints: occupied,
+      unavailablePoints: points.length - available - occupied,
+      lastUpdated: latest,
+    );
+  }
+}
+
+// ── Chantiers perturbants ──────────────────────────────────────────────────
+
+/// Chantier du jeu `chantiers-perturbants`.
+class Roadwork {
+  const Roadwork({
+    required this.id,
+    required this.streets,
+    required this.position,
+    this.subject,
+    this.description,
+    this.locationDetail,
+    this.rawImpact,
+    this.impactLabel,
+    this.impactDetail,
+    this.isRoadClosed = false,
+    this.level,
+    this.status,
+    this.startDate,
+    this.endDate,
+  });
+
+  final String id;
+
+  /// Voie(s) concernée(s), telles que publiées (`voie`).
+  final String streets;
+  final LatLng position;
+
+  /// Objet du chantier en clair (« Réaménagement de voirie »…).
+  final String? subject;
+  final String? description;
+
+  /// Précision de localisation (`precision_localisation`).
+  final String? locationDetail;
+
+  /// Code brut `impact_circulation` (« RESTREINTE », « BARRAGE_TOTAL »…).
+  final String? rawImpact;
+
+  /// Libellé français de l'impact ; `null` si la source n'en publie pas.
+  final String? impactLabel;
+  final String? impactDetail;
+
+  /// Vrai pour un barrage total (`BARRAGE_TOTAL`).
+  final bool isRoadClosed;
+
+  /// Niveau de perturbation publié (« Perturbant », « Très perturbant »).
+  final String? level;
+
+  /// Statut publié (« En cours », « A venir », « Prolongé »).
+  final String? status;
+
+  /// Dates de début et de fin (jours civils, stockés à minuit UTC).
+  final DateTime? startDate;
+  final DateTime? endDate;
+
+  /// Distance à vol d'oiseau, en mètres.
+  double distanceTo(LatLng origin) => _distance(origin, position);
+
+  /// Vrai si le chantier est actif le jour parisien de [instant] : statut
+  /// « En cours » ou « Prolongé », ou date comprise entre le début et la fin
+  /// (bornes incluses ; une fin non publiée est considérée ouverte).
+  bool isActiveOn(DateTime instant) {
+    final foldedStatus = _fold(status ?? '');
+    if (foldedStatus.startsWith('en cours') ||
+        foldedStatus.startsWith('prolong')) {
+      return true;
+    }
+    final start = startDate;
+    if (start == null) return false;
+    final paris = _toParis(instant);
+    final day = DateTime.utc(paris.year, paris.month, paris.day);
+    if (_isBefore(day, start)) return false;
+    final end = endDate;
+    return end == null || !_isAfter(day, end);
+  }
+
+  /// Libellé français d'un code `impact_circulation` ; à défaut de
+  /// correspondance connue, le texte brut nettoyé.
+  static String? impactLabelFor(String? rawImpact) {
+    final code = _code(rawImpact);
+    if (code == null) return null;
+    return switch (code) {
+      'RESTREINTE' => 'Circulation restreinte',
+      'BARRAGE_TOTAL' => 'Rue barrée',
+      'IMPASSE' => 'Impasse',
+      'SENS_UNIQUE' => 'Sens unique',
+      _ => _humanize(rawImpact),
+    };
+  }
+
+  /// Libellé français d'un code `objet` ; à défaut de correspondance connue,
+  /// le texte brut nettoyé.
+  static String? subjectLabelFor(String? rawSubject) {
+    final code = _code(rawSubject);
+    if (code == null) return null;
+    return switch (code) {
+      'CONSTRUCTION_IMMEUBLE' => "Construction d'immeuble",
+      'CREATION_ENTRETIEN_OUVRAGE_ART' =>
+        "Création ou entretien d'ouvrage d'art",
+      'CREATION_RESEAUX' => 'Création de réseaux',
+      'ENTRETIEN_RESEAU' => 'Entretien de réseau',
+      'RACCORDEMENT_RESEAU' => 'Raccordement de réseau',
+      'REAMENAGEMENT_SECTEUR' => 'Réaménagement de secteur',
+      'REAMENAGEMENT_VOIRIE' => 'Réaménagement de voirie',
+      'REHABILITATION_IMMEUBLE' => "Réhabilitation d'immeuble",
+      'TRAVAUX_OUVRAGE' => 'Travaux sur ouvrage',
+      'TRAVAUX_TRAMWAY' => 'Travaux de tramway',
+      'TRAVAUX_URGENCE' => "Travaux d'urgence",
+      _ => _humanize(rawSubject),
+    };
+  }
+
+  /// Retourne `null` si la position manque, ou si ni l'identifiant ni la
+  /// voie ne sont publiés. Un chantier sans `identifiant` (cas réel) reçoit
+  /// un identifiant dérivé de sa voie et de ses dates.
+  static Roadwork? fromRecord(Map<String, dynamic> record) {
+    final position = _point(record['geo_point_2d']);
+    if (position == null) return null;
+    final identifier = _text(record['identifiant']);
+    final street = _cleanText(record['voie']);
+    if (identifier == null && street == null) return null;
+    final rawStart = _text(record['date_debut']);
+    final rawEnd = _text(record['date_fin']);
+    final rawImpact = _text(record['impact_circulation']);
+    return Roadwork(
+      id: identifier ?? '$street|${rawStart ?? ''}|${rawEnd ?? ''}',
+      streets: street ?? identifier!,
+      position: position,
+      subject: subjectLabelFor(_text(record['objet'])),
+      description: _cleanText(record['description']),
+      locationDetail: _cleanText(record['precision_localisation']),
+      rawImpact: rawImpact,
+      impactLabel: impactLabelFor(rawImpact),
+      impactDetail: _cleanText(record['impact_circulation_detail']),
+      isRoadClosed: _code(rawImpact) == 'BARRAGE_TOTAL',
+      level: _text(record['niveau_perturbation']),
+      status: _text(record['statut']),
+      startDate: _dateOnly(rawStart),
+      endDate: _dateOnly(rawEnd),
+    );
+  }
+}
+
+// ── Tarifs de voirie ───────────────────────────────────────────────────────
+
+/// Grille visiteur d'une zone du jeu
+/// `stationnement-sur-voie-publique-zones-tarifaires`.
+///
+/// Chaque liste contient le prix MARGINAL de la 1re à la 6e heure (6
+/// valeurs), ou est vide si la catégorie n'est pas publiée. Le jeu ne décrit
+/// ni les horaires payants, ni les jours fériés, ni aucune gratuité : ce
+/// modèle n'en déduit donc aucune.
+class StreetParkingTariff {
+  const StreetParkingTariff({
+    required this.zone,
+    this.hourlyCarWeekday = const [],
+    this.hourlyCarSaturday = const [],
+    this.hourlyMotorbikeWeekday = const [],
+    this.hourlyMotorbikeSaturday = const [],
+    this.hourlyHeavyVehicle = const [],
+  });
+
+  /// Durée maximale couverte par la grille publiée.
+  static const Duration maxCoveredDuration = Duration(hours: 6);
+
+  /// Zone tarifaire (« 1 » ou « 2 »).
+  final String zone;
+
+  /// Voiture, du lundi au vendredi.
+  final List<double> hourlyCarWeekday;
+
+  /// Voiture, le samedi.
+  final List<double> hourlyCarSaturday;
+
+  /// Deux-roues motorisé, du lundi au vendredi.
+  final List<double> hourlyMotorbikeWeekday;
+
+  /// Deux-roues motorisé, le samedi.
+  final List<double> hourlyMotorbikeSaturday;
+
+  /// Véhicule lourd : grille unique « du lundi au samedi » dans la source.
+  final List<double> hourlyHeavyVehicle;
+
+  /// Prix marginaux horaires applicables à [vehicle].
+  List<double> hourlyRates({
+    TariffVehicle vehicle = TariffVehicle.car,
+    bool saturday = false,
+  }) {
+    return switch (vehicle) {
+      TariffVehicle.car => saturday ? hourlyCarSaturday : hourlyCarWeekday,
+      TariffVehicle.motorbike =>
+        saturday ? hourlyMotorbikeSaturday : hourlyMotorbikeWeekday,
+      TariffVehicle.heavy => hourlyHeavyVehicle,
+    };
+  }
+
+  /// Coût en euros d'un stationnement visiteur de [duration].
+  ///
+  /// Le jeu ne publie qu'un prix par heure, sans grain plus fin : toute
+  /// heure entamée est donc comptée entière (1 h 05 = 2 heures). Retourne
+  /// `null` au-delà de 6 h, pour une durée négative ou si la grille de la
+  /// catégorie demandée est absente : la donnée ne couvre pas ces cas.
+  double? costFor(
+    Duration duration, {
+    TariffVehicle vehicle = TariffVehicle.car,
+    bool saturday = false,
+  }) {
+    if (duration.isNegative || duration > maxCoveredDuration) return null;
+    final hours = (duration.inMicroseconds / Duration.microsecondsPerHour)
+        .ceil();
+    final rates = hourlyRates(vehicle: vehicle, saturday: saturday);
+    if (rates.length < hours) return null;
+    var total = 0.0;
+    for (var hour = 0; hour < hours; hour++) {
+      total += rates[hour];
+    }
+    return total;
+  }
+
+  /// Retourne `null` si la zone manque ou si aucune grille n'est publiée.
+  static StreetParkingTariff? fromRecord(Map<String, dynamic> record) {
+    final zone = _text(record['zone']);
+    if (zone == null) return null;
+    final tariff = StreetParkingTariff(
+      zone: zone,
+      hourlyCarWeekday: _hourly(record, 'vis_vl_h', '_lv'),
+      hourlyCarSaturday: _hourly(record, 'vis_vl_h', '_s'),
+      hourlyMotorbikeWeekday: _hourly(record, 'vis_2rm_h', '_lv'),
+      hourlyMotorbikeSaturday: _hourly(record, 'vis_2rm_h', '_s'),
+      hourlyHeavyVehicle: _hourly(record, 'vis_suv_h', ''),
+    );
+    final hasGrid =
+        tariff.hourlyCarWeekday.isNotEmpty ||
+        tariff.hourlyCarSaturday.isNotEmpty ||
+        tariff.hourlyMotorbikeWeekday.isNotEmpty ||
+        tariff.hourlyMotorbikeSaturday.isNotEmpty ||
+        tariff.hourlyHeavyVehicle.isNotEmpty;
+    return hasGrid ? tariff : null;
+  }
+
+  /// Six valeurs consécutives, ou liste vide si l'une d'elles manque.
+  static List<double> _hourly(
+    Map<String, dynamic> record,
+    String prefix,
+    String suffix,
+  ) {
+    final values = <double>[];
+    for (var hour = 1; hour <= 6; hour++) {
+      final value = _amount(record['$prefix$hour$suffix']);
+      if (value == null) return const [];
+      values.add(value);
+    }
+    return List.unmodifiable(values);
+  }
+}
+
+// ── Marchés découverts ─────────────────────────────────────────────────────
+
+/// Plage horaire d'un marché, en minutes depuis minuit (heure de Paris).
+class MarketHours {
+  const MarketHours({required this.startMinutes, required this.endMinutes});
+
+  final int startMinutes;
+  final int endMinutes;
+
+  /// Libellé « 07:00 – 13:30 ».
+  String get label => '${_clock(startMinutes)} – ${_clock(endMinutes)}';
+
+  /// Retourne `null` si l'une des deux heures manque, est illisible, ou si
+  /// la fin ne suit pas le début.
+  static MarketHours? tryParse(Object? start, Object? end) {
+    final startMinutes = _minutesOfDay(start);
+    final endMinutes = _minutesOfDay(end);
+    if (startMinutes == null || endMinutes == null) return null;
+    if (endMinutes <= startMinutes) return null;
+    return MarketHours(startMinutes: startMinutes, endMinutes: endMinutes);
+  }
+
+  static String _clock(int minutes) =>
+      '${(minutes ~/ 60).toString().padLeft(2, '0')}:'
+      '${(minutes % 60).toString().padLeft(2, '0')}';
+}
+
+/// Créneau de tenue d'un marché, en heure de Paris.
+class MarketSession {
+  const MarketSession({required this.start, required this.end});
+
+  final DateTime start;
+  final DateTime end;
+
+  /// Jour de la semaine du créneau (1 = lundi … 7 = dimanche).
+  int get weekday => start.weekday;
+
+  /// Vrai si [instant] tombe dans le créneau (début inclus, fin exclue).
+  bool isOngoingAt(DateTime instant) =>
+      !_isBefore(instant, start) && _isBefore(instant, end);
+}
+
+/// Marché du jeu `marches-decouverts`.
+class StreetMarket {
+  const StreetMarket({
+    required this.id,
+    required this.name,
+    required this.position,
+    this.shortName,
+    this.product,
+    this.locationText,
+    this.daysLabel,
+    this.weekdays = const {},
+    this.weekdayHours,
+    this.saturdayHours,
+    this.sundayHours,
+  });
+
+  final String id;
+
+  /// Nom complet (`nom_long`), à défaut nom court.
+  final String name;
+  final String? shortName;
+  final LatLng position;
+
+  /// Type de produits (« Alimentaire », « Fleurs », « Puces »…).
+  final String? product;
+
+  /// Emprise décrite en clair (`localisation`).
+  final String? locationText;
+
+  /// Jours de tenue tels que publiés (`jours_tenue`), pour affichage.
+  final String? daysLabel;
+
+  /// Jours de tenue : 1 = lundi … 7 = dimanche.
+  final Set<int> weekdays;
+
+  /// Horaires du lundi au vendredi, du samedi et du dimanche.
+  final MarketHours? weekdayHours;
+  final MarketHours? saturdayHours;
+  final MarketHours? sundayHours;
+
+  /// Distance à vol d'oiseau, en mètres.
+  double distanceTo(LatLng origin) => _distance(origin, position);
+
+  /// Vrai si le marché se tient ce jour (1 = lundi … 7 = dimanche).
+  bool isHeldOn(int weekday) => weekdays.contains(weekday);
+
+  /// Horaires applicables un jour donné ; `null` si le marché ne se tient
+  /// pas ce jour ou si ses horaires ne sont pas publiés.
+  MarketHours? hoursOn(int weekday) {
+    if (!isHeldOn(weekday)) return null;
+    return switch (weekday) {
+      DateTime.saturday => saturdayHours,
+      DateTime.sunday => sundayHours,
+      _ => weekdayHours,
+    };
+  }
+
+  /// Créneau en cours à [nowParis], sinon le prochain créneau dans les sept
+  /// jours ; `null` si aucun jour de tenue avec horaires n'est publié.
+  ///
+  /// [nowParis] est un instant : il est converti à l'heure de Paris, de sorte
+  /// qu'un `DateTime` UTC ou local donne le même résultat.
+  MarketSession? nextSession(DateTime nowParis) {
+    final now = _toParis(nowParis);
+    for (var offset = 0; offset <= 7; offset++) {
+      final weekday = DateTime.utc(
+        now.year,
+        now.month,
+        now.day + offset,
+      ).weekday;
+      final hours = hoursOn(weekday);
+      if (hours == null) continue;
+      final end = _parisTime(now, offset, hours.endMinutes);
+      // Séance du jour déjà terminée : on passe au jour de tenue suivant.
+      if (!_isAfter(end, now)) continue;
+      return MarketSession(
+        start: _parisTime(now, offset, hours.startMinutes),
+        end: end,
+      );
+    }
+    return null;
+  }
+
+  /// Retourne `null` si la position manque, ou si ni l'identifiant ni le nom
+  /// ne sont publiés.
+  static StreetMarket? fromRecord(Map<String, dynamic> record) {
+    final position = _point(record['geo_point_2d']);
+    if (position == null) return null;
+    final shortName = _text(record['nom_court']);
+    final name = _text(record['nom_long']) ?? shortName;
+    final id = _text(record['id_marche']) ?? name;
+    if (id == null) return null;
+    const dayFields = [
+      'lundi',
+      'mardi',
+      'mercredi',
+      'jeudi',
+      'vendredi',
+      'samedi',
+      'dimanche',
+    ];
+    return StreetMarket(
+      id: id,
+      name: name ?? id,
+      shortName: shortName,
+      position: position,
+      product: _text(record['produit']),
+      locationText: _text(record['localisation']),
+      daysLabel: _text(record['jours_tenue']),
+      weekdays: Set.unmodifiable({
+        for (var index = 0; index < dayFields.length; index++)
+          if (_flag(record[dayFields[index]]) ?? false) index + 1,
+      }),
+      weekdayHours: MarketHours.tryParse(
+        record['h_deb_sem_1'],
+        record['h_fin_sem_1'],
+      ),
+      saturdayHours: MarketHours.tryParse(
+        record['h_deb_sam'],
+        record['h_fin_sam'],
+      ),
+      sundayHours: MarketHours.tryParse(
+        record['h_deb_dim'],
+        record['h_fin_dim'],
+      ),
+    );
+  }
+}
+
+// ── Zones à circulation restreinte ─────────────────────────────────────────
+
+/// Zone contenant le point demandé : zone à trafic limité ou secteur Paris
+/// Respire.
+class RestrictedZone {
+  const RestrictedZone({
+    required this.kind,
+    required this.name,
+    required this.summary,
+    this.url,
+    this.rawDaysCode,
+  });
+
+  final RestrictedZoneKind kind;
+  final String name;
+
+  /// Résumé fidèle aux champs publiés, sans interprétation.
+  final String summary;
+
+  /// Arrêté (ZTL) ou plan du secteur (Paris Respire), si publié.
+  final String? url;
+
+  /// Paris Respire : code `jours` conservé brut (« 01 », « 11 »…). Sa
+  /// signification n'est pas documentée par la source : ne pas l'interpréter.
+  final String? rawDaysCode;
+
+  static RestrictedZone? fromRecord(
+    Map<String, dynamic> record, {
+    required RestrictedZoneKind kind,
+  }) {
+    return switch (kind) {
+      RestrictedZoneKind.limitedTraffic => fromLimitedTrafficRecord(record),
+      RestrictedZoneKind.parisRespire => fromParisRespireRecord(record),
+    };
+  }
+
+  /// Jeu `ztl`. Retourne `null` si ni l'identifiant ni l'arrêté ne sont
+  /// publiés.
+  static RestrictedZone? fromLimitedTrafficRecord(Map<String, dynamic> record) {
+    final id = _text(record['id']);
+    final decree = _text(record['arrete']);
+    if (id == null && decree == null) return null;
+    const name = 'Zone à trafic limité';
+    return RestrictedZone(
+      kind: RestrictedZoneKind.limitedTraffic,
+      name: name,
+      summary: decree == null ? name : '$name · arrêté $decree',
+      url: _httpUrl(record['url_arrete']),
+    );
+  }
+
+  /// Jeu `secteurs-paris-respire`. Retourne `null` si le nom manque.
+  static RestrictedZone? fromParisRespireRecord(Map<String, dynamic> record) {
+    final sector = _text(record['nom']);
+    if (sector == null) return null;
+    final name = 'Paris Respire $sector';
+    final yearHours = _text(record['horaires_annee']);
+    final type = _text(record['type_secteurs']);
+    final summerPeriod = _text(record['periode_estivale']);
+    final summerHours = _text(record['horaires_ete']);
+    final specificDates = _text(record['dates_specifiques']);
+    final String? summer;
+    if (summerPeriod != null && summerHours != null) {
+      summer = 'période estivale $summerPeriod : $summerHours';
+    } else if (summerHours != null) {
+      summer = 'période estivale : $summerHours';
+    } else if (summerPeriod != null) {
+      summer = 'période estivale $summerPeriod';
+    } else {
+      summer = null;
+    }
+    return RestrictedZone(
+      kind: RestrictedZoneKind.parisRespire,
+      name: name,
+      summary: [
+        name,
+        ?yearHours,
+        if (type != null) _lowerFirst(type),
+        ?summer,
+        ?specificDates,
+      ].map(_plainApostrophes).join(' · '),
+      url: _httpUrl(record['url']),
+      rawDaysCode: _text(record['jours']),
+    );
+  }
+}
+
+// ── Horodateurs ────────────────────────────────────────────────────────────
+
+/// Horodateur du jeu `horodateurs-mobiliers` (jeu daté : dernière
+/// publication en février 2024).
+class ParkingMeter {
+  const ParkingMeter({
+    required this.id,
+    required this.position,
+    this.address,
+    this.regime,
+    this.paymentModes = const [],
+    this.hourlyCarRate,
+    this.hourlyMotorbikeRate,
+    this.pmrAccessible,
+  });
+
+  final String id;
+  final String? address;
+  final LatLng position;
+
+  /// Régime publié (« ROTATIF », « MIXTE »…).
+  final String? regime;
+
+  /// Moyens de paiement (« CB », « Paris Carte », « CB sans contact »).
+  final List<String> paymentModes;
+
+  /// Tarifs horaires publiés par l'horodateur, en euros.
+  final double? hourlyCarRate;
+  final double? hourlyMotorbikeRate;
+
+  /// `null` si l'accessibilité n'est pas renseignée.
+  final bool? pmrAccessible;
+
+  /// Moyens de paiement en une ligne (« CB + Paris Carte »).
+  String get paymentLabel => paymentModes.join(' + ');
+
+  /// Distance à vol d'oiseau, en mètres.
+  double distanceTo(LatLng origin) => _distance(origin, position);
+
+  /// Retourne `null` si le numéro ou la position manque.
+  static ParkingMeter? fromRecord(Map<String, dynamic> record) {
+    final position = _point(record['geo_point_2d']);
+    final id = _text(record['numhoro']);
+    if (position == null || id == null) return null;
+    return ParkingMeter(
+      id: id,
+      position: position,
+      address: _text(record['adresse']),
+      regime: _text(record['regime']),
+      paymentModes: List.unmodifiable([
+        for (final mode in (_text(record['paiement']) ?? '').split('+'))
+          if (mode.trim().isNotEmpty) mode.trim(),
+      ]),
+      hourlyCarRate: _amount(record['tarifhor_voiture']),
+      hourlyMotorbikeRate: _amount(record['tarifhor_2r']),
+      pmrAccessible: _flag(record['acces_pmr']),
+    );
+  }
+}
+
+// ── Agrégat ────────────────────────────────────────────────────────────────
+
+/// Photographie immuable des données de quartier autour d'une destination.
+class CityInsights {
+  const CityInsights({
+    this.garages = const [],
+    this.chargingStations = const [],
+    this.roadworks = const [],
+    this.tariff,
+    this.markets = const [],
+    this.restrictedZones = const [],
+    this.residentialSector,
+    this.meters = const [],
+    this.unavailableSources = const {},
+    this.fetchedAt,
+  });
+
+  /// Agrégat vide : hors de Paris, ou avant tout chargement.
+  const CityInsights.empty() : this();
+
+  final List<ParkingGarage> garages;
+  final List<ChargingStation> chargingStations;
+
+  /// Chantiers actifs à la date du chargement.
+  final List<Roadwork> roadworks;
+
+  /// Grille de la zone tarifaire contenant la destination.
+  final StreetParkingTariff? tariff;
+  final List<StreetMarket> markets;
+  final List<RestrictedZone> restrictedZones;
+
+  /// Secteur de stationnement résidentiel contenant la destination
+  /// (« 4E », « 20M »…).
+  final String? residentialSector;
+  final List<ParkingMeter> meters;
+
+  /// Sources en panne lors du chargement : leurs champs sont vides parce que
+  /// la donnée est INCONNUE, pas parce qu'il n'y a rien.
+  final Set<CityDataSource> unavailableSources;
+
+  /// Instant du chargement ; `null` pour [CityInsights.empty].
+  final DateTime? fetchedAt;
+
+  /// Vrai si la source a répondu (une liste vide est alors une vraie
+  /// absence).
+  bool isAvailable(CityDataSource source) =>
+      !unavailableSources.contains(source);
+
+  /// Parkings ouverts aux visiteurs, dans l'ordre de [garages].
+  List<ParkingGarage> get publicGarages =>
+      List.unmodifiable(garages.where((garage) => garage.isPublic));
+
+  /// Parkings triés du plus proche au plus éloigné de [origin] ; par défaut
+  /// limités aux parkings ouverts aux visiteurs.
+  List<ParkingGarage> garagesByDistance(
+    LatLng origin, {
+    bool publicOnly = true,
+  }) {
+    final distances = {
+      for (final garage in garages)
+        if (!publicOnly || garage.isPublic) garage: garage.distanceTo(origin),
+    };
+    final sorted = distances.keys.toList()
+      ..sort((a, b) => distances[a]!.compareTo(distances[b]!));
+    return List.unmodifiable(sorted);
+  }
+
+  /// Parking ouvert aux visiteurs le plus proche de [origin].
+  ParkingGarage? nearestPublicGarage(LatLng origin) {
+    final sorted = garagesByDistance(origin);
+    return sorted.isEmpty ? null : sorted.first;
+  }
+
+  /// Nombre total de points de charge disponibles alentour.
+  int get availableChargingPoints => chargingStations.fold(
+    0,
+    (total, station) => total + station.availablePoints,
+  );
+}
+
+// ── Parsing défensif ───────────────────────────────────────────────────────
+
+const Distance _distance = Distance(roundResult: false);
+
+String? _text(Object? raw) {
+  if (raw == null || raw is Map || raw is List) return null;
+  final text = '$raw'.trim();
+  return text.isEmpty ? null : text;
+}
+
+List<String> _textList(Object? raw) {
+  if (raw is! List) {
+    final single = _text(raw);
+    return single == null ? const [] : List.unmodifiable([single]);
+  }
+  return List.unmodifiable([for (final item in raw) ?_text(item)]);
+}
+
+double? _number(Object? raw) {
+  final value = raw is num
+      ? raw.toDouble()
+      : double.tryParse((_text(raw) ?? '').replaceAll(',', '.'));
+  return value != null && value.isFinite ? value : null;
+}
+
+/// Montant en euros : nombre fini et non négatif.
+double? _amount(Object? raw) {
+  final value = _number(raw);
+  return value != null && value >= 0 ? value : null;
+}
+
+/// Effectif : entier non négatif.
+int? _count(Object? raw) {
+  final value = _number(raw);
+  return value != null && value >= 0 ? value.round() : null;
+}
+
+int? _positiveCount(Object? raw) {
+  final value = _count(raw);
+  return value != null && value > 0 ? value : null;
+}
+
+/// Booléen publié sous forme 0/1, « OUI »/« NON » ou vrai/faux.
+bool? _flag(Object? raw) {
+  if (raw is bool) return raw;
+  if (raw is num) return raw != 0;
+  return switch (_fold(_text(raw) ?? '')) {
+    '1' || 'oui' || 'true' || 'vrai' => true,
+    '0' || 'non' || 'false' || 'faux' => false,
+    _ => null,
+  };
+}
+
+/// Point `{lon, lat}` d'Opendatasoft (tolère aussi un Point GeoJSON).
+LatLng? _point(Object? raw) {
+  double? latitude;
+  double? longitude;
+  if (raw is Map) {
+    final geometry = raw['geometry'];
+    final coordinates = geometry is Map
+        ? geometry['coordinates']
+        : raw['coordinates'];
+    if (coordinates is List && coordinates.length >= 2) {
+      longitude = _number(coordinates[0]);
+      latitude = _number(coordinates[1]);
+    } else {
+      longitude = _number(raw['lon']);
+      latitude = _number(raw['lat']);
+    }
+  }
+  if (latitude == null || longitude == null) return null;
+  if (latitude < -90 || latitude > 90) return null;
+  if (longitude < -180 || longitude > 180) return null;
+  return LatLng(latitude, longitude);
+}
+
+/// Instant ISO 8601, ramené en UTC.
+DateTime? _instant(Object? raw) {
+  final text = _text(raw);
+  return text == null ? null : DateTime.tryParse(text)?.toUtc();
+}
+
+/// Jour civil « AAAA-MM-JJ » (l'éventuelle heure qui suit est ignorée),
+/// stocké à minuit UTC.
+DateTime? _dateOnly(Object? raw) {
+  final text = _text(raw);
+  if (text == null) return null;
+  final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2})').firstMatch(text);
+  if (match == null) return null;
+  final year = int.parse(match.group(1)!);
+  final month = int.parse(match.group(2)!);
+  final day = int.parse(match.group(3)!);
+  final date = DateTime.utc(year, month, day);
+  // Rejette une date impossible (« 2026-02-31 ») que DateTime normaliserait.
+  return date.month == month && date.day == day ? date : null;
+}
+
+/// Heure « 07:00 » (tolère « 7h » et « 07h30 ») en minutes depuis minuit.
+int? _minutesOfDay(Object? raw) {
+  final text = _text(raw);
+  if (text == null) return null;
+  final match = RegExp(
+    r'^(\d{1,2})\s*[:hH]\s*(\d{2})?(?::\d{2})?$',
+  ).firstMatch(text);
+  if (match == null) return null;
+  final hours = int.parse(match.group(1)!);
+  final minutes = int.parse(match.group(2) ?? '0');
+  if (hours > 24 || minutes > 59) return null;
+  final total = hours * 60 + minutes;
+  return total <= 24 * 60 ? total : null;
+}
+
+/// Adresse web publiée : uniquement http(s) avec un hôte.
+String? _httpUrl(Object? raw) {
+  final text = _text(raw);
+  if (text == null) return null;
+  final uri = Uri.tryParse(text);
+  if (uri == null || uri.host.isEmpty) return null;
+  return uri.scheme == 'https' || uri.scheme == 'http' ? text : null;
+}
+
+/// Minuscules sans accents, pour comparer des valeurs publiées.
+String _fold(String value) {
+  const accents = {
+    'à': 'a',
+    'â': 'a',
+    'ä': 'a',
+    'ç': 'c',
+    'é': 'e',
+    'è': 'e',
+    'ê': 'e',
+    'ë': 'e',
+    'î': 'i',
+    'ï': 'i',
+    'ô': 'o',
+    'ö': 'o',
+    'ù': 'u',
+    'û': 'u',
+    'ü': 'u',
+  };
+  final lower = value.trim().toLowerCase();
+  final buffer = StringBuffer();
+  for (final rune in lower.runes) {
+    final char = String.fromCharCode(rune);
+    buffer.write(accents[char] ?? char);
+  }
+  return buffer.toString();
+}
+
+/// Code normalisé « BARRAGE_TOTAL » ; `null` si la valeur est vide.
+String? _code(String? raw) {
+  final text = _text(raw);
+  if (text == null) return null;
+  return _fold(text).toUpperCase().replaceAll(RegExp(r'[\s\-]+'), '_');
+}
+
+/// Texte brut nettoyé d'un code : « TRAVAUX_URGENCE » → « Travaux urgence ».
+String? _humanize(String? raw) {
+  final text = _text(raw)?.replaceAll('_', ' ').replaceAll(RegExp(r'\s+'), ' ');
+  if (text == null || text.trim().isEmpty) return null;
+  final lower = text.trim().toLowerCase();
+  return lower[0].toUpperCase() + lower.substring(1);
+}
+
+/// Texte libre nettoyé : lignes vides et séparateurs de fin (« - », « _ »)
+/// retirés, lignes restantes jointes par « · ».
+String? _cleanText(Object? raw) {
+  final text = _text(raw);
+  if (text == null) return null;
+  final lines = [
+    for (final line in text.split(RegExp(r'[\r\n]+')))
+      line
+          .replaceAll(RegExp(r'[\s\-_]+$'), '')
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .trim(),
+  ].where((line) => line.isNotEmpty);
+  return lines.isEmpty ? null : lines.join(' · ');
+}
+
+String _lowerFirst(String value) =>
+    value.isEmpty ? value : value[0].toLowerCase() + value.substring(1);
+
+/// Apostrophes typographiques ramenées à l'apostrophe droite.
+String _plainApostrophes(String value) => value.replaceAll('’', "'");
+
+// ── Heure de Paris ─────────────────────────────────────────────────────────
+
+timezone.TZDateTime _toParis(DateTime instant) {
+  final paris = atParis(instant);
+  return paris is timezone.TZDateTime
+      ? paris
+      : timezone.TZDateTime.from(paris, timezone.getLocation('Europe/Paris'));
+}
+
+/// Heure civile de Paris [dayOffset] jours après [now], à [minutes] minutes
+/// après minuit (règles d'heure d'été appliquées).
+DateTime _parisTime(timezone.TZDateTime now, int dayOffset, int minutes) {
+  return timezone.TZDateTime(
+    now.location,
+    now.year,
+    now.month,
+    now.day + dayOffset,
+    minutes ~/ 60,
+    minutes % 60,
+  );
+}
+
+// Comparaisons d'instants indépendantes du type concret (DateTime natif ou
+// TZDateTime).
+bool _isBefore(DateTime a, DateTime b) =>
+    a.microsecondsSinceEpoch < b.microsecondsSinceEpoch;
+
+bool _isAfter(DateTime a, DateTime b) =>
+    a.microsecondsSinceEpoch > b.microsecondsSinceEpoch;

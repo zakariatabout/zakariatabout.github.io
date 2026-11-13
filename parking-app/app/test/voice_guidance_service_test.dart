@@ -55,17 +55,19 @@ void main() {
     ]);
   });
 
-  test('arriver directement sous un palier saute les paliers supérieurs',
-      () async {
-    final engine = _RecordingEngine();
-    final voice = VoiceGuidanceService(engine: engine);
-    final turn = step('Tournez à gauche');
+  test(
+    'arriver directement sous un palier saute les paliers supérieurs',
+    () async {
+      final engine = _RecordingEngine();
+      final voice = VoiceGuidanceService(engine: engine);
+      final turn = step('Tournez à gauche');
 
-    await voice.onProgress(snapshot(25), turn);
-    await voice.onProgress(snapshot(110), turn); // ne « rattrape » jamais
+      await voice.onProgress(snapshot(25), turn);
+      await voice.onProgress(snapshot(110), turn); // ne « rattrape » jamais
 
-    expect(engine.spoken, ['Tournez à gauche']);
-  });
+      expect(engine.spoken, ['Tournez à gauche']);
+    },
+  );
 
   test('un changement d étape réarme les annonces', () async {
     final engine = _RecordingEngine();
