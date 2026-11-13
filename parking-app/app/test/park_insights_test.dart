@@ -153,8 +153,9 @@ void main() {
       );
 
       expect(find.text('6 €/h · zone 1'), findsOneWidget);
-      // Le parking réservé aux abonnés n'est pas compté.
-      expect(find.text('1 parking couvert'), findsOneWidget);
+      // Le parking réservé aux abonnés n'est pas proposé ; le plus proche
+      // des parkings publics est annoncé avec sa distance.
+      expect(find.text('Parking couvert à 0 m'), findsOneWidget);
       expect(find.text('3 bornes libres'), findsOneWidget);
       expect(find.text('Zone à trafic limité'), findsOneWidget);
       expect(find.textContaining('chantier'), findsNothing);
@@ -180,6 +181,41 @@ void main() {
         ),
       );
       expect(find.text('Gratuit jusqu’à lundi 9 h'), findsOneWidget);
+    });
+
+    testWidgets('carte mobilité inclusion : gratuité annoncée, pas de prix', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _host(
+          ParkInsightChips(
+            insights: const CityInsights(tariff: _zone1),
+            loading: false,
+            destination: _destination,
+            nowParis: DateTime(2026, 11, 13, 15), // plage payante
+            hasDisabledPermit: true,
+            onOpen: (_) {},
+          ),
+        ),
+      );
+      expect(find.text('Gratuit avec votre carte'), findsOneWidget);
+      expect(find.textContaining('€/h'), findsNothing);
+    });
+
+    testWidgets('le deux-roues voit son tarif horaire', (tester) async {
+      await tester.pumpWidget(
+        _host(
+          ParkInsightChips(
+            insights: const CityInsights(tariff: _zone1),
+            loading: false,
+            destination: _destination,
+            nowParis: DateTime(2026, 11, 13, 15),
+            vehicle: TariffVehicle.motorbike,
+            onOpen: (_) {},
+          ),
+        ),
+      );
+      expect(find.text('3 €/h · zone 1'), findsOneWidget);
     });
 
     testWidgets('rien à dire : rien d’affiché, sauf pendant le chargement', (
@@ -268,6 +304,63 @@ void main() {
       // 18 h : 2 h payantes au plus, quelle que soit la durée demandée.
       expect(find.text('12 €'), findsNWidgets(4)); // 2 h, 3 h, 4 h, 6 h
       expect(find.textContaining('redevient gratuit à 20 h'), findsOneWidget);
+    });
+
+    testWidgets('tarifs : la carte mobilité inclusion rend la voirie '
+        'gratuite', (tester) async {
+      final links = <String>[];
+      tester.view.physicalSize = const Size(390, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        _host(
+          ParkInsightSheet(
+            section: InsightSection.tariff,
+            insights: const CityInsights(tariff: _zone1),
+            destination: _destination,
+            nowParis: DateTime(2026, 11, 13, 10),
+            hasDisabledPermit: true,
+            onOpenLink: links.add,
+          ),
+        ),
+      );
+      expect(find.textContaining('Ticket HANDI'), findsOneWidget);
+      expect(
+        find.text('Tarif visiteur sans carte, à titre indicatif'),
+        findsOneWidget,
+      );
+      await tester.tap(find.byTooltip('Règles officielles'));
+      expect(links.single, contains('paris.fr'));
+      expect(links.single, contains('handicap'));
+    });
+
+    testWidgets('tarifs : la grille suit le véhicule choisi', (tester) async {
+      await pumpSheet(
+        tester,
+        InsightSection.tariff,
+        const CityInsights(tariff: _zone1),
+      );
+      expect(find.textContaining('(voiture, tarif visiteur)'), findsOneWidget);
+
+      tester.view.physicalSize = const Size(390, 1400);
+      tester.view.devicePixelRatio = 1;
+      await tester.pumpWidget(
+        _host(
+          ParkInsightSheet(
+            section: InsightSection.tariff,
+            insights: const CityInsights(tariff: _zone1),
+            destination: _destination,
+            nowParis: DateTime(2026, 11, 13, 10),
+            vehicle: TariffVehicle.heavy,
+          ),
+        ),
+      );
+      expect(
+        find.textContaining('(véhicule lourd, tarif visiteur)'),
+        findsOneWidget,
+      );
+      expect(find.text('36 €'), findsOneWidget); // 2 h : 18 + 18
     });
 
     testWidgets('tarifs : gratuit un dimanche', (tester) async {

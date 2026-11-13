@@ -73,8 +73,37 @@ stratégique et technique 2026 est dans
   dépassement planifié). Le partage explicite passe par une
   Edge Function limitée par IP ; le mode local reste disponible. Ce n'est ni
   un WebSocket ni une disponibilité « en vrai temps réel ».
-- **Session garée** : mémorisation locale indépendante du réseau, position
-  arrondie et expiration après 24 heures.
+- **Session garée** : mémorisation locale indépendante du réseau, à la
+  précision du GPS (c'est ce qui permet de retrouver sa voiture) et pendant
+  7 jours. ParkRadar n'envoie cette position nulle part de lui-même : elle
+  ne quitte l'appareil que sur une action explicite (« Y aller à pied » la
+  passe à l'app de cartes du téléphone ; le partage communautaire en envoie
+  une version arrondie). La grille tarifaire de la zone est mémorisée au
+  moment de se garer, pour ne pas avoir à la redemander. Repartir en guidage
+  libère la place.
+- **Fiche « voiture garée »** : depuis quand, à quelle distance, si le
+  stationnement est payant en ce moment (et à quel tarif), fin du ticket
+  avec compte à rebours et rappels (10 minutes avant, puis à la fin), repère
+  libre (« niveau -2, place 214 »), itinéraire à pied dans l'app de cartes du
+  téléphone, lien vers la page officielle de paiement de la Ville de Paris.
+  Les rappels sont des notifications locales : natives sur iOS
+  (`ios/Runner/AppDelegate.swift`, canal `parkradar/reminders`) ; sur Android
+  et le web, seul le compte à rebours dans l'app existe pour l'instant, et
+  l'écran le dit.
+- **Lieux enregistrés** : Domicile, Travail, favoris (étoile de la fiche de
+  destination) et destinations récentes, sur l'appareil uniquement.
+- **Minimisation des données** : les positions envoyées aux services tiers
+  sont arrondies à ce dont ils ont besoin (itinéraire : ~1 m ; rues et
+  données de Paris : ~11 m ; lecture communautaire : rectangle calé sur une
+  grille de ~100 m, et arrêt des relances après trois échecs). Le partage
+  communautaire n'est proposé que si le service répond. « Effacer mes
+  données locales » (Réglages) supprime tout ce que l'app garde sur
+  l'appareil. Le détail service par service est dans
+  [docs/FLUX_DE_DONNEES.md](docs/FLUX_DE_DONNEES.md).
+- **Réglages** : type de véhicule (voiture, deux-roues motorisé, véhicule
+  lourd — il détermine le tarif affiché et les emplacements compatibles),
+  carte mobilité inclusion, guidage vocal. Sur iOS, la voix passe en mode
+  silencieux et baisse la musique le temps d'une annonce.
 - **Carte** : fournisseur de tuiles et attribution configurables. L'attribution
   doit rester visible et conforme à la licence du fournisseur choisi.
 
@@ -142,6 +171,7 @@ ci-dessous sont celles de `app/lib/config.dart`.
 | `MAP_TILE_URL_TEMPLATE_DARK` | vide | Fond raster sombre dédié ; vide = fond clair assombri par filtre |
 | `MAP_TILE_ATTRIBUTION` | `© contributeurs OpenStreetMap` | Attribution visible |
 | `ENABLE_SIMULATION` | web et debug : oui ; natif release : non | Affiche « Voir une démo du guidage » |
+| `DEBUG_SHORT_TIMER` | `false` | Recette uniquement : ajoute « 1 min » aux durées de ticket pour vérifier un rappel |
 | `SUPABASE_URL` | `https://xkhsvwqzuzmrvdrghshv.supabase.co` | API communautaire |
 | `SUPABASE_ANON_KEY` | clé publishable ParkRadar | Authentification PostgREST publique |
 | `COMMUNITY_LEGACY_FALLBACK` | `false` | Repli temporaire vers l'ancienne table brute ; interdit en fonctionnement normal |

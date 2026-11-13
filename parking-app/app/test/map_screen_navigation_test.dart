@@ -6,13 +6,19 @@ import 'package:latlong2/latlong.dart';
 import 'package:parking_app/controllers/parking_map_controller.dart';
 import 'package:parking_app/design_system/design_system.dart';
 import 'package:parking_app/models/city_insights.dart';
+import 'package:parking_app/models/saved_place.dart';
 import 'package:parking_app/models/street_segment.dart';
 import 'package:parking_app/screens/map_screen.dart';
+import 'package:parking_app/services/app_settings_store.dart';
 import 'package:parking_app/services/geocoding_service.dart';
 import 'package:parking_app/services/location_service.dart';
 import 'package:parking_app/services/paris_parking_service.dart';
+import 'package:parking_app/services/parking_eligibility_service.dart';
+import 'package:parking_app/services/parking_reminder_service.dart';
 import 'package:parking_app/services/parking_session_store.dart';
+import 'package:parking_app/services/parking_timer_store.dart';
 import 'package:parking_app/services/routing_service.dart';
+import 'package:parking_app/services/saved_places_store.dart';
 import 'package:parking_app/services/voice_guidance_service.dart';
 import 'package:parking_app/widgets/park_insights.dart';
 import 'package:parking_app/widgets/park_nav_banner.dart';
@@ -65,7 +71,33 @@ class _ScriptedLocation extends _FixedLocation {
   Stream<LocationSample> watch() => controller.stream;
 }
 
+/// Planificateur de rappels qui enregistre ce qu'on lui demande.
+class _RecordingReminders implements ParkingReminderScheduler {
+  final List<DateTime> scheduled = [];
+  final List<String?> notes = [];
+  int cancels = 0;
+
+  @override
+  bool get isSupported => true;
+
+  @override
+  Future<bool> schedule({
+    required DateTime endsAt,
+    Duration lead = const Duration(minutes: 10),
+    String? placeNote,
+  }) async {
+    scheduled.add(endsAt);
+    notes.add(placeNote);
+    return true;
+  }
+
+  @override
+  Future<void> cancel() async => cancels++;
+}
+
 class _MemoryStore implements ParkingSessionStore {
+  _MemoryStore([this.session]);
+
   ParkedSession? session;
 
   @override
@@ -129,6 +161,8 @@ DrivingRoute _routeFor(List<LatLng> waypoints) {
 Future<ParkingMapController> _readyController({
   InsightsFetcher? fetchInsights,
   int Function()? onReport,
+  bool selectDestination = true,
+  EventFetcher? fetchEvents,
 }) async {
   final segment = StreetSegment(
     id: 7,
@@ -138,7 +172,13 @@ Future<ParkingMapController> _readyController({
     points: const [_destination, LatLng(48.8566, 2.3530)],
   );
   final controller = ParkingMapController(
-    searchAddresses: (_) async => const [],
+    searchAddresses: (_) async => [
+      GeocodingResult(
+        displayName: '12 Rue Oberkampf 75011 Paris',
+        location: _destination,
+      ),
+    ],
+    searchDebounce: const Duration(milliseconds: 50),
     fetchSegments: (_) async => [segment],
     fetchSpots: (_) async => [
       ParkingSpot(
@@ -147,7 +187,7 @@ Future<ParkingMapController> _readyController({
         streetName: 'RUE DE TEST',
       ),
     ],
-    fetchEvents: (_) async => const [],
+    fetchEvents: fetchEvents ?? (_) async => const [],
     fetchRoute: (waypoints) async => _routeFor(waypoints),
     fetchInsights: fetchInsights,
     reportEvent: (_, _) async {
@@ -156,9 +196,14 @@ Future<ParkingMapController> _readyController({
     },
     communityPollInterval: Duration.zero,
   );
-  await controller.selectDestination(
-    GeocodingResult(displayName: 'Rue de Test, Paris', location: _destination),
-  );
+  if (selectDestination) {
+    await controller.selectDestination(
+      GeocodingResult(
+        displayName: 'Rue de Test, Paris',
+        location: _destination,
+      ),
+    );
+  }
   return controller;
 }
 
@@ -168,6 +213,10 @@ Future<void> _pump(
   required _MemoryStore store,
   required _FixedLocation location,
   _SilentEngine? engine,
+  ParkingTimerStore? timerStore,
+  ParkingReminderScheduler? reminders,
+  AppSettingsStore? settingsStore,
+  SavedPlacesStore? savedPlacesStore,
 }) async {
   const size = Size(390, 844);
   tester.view.physicalSize = size;
@@ -182,6 +231,10 @@ Future<void> _pump(
         locationService: location,
         parkingSessionStore: store,
         speechEngine: engine ?? _SilentEngine(),
+        timerStore: timerStore ?? InMemoryParkingTimerStore(),
+        reminderScheduler: reminders ?? const NoopParkingReminderScheduler(),
+        settingsStore: settingsStore ?? InMemoryAppSettingsStore(),
+        savedPlacesStore: savedPlacesStore ?? InMemorySavedPlacesStore(),
       ),
     ),
   );
@@ -433,9 +486,12 @@ void main() {
     await tester.pump();
 
     expect(find.byType(ParkInsightChips), findsOneWidget);
-    expect(find.text('1 parking couvert'), findsOneWidget);
+    // ~200 m au nord-est de la destination, 4,40 € l'heure.
+    final garageChip = find.textContaining('Parking couvert à');
+    expect(garageChip, findsOneWidget);
+    expect(find.textContaining('4,40 €/h'), findsOneWidget);
 
-    await tester.tap(find.text('1 parking couvert'));
+    await tester.tap(garageChip);
     await tester.pumpAndSettle();
     expect(find.text('Parkings couverts à proximité'), findsOneWidget);
     expect(find.text('BASTILLE'), findsOneWidget);
@@ -461,5 +517,412 @@ void main() {
     expect(controller.state.isDirectGuidance, isFalse);
 
     await _dispose(tester, controller);
+  });
+
+  testWidgets('régler la fin du ticket programme les rappels ; libérer les '
+      'annule', (tester) async {
+    final controller = ParkingMapController(
+      searchAddresses: (_) async => const [],
+      fetchSegments: (_) async => const [],
+      fetchSpots: (_) async => const [],
+      fetchEvents: (_) async => const [],
+      fetchRoute: (_) async => null,
+      reportEvent: (_, _) async => true,
+      communityPollInterval: Duration.zero,
+    );
+    final store = _MemoryStore(
+      ParkedSession(
+        position: _destination,
+        parkedAt: DateTime.now().subtract(const Duration(minutes: 10)),
+      ),
+    );
+    final timerStore = InMemoryParkingTimerStore();
+    final reminders = _RecordingReminders();
+    await _pump(
+      tester,
+      controller: controller,
+      store: store,
+      location: _FixedLocation(),
+      timerStore: timerStore,
+      reminders: reminders,
+    );
+    await tester.pump();
+
+    expect(find.text('Stationnement enregistré'), findsOneWidget);
+    await tester.ensureVisible(find.text('Fin du ticket'));
+    await tester.pump();
+    await tester.tap(find.text('Fin du ticket'));
+    await tester.pumpAndSettle();
+    final before = DateTime.now();
+    await tester.tap(find.text('1 h'));
+    await tester.pumpAndSettle();
+
+    final end = reminders.scheduled.single;
+    expect(
+      end.difference(before).inMinutes,
+      inInclusiveRange(59, 60),
+      reason: 'fin du ticket = maintenant + 1 h',
+    );
+    expect(timerStore.timer.endsAt, end);
+    expect(find.textContaining('Fin du ticket à'), findsOneWidget);
+
+    // Un repère est repris dans le rappel reprogrammé.
+    await tester.ensureVisible(find.text('Ajouter un repère'));
+    await tester.pump();
+    await tester.tap(find.text('Ajouter un repère'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'Niveau -2');
+    await tester.tap(find.text('Enregistrer'));
+    await tester.pumpAndSettle();
+    expect(timerStore.timer.note, 'Niveau -2');
+    expect(reminders.notes.last, 'Niveau -2');
+    expect(find.text('Niveau -2'), findsOneWidget);
+
+    // Libérer la place : rappels annulés, minuteur oublié.
+    final cancelsBefore = reminders.cancels;
+    await tester.ensureVisible(find.text('Je libère ma place'));
+    await tester.pump();
+    await tester.tap(find.text('Je libère ma place'));
+    await _settleAsync(tester);
+    expect(reminders.cancels, greaterThan(cancelsBefore));
+    expect(timerStore.timer.isEmpty, isTrue);
+    expect(controller.state.parkedPosition, isNull);
+    expect(store.session, isNull);
+
+    await _dispose(tester, controller);
+  });
+
+  testWidgets('garé, on peut préparer le trajet suivant ; repartir libère la '
+      'place', (tester) async {
+    final controller = await _readyController();
+    controller.clearDestination();
+    final store = _MemoryStore(
+      ParkedSession(
+        position: _destination,
+        parkedAt: DateTime.now().subtract(const Duration(hours: 2)),
+      ),
+    );
+    final reminders = _RecordingReminders();
+    await _pump(
+      tester,
+      controller: controller,
+      store: store,
+      location: _FixedLocation(),
+      reminders: reminders,
+    );
+    await tester.pump();
+    expect(find.text('Stationnement enregistré'), findsOneWidget);
+
+    // Nouvelle destination choisie alors qu'on est garé : sa fiche prime.
+    await controller.selectDestination(
+      GeocodingResult(
+        displayName: 'Rue de Test, Paris',
+        location: _destination,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Stationnement enregistré'), findsNothing);
+    expect(find.text('Y aller'), findsOneWidget);
+    expect(controller.state.parkedPosition, isNotNull);
+
+    await tester.tap(find.text('Y aller'));
+    await _settleAsync(tester);
+
+    expect(controller.state.phase, ParkingMapPhase.guiding);
+    expect(controller.state.parkedPosition, isNull, reason: 'place quittée');
+    expect(store.session, isNull);
+    expect(reminders.cancels, greaterThan(0));
+    // Pas de bannière « session terminée » en travers du guidage.
+    expect(find.textContaining('Session de stationnement'), findsNothing);
+
+    await _dispose(tester, controller);
+  });
+
+  testWidgets('les réglages changent le profil et sont mémorisés', (
+    tester,
+  ) async {
+    final controller = await _readyController();
+    final settingsStore = InMemoryAppSettingsStore();
+    await _pump(
+      tester,
+      controller: controller,
+      store: _MemoryStore(),
+      location: _FixedLocation(),
+      settingsStore: settingsStore,
+    );
+    await tester.pump();
+    expect(controller.profile.vehicleKind, VehicleKind.car);
+
+    await tester.tap(find.byTooltip('Réglages'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Deux-roues motorisé'));
+    await tester.pumpAndSettle();
+
+    expect(settingsStore.settings.vehicle, VehicleProfile.motorbike);
+    expect(controller.profile.vehicleKind, VehicleKind.motorcycle);
+
+    await tester.tap(find.text('Guidage vocal'));
+    await tester.pumpAndSettle();
+    expect(settingsStore.settings.voiceMuted, isTrue);
+
+    await _dispose(tester, controller);
+  });
+
+  testWidgets('les réglages mémorisés sont repris au démarrage', (
+    tester,
+  ) async {
+    final controller = await _readyController();
+    await _pump(
+      tester,
+      controller: controller,
+      store: _MemoryStore(),
+      location: _FixedLocation(),
+      settingsStore: InMemoryAppSettingsStore(
+        const AppSettings(vehicle: VehicleProfile.motorbike, voiceMuted: true),
+      ),
+    );
+    await tester.pump();
+
+    expect(controller.profile.vehicleKind, VehicleKind.motorcycle);
+
+    // Voix coupée : le guidage démarre en silence, bouton prêt à réactiver.
+    await tester.pumpAndSettle();
+    await controller.startDirectGuidance(
+      _destination,
+      _garagePosition,
+      label: 'Parking',
+    );
+    await tester.pump();
+    expect(find.byTooltip('Réactiver le guidage vocal'), findsOneWidget);
+
+    await _dispose(tester, controller);
+  });
+
+  testWidgets('définir le domicile passe par la recherche, sans lancer de '
+      'trajet', (tester) async {
+    final controller = await _readyController(selectDestination: false);
+    final places = InMemorySavedPlacesStore();
+    await _pump(
+      tester,
+      controller: controller,
+      store: _MemoryStore(),
+      location: _FixedLocation(),
+      savedPlacesStore: places,
+    );
+    await tester.pump();
+
+    // Premier lancement : phrase de découverte et deux raccourcis à définir.
+    expect(find.textContaining('Cherchez une adresse'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('saved-place-home')));
+    await tester.pump();
+    expect(find.textContaining('adresse de votre domicile'), findsWidgets);
+
+    await tester.enterText(find.byType(TextField), 'rue ober');
+    await tester.pump(const Duration(milliseconds: 80));
+    await tester.pump();
+    await tester.tap(find.text('12 Rue Oberkampf 75011 Paris'));
+    await tester.pumpAndSettle();
+
+    expect(places.places.home?.position, _destination);
+    expect(places.places.home?.kind, SavedPlaceKind.home);
+    expect(controller.state.destination, isNull, reason: 'aucun trajet lancé');
+    expect(find.textContaining('Domicile enregistré'), findsOneWidget);
+    // La phrase de découverte a laissé la place aux raccourcis.
+    expect(find.textContaining('Cherchez une adresse'), findsNothing);
+
+    // Toucher « Domicile » lance maintenant la recherche de place (une fois
+    // le message de confirmation, affiché en bas d'écran, disparu).
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('saved-place-home')));
+    await tester.pumpAndSettle();
+    expect(controller.state.destination, _destination);
+    expect(find.text('Y aller'), findsOneWidget);
+
+    await _dispose(tester, controller);
+  });
+
+  testWidgets('une destination choisie devient un récent ; l’étoile en fait '
+      'un favori', (tester) async {
+    final controller = await _readyController(selectDestination: false);
+    final places = InMemorySavedPlacesStore();
+    await _pump(
+      tester,
+      controller: controller,
+      store: _MemoryStore(),
+      location: _FixedLocation(),
+      savedPlacesStore: places,
+    );
+    await tester.pump();
+
+    await tester.enterText(find.byType(TextField), 'rue ober');
+    await tester.pump(const Duration(milliseconds: 80));
+    await tester.pump();
+    await tester.tap(find.text('12 Rue Oberkampf 75011 Paris'));
+    await tester.pumpAndSettle();
+
+    expect(controller.state.destination, _destination);
+    expect(places.places.recents.single.position, _destination);
+
+    await tester.tap(find.byTooltip('Ajouter aux favoris'));
+    await tester.pumpAndSettle();
+    expect(places.places.favorites.single.position, _destination);
+    expect(
+      places.places.recents,
+      isEmpty,
+      reason: 'un favori n’est plus un récent',
+    );
+    expect(find.byTooltip('Retirer des favoris'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Retirer des favoris'));
+    await tester.pumpAndSettle();
+    expect(places.places.favorites, isEmpty);
+
+    await _dispose(tester, controller);
+  });
+
+  testWidgets('les lieux enregistrés sont repris au démarrage', (tester) async {
+    final controller = await _readyController(selectDestination: false);
+    await _pump(
+      tester,
+      controller: controller,
+      store: _MemoryStore(),
+      location: _FixedLocation(),
+      savedPlacesStore: InMemorySavedPlacesStore(
+        SavedPlaces.empty.withHome(
+          SavedPlace.fromAddress(
+            displayName: '12 Rue Oberkampf 75011 Paris',
+            position: _destination,
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Domicile'), findsOneWidget);
+    expect(find.textContaining('12 Rue Oberkampf'), findsOneWidget);
+    expect(find.textContaining('Cherchez une adresse'), findsNothing);
+
+    await _dispose(tester, controller);
+  });
+
+  testWidgets('service communautaire injoignable : aucun partage proposé', (
+    tester,
+  ) async {
+    var reports = 0;
+    final controller = await _readyController(
+      onReport: () => ++reports,
+      fetchEvents: (_) async => throw StateError('service non déployé'),
+    );
+    final store = _MemoryStore();
+    await _pump(
+      tester,
+      controller: controller,
+      store: store,
+      location: _FixedLocation(),
+    );
+    expect(controller.state.communityStatus, isNot(DataLayerStatus.fresh));
+
+    await tester.tap(find.text('Y aller'));
+    await _settleAsync(tester);
+    await tester.tap(find.text('Place trouvée'));
+    await _settleAsync(tester);
+
+    // Pas de promesse d'envoi à un service qui ne répond pas : la place est
+    // mémorisée sur l'appareil, sans dialogue.
+    expect(find.text('Mémoriser votre stationnement'), findsNothing);
+    expect(find.text('Partager la zone'), findsNothing);
+    expect(store.session, isNotNull);
+    expect(store.session!.sharedWithCommunity, isFalse);
+    expect(reports, 0);
+    expect(find.text('Stationnement enregistré'), findsOneWidget);
+
+    await _dispose(tester, controller);
+  });
+
+  testWidgets('« Effacer mes données locales » vide tout, après confirmation', (
+    tester,
+  ) async {
+    final controller = await _readyController(selectDestination: false);
+    final store = _MemoryStore(
+      ParkedSession(
+        position: _destination,
+        parkedAt: DateTime.now().subtract(const Duration(hours: 1)),
+        sharedWithCommunity: true,
+      ),
+    );
+    final timerStore = InMemoryParkingTimerStore(
+      ParkingTimer(
+        endsAt: DateTime.now().add(const Duration(hours: 1)),
+        note: 'Niveau -2',
+      ),
+    );
+    final settingsStore = InMemoryAppSettingsStore(
+      const AppSettings(vehicle: VehicleProfile.motorbike),
+    );
+    final places = InMemorySavedPlacesStore(
+      SavedPlaces.empty.withHome(
+        SavedPlace.fromAddress(
+          displayName: '12 Rue Oberkampf 75011 Paris',
+          position: _destination,
+        ),
+      ),
+    );
+    final reminders = _RecordingReminders();
+    var reports = 0;
+    final reporting = ParkingMapController(
+      searchAddresses: (_) async => const [],
+      fetchSegments: (_) async => const [],
+      fetchSpots: (_) async => const [],
+      fetchEvents: (_) async => const [],
+      fetchRoute: (_) async => null,
+      reportEvent: (_, _) async {
+        reports++;
+        return true;
+      },
+      communityPollInterval: Duration.zero,
+    );
+    controller.dispose();
+    await _pump(
+      tester,
+      controller: reporting,
+      store: store,
+      location: _FixedLocation(),
+      timerStore: timerStore,
+      reminders: reminders,
+      settingsStore: settingsStore,
+      savedPlacesStore: places,
+    );
+    await tester.pump();
+    expect(find.text('Stationnement enregistré'), findsOneWidget);
+    expect(reporting.profile.vehicleKind, VehicleKind.motorcycle);
+
+    await tester.tap(find.byTooltip('Réglages'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Effacer mes données locales'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Effacer mes données locales'));
+    await tester.pumpAndSettle();
+
+    // Rien n'est effacé sans confirmation.
+    expect(find.text('Effacer mes données locales ?'), findsOneWidget);
+    expect(store.session, isNotNull);
+    await tester.tap(find.text('Effacer'));
+    await _settleAsync(tester);
+    await tester.pumpAndSettle();
+
+    expect(store.session, isNull);
+    expect(timerStore.timer.isEmpty, isTrue);
+    expect(settingsStore.settings, const AppSettings());
+    expect(places.places.isEmpty, isTrue);
+    expect(reminders.cancels, greaterThan(0));
+    expect(reporting.state.parkedPosition, isNull);
+    expect(reporting.profile.vehicleKind, VehicleKind.car);
+    // Effacer n'est pas « libérer » : aucun signal n'est envoyé.
+    expect(reports, 0);
+    expect(find.text('Données locales effacées.'), findsOneWidget);
+    expect(find.textContaining('Cherchez une adresse'), findsOneWidget);
+
+    await _dispose(tester, reporting);
   });
 }

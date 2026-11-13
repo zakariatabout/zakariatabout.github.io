@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 
 import 'route_progress_tracker.dart';
@@ -31,6 +32,36 @@ class FlutterTtsSpeechEngine implements SpeechEngine {
     } catch (_) {
       // Un moteur absent (web sans voix FR, simulateur muet) ne doit jamais
       // casser le guidage visuel.
+    }
+    await _configureDrivingAudio();
+  }
+
+  /// Comportement audio d'un GPS de voiture. Sans ce réglage, iOS range la
+  /// voix dans la catégorie « ambiante » : elle se tait dès que l'interrupteur
+  /// de sonnerie est sur silencieux, et se mélange à la musique sans la
+  /// baisser — une instruction inaudible au moment de tourner.
+  Future<void> _configureDrivingAudio() async {
+    if (kIsWeb) return;
+    try {
+      if (defaultTargetPlatform == TargetPlatform.iOS) {
+        await _tts.setSharedInstance(true);
+        await _tts.setIosAudioCategory(
+          // « playback » : la voix passe même en mode silencieux.
+          IosTextToSpeechAudioCategory.playback,
+          [
+            // Baisse la musique le temps de l'annonce, met en pause un
+            // podcast ou un livre audio plutôt que de parler par-dessus.
+            IosTextToSpeechAudioCategoryOptions.duckOthers,
+            IosTextToSpeechAudioCategoryOptions
+                .interruptSpokenAudioAndMixWithOthers,
+          ],
+          IosTextToSpeechAudioMode.voicePrompt,
+        );
+      } else if (defaultTargetPlatform == TargetPlatform.android) {
+        await _tts.setAudioAttributesForNavigation();
+      }
+    } catch (_) {
+      // Réglage de confort : son échec laisse la voix par défaut.
     }
   }
 

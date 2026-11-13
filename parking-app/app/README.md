@@ -41,6 +41,18 @@ notamment `GEOCODING_SEARCH_URL`, `PARIS_DATA_BASE_URL`, `OVERPASS_URL`,
 - La communauté repose sur un polling agrégé, pas sur du « vrai temps réel ».
 - Le stationnement est mémorisé localement avant tout partage ; ce partage de
   zone est un choix explicite et ne doit jamais bloquer la fin du guidage.
+- Aucune position n'est envoyée plus précise que nécessaire : itinéraire
+  au mètre, rues et données de Paris à ~11 m, lecture communautaire sur une
+  grille de ~100 m (`test/data_minimization_test.dart` verrouille ces
+  arrondis). La position exacte de la voiture garée ne quitte l'appareil que
+  sur une action explicite (« Y aller à pied », partage arrondi).
+- Le partage communautaire n'est proposé que si le service répond ; les
+  relances s'arrêtent après trois échecs.
+- Les prix affichés viennent du jeu « zones tarifaires » et les horaires
+  payants de paris.fr ; ce sont des estimations au tarif visiteur. Aucune
+  limitation de vitesse n'est affichée faute de source fiable.
+- Le guidage ne parle jamais de place « garantie » : il conduit vers des
+  rues où une place est probable, puis propose un parking couvert.
 - `COMMUNITY_LEGACY_FALLBACK` reste à `false` en fonctionnement normal.
 - La clé Supabase embarquée doit être publishable ; ne jamais inclure de clé
   `service_role`.

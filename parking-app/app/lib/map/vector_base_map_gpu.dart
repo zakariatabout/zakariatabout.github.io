@@ -13,7 +13,8 @@ import 'tilejson.dart';
 /// Plateformes natives : moteur vectoriel GPU compilé.
 const bool vectorRendererCompiled = true;
 
-const _userAgent = 'ParkRadar/1.2 (fr.zakariatabout.parking_app)';
+const _userAgent =
+    'ParkRadar/${AppConfig.appVersion} (fr.zakariatabout.parkingApp)';
 
 Future<void>? _loading;
 TileProviders? _tileProviders;

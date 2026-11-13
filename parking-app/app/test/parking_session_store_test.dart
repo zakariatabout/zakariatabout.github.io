@@ -17,18 +17,44 @@ void main() {
     await store.save(position, now, sharedWithCommunity: true);
     final restored = await store.load();
 
-    expect(restored?.position, const LatLng(48.857, 2.352));
+    // Position exacte : c'est elle qui permet de retrouver la voiture, et
+    // elle ne quitte pas l'appareil (le partage communautaire arrondit de
+    // son côté).
+    expect(restored?.position, position);
     expect(restored?.parkedAt, now);
     expect(restored?.sharedWithCommunity, isTrue);
     await store.clear();
     expect(await store.load(), isNull);
   });
 
-  test('supprime une session trop ancienne', () async {
+  test('garde une voiture garée plusieurs jours', () async {
     final store = SharedPreferencesParkingSessionStore(clock: () => now);
-    await store.save(position, now.subtract(const Duration(hours: 25)));
+    await store.save(position, now.subtract(const Duration(days: 3)));
+
+    expect((await store.load())?.position, position);
+  });
+
+  test('supprime une session de plus d’une semaine', () async {
+    final store = SharedPreferencesParkingSessionStore(clock: () => now);
+    await store.save(
+      position,
+      now.subtract(
+        SharedPreferencesParkingSessionStore.maximumAge +
+            const Duration(hours: 1),
+      ),
+    );
 
     expect(await store.load(), isNull);
+  });
+
+  test('conserve la précision du GPS', () async {
+    final store = SharedPreferencesParkingSessionStore(clock: () => now);
+    const precise = LatLng(48.8566123, 2.3522456);
+    await store.save(precise, now);
+
+    final restored = (await store.load())!.position;
+    expect(restored.latitude, closeTo(precise.latitude, 1e-6));
+    expect(restored.longitude, closeTo(precise.longitude, 1e-6));
   });
 
   test('refuse une position invalide', () async {

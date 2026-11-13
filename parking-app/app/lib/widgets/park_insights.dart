@@ -90,8 +90,15 @@ class ParkInsightChips extends StatelessWidget {
     required this.destination,
     required this.nowParis,
     required this.onOpen,
+    this.vehicle = TariffVehicle.car,
+    this.hasDisabledPermit = false,
   });
 
+  /// Titulaire d'une CMI « stationnement » : la voirie est gratuite.
+  final bool hasDisabledPermit;
+
+  /// Véhicule de l'utilisateur : détermine le tarif horaire affiché.
+  final TariffVehicle vehicle;
   final CityInsights? insights;
   final bool loading;
   final LatLng destination;
@@ -111,30 +118,41 @@ class ParkInsightChips extends StatelessWidget {
       if (tariff != null) {
         final paid = ParisStreetParkingRules.isPaidAt(nowParis);
         final rates = tariff.hourlyRates(
-          vehicle: TariffVehicle.car,
+          vehicle: vehicle,
           saturday: nowParis.weekday == DateTime.saturday,
         );
         chips.add(
-          _InsightChip(
-            icon: paid ? Icons.euro : Icons.check_circle_outline,
-            label: paid && rates.isNotEmpty
-                ? '${formatEuros(rates.first)}/h · zone ${tariff.zone}'
-                : 'Gratuit jusqu’à '
-                      '${formatRelativeHour(ParisStreetParkingRules.nextChange(nowParis), nowParis)}',
-            tone: paid ? colors.info : colors.success,
-            onTap: () => onOpen(InsightSection.tariff),
-          ),
+          hasDisabledPermit
+              ? _InsightChip(
+                  icon: Icons.accessible,
+                  label: 'Gratuit avec votre carte',
+                  tone: colors.success,
+                  onTap: () => onOpen(InsightSection.tariff),
+                )
+              : _InsightChip(
+                  icon: paid ? Icons.euro : Icons.check_circle_outline,
+                  label: paid && rates.isNotEmpty
+                      ? '${formatEuros(rates.first)}/h · zone ${tariff.zone}'
+                      : 'Gratuit jusqu’à '
+                            '${formatRelativeHour(ParisStreetParkingRules.nextChange(nowParis), nowParis)}',
+                  tone: paid ? colors.info : colors.success,
+                  onTap: () => onOpen(InsightSection.tariff),
+                ),
         );
       }
 
-      final garages = data.publicGarages;
-      if (garages.isNotEmpty) {
+      // Le plus proche d'abord : sa distance et son prix sont ce qui aide à
+      // décider (« je tente la rue, ou je vais directement au parking ? »).
+      final nearest = data.nearestPublicGarage(destination);
+      if (nearest != null) {
+        final price = nearest.price1h;
         chips.add(
           _InsightChip(
             icon: Icons.local_parking,
             label:
-                '${garages.length} parking${garages.length > 1 ? 's' : ''} '
-                'couvert${garages.length > 1 ? 's' : ''}',
+                'Parking couvert à '
+                '${formatWalkDistance(nearest.distanceTo(destination))}'
+                '${price == null ? '' : ' · ${formatEuros(price)}/h'}',
             tone: colors.info,
             onTap: () => onOpen(InsightSection.garages),
           ),
@@ -323,10 +341,19 @@ class ParkInsightSheet extends StatelessWidget {
     required this.insights,
     required this.destination,
     required this.nowParis,
+    this.vehicle = TariffVehicle.car,
+    this.hasDisabledPermit = false,
     this.onNavigateToGarage,
     this.onDemoToGarage,
     this.onOpenLink,
   });
+
+  /// Véhicule de l'utilisateur : la grille de coûts est calculée pour lui.
+  final TariffVehicle vehicle;
+
+  /// Titulaire d'une CMI « stationnement » : la voirie est gratuite, la
+  /// grille visiteur n'est montrée qu'à titre indicatif.
+  final bool hasDisabledPermit;
 
   final InsightSection section;
   final CityInsights insights;
@@ -433,13 +460,64 @@ class ParkInsightSheet extends StatelessWidget {
             ),
           ),
         ),
+        if (hasDisabledPermit) ...[
+          const SizedBox(height: ParkRadarSpacing.sm),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: colors.success.background,
+              border: Border.all(color: colors.success.border),
+              borderRadius: ParkRadarRadii.control,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(ParkRadarSpacing.sm),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.accessible,
+                    size: 20,
+                    color: colors.success.foreground,
+                  ),
+                  const SizedBox(width: ParkRadarSpacing.xs),
+                  Expanded(
+                    child: Text(
+                      ParisStreetParkingRules.disabledPermitNotice,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: colors.success.foreground,
+                      ),
+                    ),
+                  ),
+                  if (onOpenLink != null)
+                    IconButton(
+                      tooltip: 'Règles officielles',
+                      icon: const Icon(Icons.open_in_new),
+                      onPressed: () => onOpenLink!(
+                        ParisStreetParkingRules.disabledPermitSourceUrl,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
         const SizedBox(height: ParkRadarSpacing.sm),
         Text(
-          'Si vous vous garez maintenant (voiture, tarif visiteur)',
+          hasDisabledPermit
+              ? 'Tarif visiteur sans carte, à titre indicatif'
+              : 'Si vous vous garez maintenant (${switch (vehicle) {
+                  TariffVehicle.car => 'voiture',
+                  TariffVehicle.motorbike => 'deux-roues motorisé',
+                  TariffVehicle.heavy => 'véhicule lourd',
+                }}, tarif visiteur)',
           style: Theme.of(context).textTheme.labelLarge,
         ),
         for (final hours in const [1, 2, 3, 4, 6])
-          if (estimateStreetCost(tariff, nowParis, Duration(hours: hours))
+          if (estimateStreetCost(
+                tariff,
+                nowParis,
+                Duration(hours: hours),
+                vehicle: vehicle,
+              )
               case final cost?)
             _row(
               context,

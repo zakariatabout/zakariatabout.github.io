@@ -401,8 +401,11 @@ class ParisCityDataService {
 
   // ── Requêtes ────────────────────────────────────────────────────────────
 
+  /// Point arrondi à ~11 m : les rayons vont de 250 m à 1,2 km, la
+  /// précision du GPS n'apporte rien au fournisseur.
   static String _geomPoint(LatLng point) =>
-      "geom'POINT(${point.longitude} ${point.latitude})'";
+      "geom'POINT(${point.longitude.toStringAsFixed(4)} "
+      "${point.latitude.toStringAsFixed(4)})'";
 
   static String _withinDistance(String field, LatLng center, int radius) =>
       'within_distance($field, ${_geomPoint(center)}, ${radius}m)';

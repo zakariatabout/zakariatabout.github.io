@@ -264,7 +264,7 @@ void main() {
     expect(find.text('Je libère ma place'), findsOneWidget);
     expect(find.text('Place trouvée'), findsNothing);
 
-    await tester.tap(find.text('Je libère ma place'));
+    await _tapRelease(tester);
     await tester.pump();
     await tester.pump();
 
@@ -537,7 +537,7 @@ void main() {
     expect(store.session?.sharedWithCommunity, isFalse);
     expect(reports, 1);
 
-    await tester.tap(find.text('Je libère ma place'));
+    await _tapRelease(tester);
     await tester.pump();
     await tester.pump();
 
@@ -579,7 +579,7 @@ void main() {
     expect(store.session?.sharedWithCommunity, isTrue);
     expect(reportedTypes, ['parked']);
 
-    await tester.tap(find.text('Je libère ma place'));
+    await _tapRelease(tester);
     await tester.pump();
     await tester.pump();
 
@@ -608,7 +608,7 @@ void main() {
     await _pumpMap(tester, controller: controller, store: store);
     await tester.pump();
 
-    await tester.tap(find.text('Je libère ma place'));
+    await _tapRelease(tester);
     await tester.pump();
 
     expect(store.cleared, isTrue);
@@ -640,7 +640,7 @@ void main() {
 
       expect(reportedTypes, ['parked']);
       expect(find.text('Je libère ma place'), findsOneWidget);
-      await tester.tap(find.text('Je libère ma place'));
+      await _tapRelease(tester);
       await tester.pump();
       expect(controller.state.parkedPosition, isNull);
 
@@ -697,6 +697,16 @@ void main() {
     expect(controller.state.phase, ParkingMapPhase.guiding);
     expect(store.session, isNull);
   });
+}
+
+/// La fiche « voiture garée » est défilante (minuteur, repère, retour à
+/// pied) : avec la police de test, plus large que la police réelle, le
+/// bouton de libération peut se trouver sous la ligne de flottaison.
+Future<void> _tapRelease(WidgetTester tester) async {
+  final button = find.text('Je libère ma place');
+  await tester.ensureVisible(button);
+  await tester.pump();
+  await tester.tap(button);
 }
 
 Future<void> _pumpMap(

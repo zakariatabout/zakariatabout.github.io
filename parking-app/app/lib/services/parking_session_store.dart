@@ -26,14 +26,24 @@ abstract interface class ParkingSessionStore {
 }
 
 /// Mémorise uniquement la session de stationnement de l'installation locale.
-/// Aucune coordonnée supplémentaire n'est envoyée au backend par ce stockage.
+/// Aucune coordonnée n'est envoyée au backend par ce stockage.
+///
+/// La position est conservée à la précision du GPS : c'est elle qui permet
+/// de retrouver sa voiture. ParkRadar ne l'envoie nulle part de lui-même ;
+/// elle ne quitte l'appareil que sur une action explicite : « Y aller à
+/// pied » la passe à l'app de cartes du téléphone, et le partage
+/// communautaire en envoie une version arrondie (voir
+/// community_service.dart).
 class SharedPreferencesParkingSessionStore implements ParkingSessionStore {
   SharedPreferencesParkingSessionStore({DateTime Function()? clock})
     : _clock = clock ?? DateTime.now;
 
   static const _key = 'active_parking_session_v1';
-  static const _maximumAge = Duration(hours: 24);
-  static const _coordinatePrecision = 1000.0; // cellule ~70–110 m à Paris.
+
+  /// Une voiture peut rester garée plusieurs jours : la session tient une
+  /// semaine avant d'être oubliée.
+  static const maximumAge = Duration(days: 7);
+  static const _coordinatePrecision = 1000000.0; // ~0,1 m : précision GPS.
   final DateTime Function() _clock;
 
   @override
@@ -54,7 +64,7 @@ class SharedPreferencesParkingSessionStore implements ParkingSessionStore {
           longitude < -180 ||
           longitude > 180 ||
           age < const Duration(minutes: -5) ||
-          age > _maximumAge) {
+          age > maximumAge) {
         await preferences.remove(_key);
         return null;
       }

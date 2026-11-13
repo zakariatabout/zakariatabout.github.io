@@ -83,7 +83,7 @@ class OverpassService {
     final query =
         '''
 [out:json][timeout:25];
-way(around:$radiusMeters,${center.latitude},${center.longitude})
+way(around:$radiusMeters,${center.latitude.toStringAsFixed(4)},${center.longitude.toStringAsFixed(4)})
   ["highway"~"^(residential|living_street|unclassified|tertiary|secondary)\$"]
   ["area"!="yes"];
 out geom tags;

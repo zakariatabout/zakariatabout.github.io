@@ -305,7 +305,7 @@ class ParkingMapController extends ChangeNotifier {
   final SearchLoopPlanner _planner;
   final ParkingEligibilityService _eligibilityService;
   final CommunityAdjuster _communityAdjuster;
-  final ParkingUserProfile _profile;
+  ParkingUserProfile _profile;
   final DateTime Function() _clock;
   final Duration searchDebounce;
   final Duration communityPollInterval;
@@ -609,9 +609,12 @@ class ParkingMapController extends ChangeNotifier {
   }) {
     if (_disposed || generation != _destinationGeneration) return;
     if (result.error != null) {
+      // Le premier échec compte : deux autres, et l'interrogation s'arrête.
+      _communityFailures = 1;
       _emit(_state.copyWith(communityStatus: DataLayerStatus.unavailable));
       return;
     }
+    _communityFailures = 0;
     _emit(
       _state.copyWith(
         communityEvents: result.value ?? const [],
@@ -628,6 +631,23 @@ class ParkingMapController extends ChangeNotifier {
       planned = nextParisHour(_clock(), hour);
     }
     _emit(_state.copyWith(plannedArrival: planned, route: null));
+    _recompute();
+  }
+
+  /// Une session garée plus ancienne n'est plus restaurée.
+  static const parkedSessionMaxAge = Duration(days: 7);
+
+  ParkingUserProfile get profile => _profile;
+
+  /// Change le profil (type de véhicule, carte PMR) : les emplacements
+  /// compatibles et la boucle sont recalculés.
+  void setProfile(ParkingUserProfile profile) {
+    if (profile.vehicleKind == _profile.vehicleKind &&
+        profile.hasResidentPermit == _profile.hasResidentPermit &&
+        profile.hasPmrPermit == _profile.hasPmrPermit) {
+      return;
+    }
+    _profile = profile;
     _recompute();
   }
 
@@ -652,7 +672,7 @@ class ParkingMapController extends ChangeNotifier {
         position.longitude < -180 ||
         position.longitude > 180 ||
         age < const Duration(minutes: -5) ||
-        age > const Duration(hours: 24)) {
+        age > parkedSessionMaxAge) {
       return;
     }
     _emit(_state.copyWith(parkedPosition: position, parkedAt: parkedAt));
@@ -681,6 +701,12 @@ class ParkingMapController extends ChangeNotifier {
     );
   }
 
+  /// Au-delà de ce nombre d'échecs consécutifs, l'interrogation périodique
+  /// de la communauté s'arrête pour la destination courante : inutile de
+  /// redemander toutes les 20 s à un service qui ne répond pas.
+  static const communityFailureLimit = 3;
+  int _communityFailures = 0;
+
   Future<void> refreshCommunity() async {
     if (_communityRefreshInFlight) return;
     final destination = _state.destination;
@@ -691,6 +717,10 @@ class ParkingMapController extends ChangeNotifier {
       final result = await _capture(() => _fetchEvents(destination));
       if (_disposed || generation != _destinationGeneration) return;
       if (result.error != null) {
+        _communityFailures++;
+        if (_communityFailures >= communityFailureLimit) {
+          _communityTimer?.cancel();
+        }
         _emit(
           _state.copyWith(
             communityEvents: const [],
@@ -701,6 +731,7 @@ class ParkingMapController extends ChangeNotifier {
         _recompute();
         return;
       }
+      _communityFailures = 0;
       _emit(
         _state.copyWith(
           communityEvents: result.value ?? const [],

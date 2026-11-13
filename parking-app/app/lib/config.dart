@@ -9,6 +9,10 @@ import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
 /// Les valeurs ne suffisent pas à prouver que le backend est opérationnel :
 /// le déploiement doit aussi passer `verify_backend.sh`.
 class AppConfig {
+  /// Version affichée dans l'app. Doit rester égale à celle de pubspec.yaml
+  /// (un test le vérifie).
+  static const String appVersion = '1.3.0';
+
   // Valeurs par défaut = projet Supabase de ParkRadar. La clé "publishable"
   // est publique par conception. Son inclusion n'est sûre que si Edge, RPC,
   // RLS et cron ont été déployés et vérifiés ; elle permet aux archives Xcode
@@ -118,8 +122,15 @@ class AppConfig {
   /// Attribution du fond vectoriel (obligation OSM + mention OpenFreeMap).
   static const String vectorTileAttribution = String.fromEnvironment(
     'VECTOR_TILE_ATTRIBUTION',
-    defaultValue: '© OpenStreetMap · OpenFreeMap',
+    // OpenFreeMap exige « © OpenMapTiles » et « OpenStreetMap » (la mention
+    // « OpenFreeMap », facultative, figure dans « À propos »).
+    defaultValue: '© OpenMapTiles · © OpenStreetMap',
   );
+
+  /// Recette uniquement : ajoute une durée « 1 min » à la feuille « Fin du
+  /// ticket », pour vérifier un rappel sans attendre une demi-heure.
+  /// Jamais activé dans un build normal.
+  static const bool debugShortTimer = bool.fromEnvironment('DEBUG_SHORT_TIMER');
 
   /// Mode démonstration : rejoue un trajet au simulateur pour montrer le
   /// guidage sans rouler. Actif par défaut sur le web et en développement ;
@@ -191,4 +202,5 @@ class AppConfig {
 
 /// En-tête d'identification des appels publics (notamment Overpass).
 const String kUserAgent =
-    'ParkRadar/1.0 (https://zakariatabout.github.io/parking)';
+    'ParkRadar/${AppConfig.appVersion} '
+    '(https://zakariatabout.github.io/parking)';

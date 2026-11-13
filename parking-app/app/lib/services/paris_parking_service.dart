@@ -173,8 +173,11 @@ class ParisParkingService {
       final uri = recordsUri.replace(
         queryParameters: {
           'where':
-              "within_distance(geo_shape, geom'POINT(${center.longitude} "
-              "${center.latitude})', ${radiusMeters}m)",
+              // Centre arrondi à ~11 m : le rayon fait 400 m, la précision
+              // du GPS n'apporte rien au fournisseur.
+              "within_distance(geo_shape, "
+              "geom'POINT(${center.longitude.toStringAsFixed(4)} "
+              "${center.latitude.toStringAsFixed(4)})', ${radiusMeters}m)",
           'limit': '$currentPageSize',
           'offset': '$offset',
         },

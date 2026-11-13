@@ -1,0 +1,601 @@
+# ParkRadar — flux de données réels
+
+Relevé factuel de ce qui sort de l'appareil, de ce qui y reste, et de ce que
+gardent les serveurs. Il sert de base à la feuille « À propos » de l'app, à la
+politique de confidentialité et au questionnaire de confidentialité d'Apple.
+
+- **État décrit** : ParkRadar **1.3.0+4**, arbre de travail du 13 novembre
+  2026 relu entre 16 h 21 et 16 h 28, **non commité** (dernier commit :
+  `bef2f85`, version 1.2.0+3).
+- **Numéros de ligne** : ceux de l'arbre de travail au moment du relevé. Le
+  nom du symbole est donné à chaque fois ; il prime si le fichier a bougé
+  depuis. Empreintes des fichiers relus : § 10.
+- **Méthode** : lecture du code, lecture des pages officielles des
+  fournisseurs, quelques requêtes en lecture seule. **Aucune capture du trafic
+  réseau d'un appareil n'a été faite** : les flux sont déduits du code.
+
+Conventions :
+
+| Marque | Sens |
+|---|---|
+| **[V]** | vérifié dans le code (fichier, symbole et ligne cités) |
+| **[S]** | vérifié à la source officielle le 13/11/2026 (adresse citée) |
+| **[O]** | observé par une requête en lecture seule le 13/11/2026 |
+| **[C]** | calculé à partir de valeurs vérifiées |
+| **[H]** | hypothèse, non vérifiée |
+
+Les chemins sont relatifs à `parking-app/app/` sauf mention contraire.
+
+---
+
+## 1. Vue d'ensemble
+
+| # | Destinataire (hôte) | Ce qui part | Quand | Précision |
+|---|---|---|---|---|
+| 1 | IGN — `data.geopf.fr` | texte de recherche | à chaque saisie stabilisée de 3 caractères ou plus | texte complet (200 caractères au plus) |
+| 2 | Overpass — `overpass-api.de` | coordonnées de la destination, rayon 400 m | au choix d'une destination | 4 décimales, environ 11 m |
+| 3 | Paris Data — `opendata.paris.fr` | coordonnées de la destination, rayons 250 à 1 200 m | au choix d'une destination (10 jeux) | 4 décimales, environ 11 m |
+| 4 | OSRM — `router.project-osrm.org` | point de départ, points de passage, destination | aperçu, départ du guidage, recalcul | 5 décimales, environ 1 m |
+| 5 | OpenFreeMap — `tiles.openfreemap.org` | numéros des tuiles affichées | affichage de la carte (iOS, Android) | tuile d'environ 1,6 km au plus fin |
+| 6 | OpenStreetMap — `tile.openstreetmap.org` | numéros des tuiles affichées | carte de repli (web, démarrage, panne) | tuile d'environ 50 m au plus fin |
+| 7 | Supabase — `xkhsvwqzuzmrvdrghshv.supabase.co` (lecture) | rectangle autour de la destination | au choix d'une destination, puis toutes les 20 s tant que le service répond | rectangle calé sur une grille de 0,001° ; voir § 2.8 |
+| 8 | Supabase — même hôte (écriture) | type d'événement, zone arrondie, jeton d'installation | seulement si le service répond **et** si l'utilisateur choisit « Partager la zone » | 3 décimales (cellule d'environ 111 m × 73 m) |
+| 9 | App de cartes du téléphone | position de la voiture garée | seulement au toucher de « Y aller à pied » | 6 décimales |
+| 10 | Navigateur | adresse ouverte | à la demande (liens) | — |
+
+Chaque requête expose en plus l'**adresse IP** de l'appareil à l'hôte contacté
+(inhérent à HTTP) et un en-tête `User-Agent` (§ 2.10).
+
+Ce qui **ne part jamais** [V] :
+
+- le suivi continu de la position pendant le guidage (la progression est
+  calculée sur l'appareil ; seul un recalcul renvoie la position du moment au
+  service d'itinéraire) ;
+- la position exacte de la voiture garée, hors « Y aller à pied » ;
+- les réglages, dont la carte mobilité inclusion ;
+- la liste des lieux enregistrés, le minuteur et son repère ;
+- l'historique local des guidages ;
+- le contenu de la synthèse vocale.
+
+Un test du dépôt verrouille les arrondis et l'arrêt de l'interrogation
+communautaire : `test/data_minimization_test.dart`, 6 tests, tous verts le
+13/11/2026 [O].
+
+---
+
+## 2. Service par service
+
+### 2.1 Recherche d'adresses — IGN Géoplateforme
+
+- **Hôte** : `https://data.geopf.fr/geocodage/search` [V] `lib/config.dart`,
+  `geocodingSearchUrl` (l. 38-41).
+- **Envoyé** [V] `lib/services/geocoding_service.dart`, `search` (l. 63-73) :
+  `q` = texte saisi (nettoyé, 200 caractères au plus, l. 37-42),
+  `index=address,poi`, `limit=6`, `citycode=75056`, `lat=48.8566`,
+  `lon=2.3522`. Ces deux dernières valeurs sont **le centre de Paris, fixe** :
+  la position de l'utilisateur n'est pas envoyée.
+- **En-têtes** [V] l. 77 : `User-Agent` (§ 2.10), `Accept: application/json`.
+- **Quand** [V] `lib/controllers/parking_map_controller.dart`, `search` : dès
+  3 caractères (l. 338), après 550 ms sans frappe (l. 279, 356). Les saisies
+  intermédiaires partent donc aussi, y compris quand l'utilisateur cherche
+  l'adresse de son domicile ou de son travail pour l'enregistrer.
+- **Stockage local** : le texte n'est pas enregistré. La destination choisie
+  entre dans les « récents » (§ 4).
+- **Chez le destinataire** : limite de 50 requêtes par seconde et par IP [S]
+  (`https://cartes.gouv.fr/cgu/`, article 3.2). Durée de conservation des
+  journaux : **non trouvé à la source**.
+
+### 2.2 Rues — API Overpass (OpenStreetMap)
+
+- **Hôte** : `https://overpass-api.de/api/interpreter` [V] `lib/config.dart`,
+  `overpassUrl` (l. 45-48). Aucun second hôte sans configuration explicite
+  (l. 49-54).
+- **Envoyé** [V] `lib/services/overpass_service.dart`, `_fetchSegmentsFrom`
+  (l. 83-96) : requête POST `data=` contenant
+  `way(around:400,<latitude>,<longitude>)`, coordonnées de la **destination**
+  **arrondies à 4 décimales** (l. 86), soit environ 11 m × 7 m [C].
+- **En-têtes** [V] l. 94 : `User-Agent`.
+- **Quand** [V] contrôleur, `selectDestination` (l. 453) : au choix d'une
+  destination et à « Réessayer ». Cache en mémoire de 24 h (l. 17), perdu à la
+  fermeture de l'app.
+- **Chez le destinataire** [S]
+  (`https://dev.overpass-api.de/overpass-doc/en/preface/commons.html`) : le
+  service « keeps track which (anonymized) user puts which request » et
+  rattache en général les requêtes à l'adresse IP ; usage attendu sous environ
+  10 000 requêtes et 1 Go par jour.
+
+### 2.3 Inventaire du stationnement — Paris Data
+
+- **Hôte** : `https://opendata.paris.fr/api/explore/v2.1/catalog/datasets`
+  [V] `lib/config.dart`, `parisDataBaseUrl` (l. 34-37). Plateforme éditée par
+  la Ville de Paris, hébergée par Opendatasoft [S]
+  (`https://opendata.paris.fr/terms/terms-and-conditions/`). Le nom de domaine
+  pointe vers `parisdata.aws-ec2-eu-1.opendatasoft.com` [O].
+- **Envoyé** [V] `lib/services/paris_parking_service.dart`,
+  `fetchSpotsOrThrow` (l. 176-184) : jeu
+  `stationnement-voie-publique-emplacements` (l. 103), filtre
+  `within_distance(geo_shape, geom'POINT(<lon> <lat>)', 400m)`, pagination.
+  Coordonnées de la **destination**, **arrondies à 4 décimales** (l. 179-180).
+- **En-têtes** [V] l. 188 : `User-Agent`.
+- **Quand** : au choix d'une destination située dans Paris (contrôleur
+  l. 455-457). Cache en mémoire de 6 h (l. 79).
+
+### 2.4 Données de quartier — Paris Data
+
+- **Envoyé** [V] `lib/services/paris_city_data_service.dart`, `_geomPoint`
+  (l. 406-408) : le même point, **arrondi à 4 décimales**, pour neuf jeux
+  lancés en parallèle par `fetchInsights` (l. 119-192) :
+
+| Jeu | Filtre | Rayon |
+|---|---|---|
+| `stationnement-en-ouvrage` | distance | 1 200 m (l. 39) |
+| `belib-points-de-recharge-pour-vehicules-electriques-disponibilite-temps-reel` | distance | 500 m (l. 40) |
+| `chantiers-perturbants` | distance | 700 m (l. 41) |
+| `marches-decouverts` | distance | 400 m (l. 42) |
+| `horodateurs-mobiliers` | distance, tri par distance | 250 m (l. 43) |
+| `stationnement-sur-voie-publique-zones-tarifaires` | point dans la zone | — |
+| `ztl` | point dans la zone | — |
+| `secteurs-paris-respire` | point dans la zone | — |
+| `stationnement-sur-voie-publique-secteurs-residentiels` | point dans la zone | — |
+
+- **En-têtes** [V] l. 469 : `User-Agent`.
+- **Quand** : au choix d'une destination dans Paris (contrôleur l. 450).
+  Cache en mémoire de 10 min, 90 s pour Belib' (l. 23-24).
+- **Seul point envoyé : la destination.** L'écran ne passe plus la position de
+  la voiture garée à ce service : la grille tarifaire de la zone est mémorisée
+  au moment de se garer (`lib/screens/map_screen.dart`, `_reportParked`,
+  l. 1008 ; `lib/services/parking_timer_store.dart`, champ `tariff`) [V].
+
+### 2.5 Itinéraire — OSRM
+
+- **Hôte** : `https://router.project-osrm.org/route/v1/driving` [V]
+  `lib/config.dart`, `osrmDrivingBaseUrl` (l. 55-58). Ce nom est un alias de
+  `routing.openstreetmap.de` [O] (résolution DNS du 13/11/2026), serveur
+  « owned and operated by FOSSGIS » [S]
+  (`https://routing.openstreetmap.de/about.html`).
+- **Envoyé** [V] `lib/services/routing_service.dart`, `routeOrThrow`
+  (l. 76-95) : la liste des points dans le chemin de l'adresse, **à
+  5 décimales** (l. 83-84), soit environ 1,1 m × 0,7 m [C], plus
+  `overview=full`, `geometries=geojson`, `continue_straight=false`,
+  `steps=true`. Les points sont [V] contrôleur, `_loadRoute` (l. 895) :
+  **l'origine**, le milieu de chaque rue de la boucle, la destination.
+- **L'origine est la position GPS** dans les cas suivants [V] :
+  - départ du guidage : mesure fraîche exigée (`map_screen.dart`,
+    `_startGuidance`, l. 613-618) ;
+  - guidage direct vers un parking (`_startDirectGuidance`, l. 677 ;
+    contrôleur l. 822) ;
+  - recalcul : position du moment, au plus une fois toutes les 30 s et après
+    trois mesures hors itinéraire (contrôleur, `_maybeReroute`, l. 935-943) ;
+  - aperçu : dernière position connue, sinon la destination elle-même
+    (`_previewRoute`, l. 608 ; contrôleur l. 799) ;
+  - démonstration : dernière position connue si l'utilisateur s'est déjà
+    localisé, sinon un point fictif (`_startDemo`, l. 642-650).
+- **En-têtes** [V] l. 98 : `User-Agent`.
+- **Chez le destinataire** [S] (`https://routing.openstreetmap.de/about.html`,
+  rubrique « Privacy ») : « Your request for a route is sent to our server
+  […] and is saved in the server log file. » Règles d'usage : « One request
+  per second max. », « No scraping, no heavy usage. » Durée de conservation :
+  **non lue à la source** (la déclaration de confidentialité de FOSSGIS est
+  derrière un contrôle anti-robot).
+
+### 2.6 Fond de carte vectoriel — OpenFreeMap (iOS, Android)
+
+- **Hôtes** : `https://tiles.openfreemap.org/planet` (description du jeu de
+  tuiles) [V] `lib/config.dart`, `vectorTileJsonUrl` (l. 101-104), puis
+  l'adresse versionnée qu'elle indique, par exemple
+  `https://tiles.openfreemap.org/planet/20261101_080013_pt/{z}/{x}/{y}.pbf` [O].
+  Le domaine est servi par Cloudflare [O] ; OpenFreeMap écrit « We may use
+  Cloudflare as a CDN » [S] (`https://openfreemap.org/privacy`).
+- **Envoyé** [V] `lib/map/vector_base_map_gpu.dart` (l. 44-79) : une lecture
+  du descriptif au démarrage (`lib/main.dart`, l. 19), puis les tuiles `z/x/y`
+  des zones affichées, zoom 14 au plus (l. 59). Une tuile de zoom 14 couvre
+  environ 1,6 km de large à Paris [C].
+- **Stockage local** [V] l. 110-111 : cache disque de 14 jours, 60 Mo au plus.
+- **Chez le destinataire** [S] (`https://openfreemap.org/privacy`) : « We do
+  not store IP addresses in our access logs » ; journaux supprimés après
+  7 jours (30 jours au plus après un incident de sécurité) ; pas de cookie.
+  Responsable : Hyperknot Software Kft., Hongrie.
+
+### 2.7 Fond de carte de repli — tuiles OpenStreetMap
+
+- **Hôte** : `https://tile.openstreetmap.org/{z}/{x}/{y}.png` [V]
+  `lib/config.dart`, `osmStandardTileTemplate` (l. 64-77). Servi par le réseau
+  Fastly [O].
+- **Quand** [V] `map_screen.dart`, `_vectorRendererActive` (l. 241-245) et
+  construction du fond (l. 1594-1625) : sur le web (toujours), et sur iOS et
+  Android tant que le fond vectoriel n'est pas prêt (premier affichage,
+  démarrage hors ligne, descriptif indisponible) ou avec `MAP_RENDERER=raster`.
+- **Envoyé** : tuiles `z/x/y` des zones affichées, zoom 19 au plus (l. 1612).
+  Une tuile de zoom 19 couvre environ 50 m à Paris [C] : la zone regardée est
+  donc connue finement.
+- **Stockage local** : cache disque intégré à `flutter_map`, actif par défaut
+  hors web [V] (documentation de `BuiltInMapCachingProvider` dans le paquet).
+
+### 2.8 Communauté, lecture — Supabase
+
+- **Hôte** : `https://xkhsvwqzuzmrvdrghshv.supabase.co/rest/v1/rpc/recent_parking_events`
+  [V] `lib/config.dart` (l. 20-27), `lib/services/community_service.dart`,
+  `_rpc` et `recentEventsNearOrThrow` (l. 236). L'adresse et la clé publique
+  sont **présentes par défaut** : la couche communautaire est interrogée dans
+  un build standard (`isRemote`, l. 97-98).
+- **Envoyé** [V] `recentEventsNearOrThrow` : `p_min_lat`, `p_max_lat`,
+  `p_min_lon`, `p_max_lon` ; `p_max_age_seconds` ; `p_limit=200`. Le centre
+  est **d'abord calé sur la grille de 0,001°** (`_quantize`), puis le
+  rectangle est construit autour de ce centre arrondi (600 m + une
+  demi-cellule, bords ramenés à la grille).
+- **Ce que le rectangle laisse deviner** : uniquement la cellule d'environ
+  111 m × 73 m qui contient la destination. Deux destinations de la même
+  cellule envoient exactement la même requête
+  (`test/data_minimization_test.dart`). Correction apportée après le relevé
+  de 16 h 34, qui mesurait encore 25 à 87 m en latitude et 27 à 46 m en
+  longitude avec l'ancien calcul.
+- **En-têtes** [V] l. 100-104 : `apikey` et `Authorization: Bearer` (clé
+  publique de l'app), `Content-Type`.
+- **Quand** [V] contrôleur : au choix d'une destination (l. 458), puis
+  **toutes les 20 secondes** (`_startCommunityPolling`, l. 1076 ;
+  `lib/config.dart`, l. 163-166), **que l'utilisateur ait partagé quelque
+  chose ou non**. L'interrogation s'arrête après **trois échecs consécutifs**
+  pour la destination en cours (`communityFailureLimit`, l. 707 ;
+  `_applyCommunityLayer`, l. 606-626 ; `refreshCommunity`, l. 710-745). Avec
+  un service absent, trois requêtes partent donc par destination choisie.
+
+### 2.9 Communauté, écriture — Supabase (facultative)
+
+- **Hôte** : `…/functions/v1/report-parking-event` [V]
+  `community_service.dart`, `_reportEndpoint` (l. 117-124).
+- **Envoyé** [V] `reportOrThrow` (l. 140-176) : `event_type` (`parked` ou
+  `freed`), `lat` et `lon` **arrondis à 3 décimales avant l'envoi** (l. 80,
+  152-153, 405-406 ; cellule d'environ 111 m × 73 m à Paris [C]),
+  `client_token`.
+- **Jeton** [V] `_clientToken` (l. 408-421) : 24 octets aléatoires
+  (`Random.secure`), créés au premier partage, conservés sous la clé
+  `community_client_token_v1` sans date d'expiration. Il ne dérive d'aucun
+  identifiant du téléphone. « Effacer mes données locales » le supprime (§ 4).
+- **Quand** [V] `map_screen.dart` :
+  - le choix n'est **proposé que si la couche communautaire répond**
+    (`_chooseParkingSaveMode`, l. 1137-1144 : sans réponse « fraîche », le
+    stationnement est mémorisé sur l'appareil, sans dialogue) ;
+  - sinon, une boîte de dialogue propose « Annuler », « Sur cet appareil » ou
+    « Partager la zone » (l. 1145-1172) ; seul ce dernier choix envoie ;
+  - jamais en guidage direct vers un parking (`_reportParked`, l. 988-990) ni
+    en démonstration (l. 972-982) ;
+  - un événement `freed` part quand l'utilisateur libère sa place, ou repart
+    en guidage (`_releaseForNewTrip`, l. 630), uniquement si `parked` avait été
+    partagé et confirmé (`_reportFreed`, l. 1041-1060).
+- **Ancien chemin** [V] `lib/config.dart`, l. 167-172 : l'écriture directe
+  dans la table est désactivée par défaut (`COMMUNITY_LEGACY_FALLBACK=false`).
+
+### 2.10 En-têtes d'identification
+
+| Appels | `User-Agent` | Référence |
+|---|---|---|
+| IGN, Overpass, Paris Data, OSRM | `ParkRadar/1.3.0 (https://zakariatabout.github.io/parking)` | `lib/config.dart`, `kUserAgent` (l. 204-206) |
+| OpenFreeMap | `ParkRadar/<version> (fr.zakariatabout.parkingApp)` (aligné sur `AppConfig.appVersion` après le relevé) | `lib/map/vector_base_map_gpu.dart`, `_userAgent` |
+| Tuiles OpenStreetMap | `flutter_map (fr.zakariatabout.parkingApp)` | `map_screen.dart`, `userAgentPackageName` (l. 1611) ; `flutter_map 8.3.1`, `tile_layer.dart:284` |
+| Supabase | celui de la bibliothèque HTTP | `community_service.dart`, l. 100-104 |
+
+Aucun de ces en-têtes n'identifie l'utilisateur. Ils identifient l'app et son
+éditeur (l'adresse de contact répond bien, code 200 [O]). L'en-tête
+d'OpenFreeMap n'a pas suivi : il porte encore « 1.2 » et l'identifiant
+Android. Sur le web, le navigateur impose son propre `User-Agent`.
+
+### 2.11 Ce qui s'ouvre à la demande
+
+| Geste | Destination | Ce qui est transmis | Référence |
+|---|---|---|---|
+| « Y aller à pied » (fiche de la voiture garée) | `maps.apple.com` sur iOS, `www.google.com/maps/dir/` ailleurs | **la position de la voiture, à 6 décimales**, comme destination d'un trajet à pied | `map_screen.dart`, `_walkToCar` (l. 1255-1272) ; `lib/widgets/park_parked_card.dart`, l. 248 |
+| « Payer », « Tarifs officiels » | `https://www.paris.fr/pages/payer-son-stationnement-2129` | rien | `_openPayment` (l. 1276) ; `lib/services/paris_parking_rules.dart`, `sourceUrl` (l. 19-20) |
+| « Règles officielles » (titulaires de la carte mobilité inclusion) | `https://www.paris.fr/pages/le-stationnement-pour-les-personnes-en-situation-de-handicap-7844` | rien | `lib/widgets/park_insights.dart`, l. 484-497 ; `paris_parking_rules.dart`, `disabledPermitSourceUrl` (l. 27-28) |
+| Sites d'exploitants de parkings, documents officiels | adresse fournie par Paris Data | rien | `lib/models/city_insights.dart`, l. 167, 786, 820 |
+| Liens de la feuille « À propos » | pages de licence et de référence | rien | `lib/widgets/park_about_sheet.dart`, `sources` |
+
+Tous passent par `_openExternalLink` (l. 2437-2444) ou `launchUrl` en mode
+application externe. L'app n'ajoute aucun paramètre aux adresses, hormis la
+position de la voiture pour le trajet à pied.
+
+---
+
+## 3. Ce que garde le serveur communautaire
+
+### 3.1 Ce que prévoit le code du dépôt
+
+Fichiers `parking-app/supabase/schema.sql` et
+`parking-app/supabase/functions/report-parking-event/index.ts`, inchangés
+depuis `bef2f85` [V].
+
+| Donnée | Traitement prévu | Référence |
+|---|---|---|
+| Coordonnées | arrondies de nouveau à 3 décimales côté serveur | `schema.sql:123-124` |
+| Jeton d'installation | jamais stocké en clair : empreinte SHA-256 (`reporter_hash`) | `schema.sql:118-121` |
+| Adresse IP | lue dans `X-Forwarded-For`, transformée en HMAC-SHA-256 avec un secret serveur, seule l'empreinte est stockée (`reporter_ip_hash`) | `index.ts:62-91, 283` ; `schema.sql:122` |
+| Horodatage | exact dans la table privée ; **tronqué à la minute** dans la lecture publique | `schema.sql:17, 283` |
+| Lecture publique | cellules agrégées seulement, 15 minutes et 200 groupes au plus, rectangle de 0,1° au plus | `schema.sql:221-314` |
+| Table brute | aucun accès pour les rôles `anon` et `authenticated` | `schema.sql:38-45` |
+| Limites | 1 événement par 20 s et 30 par heure par installation ; 1 par 2 s et 120 par heure par IP ; 12 par minute et par cellule | `schema.sql:146-190` |
+| Conservation | suppression des lignes de plus de **24 heures**, tâche planifiée chaque minute | `schema.sql:316-330, 356-360` |
+
+Le fichier `functions/report-parking-event/README.md` précise que
+l'infrastructure Supabase « peut néanmoins traiter des métadonnées réseau
+selon sa politique de logs » : cette conservation-là n'est pas maîtrisée par
+le code.
+
+### 3.2 Ce qui est réellement déployé [O]
+
+Requêtes en lecture seule, avec la clé publique de l'app, refaites à 16 h 23 :
+
+| Appel | Réponse |
+|---|---|
+| `POST /rest/v1/rpc/community_backend_health` | **404** (fonction absente) |
+| `POST /rest/v1/rpc/recent_parking_events` | **404** (fonction absente) |
+| `OPTIONS /functions/v1/report-parking-event` | **404** (fonction absente) |
+| `GET /rest/v1/parking_events?select=id&limit=0` | **200**, `[]` |
+
+Lecture : **le schéma du dépôt n'est pas déployé**, et l'ancienne table
+`parking_events` répond encore en lecture au rôle anonyme. Le contenu de cette
+table n'a pas été lu (limite fixée à 0) et aucune écriture n'a été tentée.
+
+Comportement de l'app 1.3.0 face à cet état [V] :
+
+- la lecture échoue ; l'app l'ignore et cesse d'interroger après trois échecs
+  (§ 2.8) ;
+- **aucun partage n'est proposé** : le stationnement est mémorisé sur
+  l'appareil, sans dialogue (§ 2.9). Rien n'est donc envoyé à la fonction
+  d'écriture ;
+- aucune des garanties du § 3.1 n'est en service : elles ne vaudront qu'une
+  fois le serveur déployé et contrôlé par `verify_backend.sh`.
+
+---
+
+## 4. Ce qui reste sur l'appareil
+
+Stockage `SharedPreferences` (préférences de l'app) :
+
+| Clé | Contenu | Durée | Référence |
+|---|---|---|---|
+| `active_parking_session_v1` | latitude et longitude de la voiture **à 6 décimales**, heure, indicateur « partagé » | 7 jours, puis effacée à la lecture ; effacée quand la place est libérée | `lib/services/parking_session_store.dart`, l. 41-46 |
+| `parking_timer_v1` | heure de fin du ticket, repère libre (120 caractères au plus), grille tarifaire de la zone relevée en se garant | jusqu'à la libération de la place | `lib/services/parking_timer_store.dart`, l. 51-63, 103, 114 |
+| `app_settings_v1` | type de véhicule, **carte mobilité inclusion**, voix coupée | sans limite | `lib/services/app_settings_store.dart`, l. 66-70, 103 |
+| `saved_places_v1` | domicile, travail, 20 favoris et 8 destinations récentes au plus : libellé, adresse, coordonnées, date du dernier usage | sans limite | `lib/services/saved_places_store.dart`, l. 28 ; `lib/models/saved_place.dart`, l. 131-139, 277-278 |
+| `search_outcomes_v1` | par guidage : heure de début, probabilité affichée, heure prévue, issue (trouvé ou abandonné), durée. **Aucune position.** | 500 entrées au plus, sans limite de temps | `lib/services/search_outcome_store.dart`, l. 39-40, 58-65, 91-103 |
+| `community_client_token_v1` | jeton aléatoire d'installation | sans limite, créé au premier partage | `lib/services/community_service.dart`, l. 78, 408-421 |
+| `probability_calibration_v1` | paramètres de calibration | lue au démarrage ; jamais écrite par l'app | `lib/services/calibration_store.dart`, l. 15 ; `lib/main.dart`, l. 23 |
+| `local_parking_events` | signalements locaux, **position non arrondie** | 24 h, 300 au plus ; utilisée seulement si aucune adresse Supabase n'est configurée | `lib/services/local_community_store.dart`, l. 22-23, 63-69 |
+
+Précisions [V] :
+
+- **Destinations récentes** : chaque destination choisie est ajoutée
+  automatiquement aux « récents » (`map_screen.dart`, `_rememberRecent`,
+  l. 3109). L'utilisateur peut les vider (« Effacer les récents ») ou retirer
+  un lieu.
+- **Choisir un lieu enregistré** en fait la destination : ses coordonnées
+  suivent alors les flux des § 2.2 à 2.5 et 2.8, avec les mêmes arrondis
+  (`_goToSavedPlace`, l. 3118). La liste elle-même n'est jamais envoyée.
+- **Carte mobilité inclusion** : le réglage ne sert qu'au calcul local des
+  emplacements compatibles (`ParkingMapController.setProfile`, l. 644 ;
+  `lib/services/parking_eligibility_service.dart`, l. 229) et à l'affichage
+  (gratuité, Ticket HANDI). Aucun service réseau ne le lit.
+- **Effacement** : Réglages → « Effacer mes données locales »
+  (`lib/widgets/park_settings_sheet.dart`, l. 168 ; `map_screen.dart`,
+  `_eraseLocalData`, l. 1331-1389) vide la voiture garée, le minuteur et ses
+  rappels, les réglages, les lieux, puis **toutes** les préférences de l'app
+  (`preferences.clear()`), donc aussi l'historique, le jeton et la
+  calibration. Aucun signal « place libérée » n'est envoyé à cette occasion.
+  **Le cache des cartes n'est pas vidé** par ce bouton.
+- `search_outcomes_v1` n'est lu par aucun écran et n'est jamais envoyé : la
+  fonction d'export (`exportJson`, l. 114) n'a aucun appelant.
+
+Autres traces locales : cache des tuiles (§ 2.6, § 2.7), caches en mémoire des
+réponses (§ 2.2 à 2.4), perdus à la fermeture.
+
+Synthèse vocale [V] `lib/services/voice_guidance_service.dart` : les phrases
+(dont les noms de rue) sont passées au moteur vocal du système par
+`flutter_tts`. Que ce moteur fonctionne entièrement hors ligne dépend du
+système et de la voix installée [H].
+
+---
+
+## 5. Autorisations
+
+| Plateforme | Autorisation | Référence |
+|---|---|---|
+| iOS | position « pendant l'utilisation » uniquement. Ni position permanente, ni mode d'arrière-plan. | `ios/Runner/Info.plist`, l. 35-36 |
+| iOS | notifications (alerte et son), demandées au premier réglage d'une fin de ticket. **Notifications locales** : programmées sur l'appareil, aucun enregistrement aux notifications distantes, aucun fichier de droits. | `ios/Runner/AppDelegate.swift`, `ParkingReminders` (l. 44, 62) ; `lib/services/parking_reminder_service.dart`, l. 37-39 |
+| Android | `INTERNET`, `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`. Pas de position en arrière-plan. Les rappels n'y existent pas : seul le compte à rebours dans l'app. | `android/app/src/main/AndroidManifest.xml`, l. 2-4 |
+
+Texte affiché par iOS pour la position [V] : « ParkRadar utilise votre
+position pour calculer votre itinéraire et vous guider : elle est transmise,
+arrondie au mètre, au service d'itinéraire. Elle n'est partagée avec la
+communauté, sous forme de zone approximative, que si vous le choisissez. » Il
+correspond au code (§ 2.5, § 2.9).
+
+La position est demandée [V] `map_screen.dart`, `_requestCurrentLocation`
+(l. 572) : bouton « Afficher ma position » (l. 2538-2540), départ d'un guidage
+(l. 616, 677), bouton « Place trouvée » ou « Je suis garé » (l. 984, 3289). Le
+flux continu n'existe que pendant un guidage (`_startPositionTracking`,
+l. 742-756), avec une précision élevée et un pas de 8 m
+(`lib/services/location_service.dart`, l. 110-115, 134-138). Rien n'est
+demandé au lancement de l'app.
+
+Le repère saisi par l'utilisateur figure dans le texte des rappels
+(`parking_reminder_service.dart`, l. 59) : il peut donc apparaître sur l'écran
+verrouillé.
+
+Pas de fichier `PrivacyInfo.xcprivacy` propre à l'app dans `ios/Runner` [V] ;
+les extensions `shared_preferences`, `geolocator`, `url_launcher` et
+`wakelock_plus` embarquent le leur [V]. Le besoin d'un fichier au niveau de
+l'app n'a pas été vérifié [H].
+
+---
+
+## 6. Absences vérifiées
+
+| Point | Constat | Preuve |
+|---|---|---|
+| Compte utilisateur | aucun : ni inscription, ni connexion, ni e-mail | aucune dépendance d'authentification dans `pubspec.yaml`, l. 30-47 |
+| Mesure d'audience, rapports de plantage | aucun kit | les douze dépendances directes sont `cupertino_icons`, `flutter_map`, `latlong2`, `http`, `geolocator`, `shared_preferences`, `url_launcher`, `timezone`, `flutter_tts`, `wakelock_plus`, `vector_map_tiles`, `vector_tile_renderer` — inchangées en 1.3.0 |
+| Publicité, identifiant publicitaire | aucun | recherche de `firebase`, `analytics`, `crashlytics`, `sentry`, `admob`, `facebook`, `appsflyer`, `amplitude`, `mixpanel`, `IDFA`, `AppTrackingTransparency`, `NSUserTrackingUsageDescription` dans `pubspec.yaml`, `pubspec.lock`, `lib/`, `ios/Runner`, `ios/Podfile`, le manifeste Android et `web/index.html` : aucune occurrence |
+| Notifications distantes | aucune | pas de `registerForRemoteNotifications`, pas de droit `aps-environment` |
+| Hôtes contactés | uniquement ceux du § 1 | seules adresses présentes dans `lib/` : celles de `lib/config.dart`, les deux pages de paris.fr, `maps.apple.com`, `www.google.com/maps` et les liens de la feuille « À propos » |
+
+---
+
+## 7. Licences et attributions vérifiées à la source
+
+### 7.1 Ce que demandent les sources
+
+| Source | Licence | Mention demandée | Adresse lue |
+|---|---|---|---|
+| OpenStreetMap (données) | ODbL : « OpenStreetMap is open data, licensed under the Open Data Commons Open Database License (ODbL) » | « Attribution must be to “OpenStreetMap”. » Les formes « © OpenStreetMap contributors » et « © OpenStreetMap » sont admises. « Attribution must also make it clear that the data is available under the Open Database License ». Sur une carte interactive, dans un coin de la carte ; le lien peut se trouver « in an easily locatable part of the […] application ». | `https://www.openstreetmap.org/copyright` ; `https://osmfoundation.org/wiki/Licence/Attribution_Guidelines` |
+| OpenFreeMap (tuiles vectorielles) | projet sous licence MIT ; usage commercial admis | « Attribution is required. […] you must add the following attribution: OpenFreeMap © OpenMapTiles Data from OpenStreetMap ». « You do not need to display the OpenFreeMap part, but it is nice if you do. » | `https://openfreemap.org/` (le descriptif `https://tiles.openfreemap.org/planet` porte la même mention) |
+| OpenMapTiles (schéma) | code BSD, schéma et cartographie CC-BY | « Products or services using maps derived from OpenMapTiles schema need to visibly credit “OpenMapTiles.org” or reference “OpenMapTiles” with a link to https://openmaptiles.org/. » Sur une carte électronique, dans un coin de la carte. | `https://github.com/openmaptiles/openmaptiles` |
+| Tuiles `tile.openstreetmap.org` | règles d'usage de la fondation | « Show OpenStreetMap licence attribution clearly on the map », typiquement « © OpenStreetMap contributors » ; ne pas la cacher. « Send a clear, unique User-Agent string that names your app » ; « Do not use a library default User-Agent ». « Offline use is not permitted ». « Availability is best-effort: there is no SLA » ; blocage possible sans préavis. | `https://operations.osmfoundation.org/policies/tiles/` |
+| Paris Data, neuf jeux (tableau 7.2) | ODbL | « La source devra être mentionnée de la façon suivante : “[Nom de la base de donnée], [Producteur de la base de donnée], [date], sous licence ODbL.” (par exemple, “Eclairage public - Mairie de Paris, 23/02/2018, sous license ODbL”) » | `https://opendata.paris.fr/pages/lalicence/` |
+| Paris Data, jeu `ztl` | Licence Ouverte (Etalab) | « mentionner la paternité de l'« Information » : sa source (a minima le nom du « Concédant ») et la date de la dernière mise à jour ». Possible « en indiquant l'adresse (URL) renvoyant vers « l'Information » ». La mention ne doit pas « conférer un caractère officiel à la « Réutilisation » ». | texte de la licence : `https://github.com/etalab/licence-ouverte/blob/master/LO.md` |
+| IGN Géoplateforme (géocodage) | « Les données contenues dans les API sont soumises à la licence choisie et renseignée par le Fournisseur de données » ; à défaut, Licence Ouverte Etalab. Le service « s'appuie sur des données BAN, BD TOPO® et Parcellaire Express (PCI) ». | **Aucune formule de mention propre au géocodage : non trouvé à la source.** | `https://cartes.gouv.fr/cgu/` ; `https://cartes.gouv.fr/aide/fr/guides-utilisateur/utiliser-les-services-de-la-geoplateforme/geocodage/` |
+| OSRM (logiciel) | BSD à deux clauses | aucune pour le logiciel | `https://project-osrm.org/` |
+| Serveur d'itinéraire public | règles de FOSSGIS (extrait en anglais) | « Display the required attribution and display a link to “fix the map”. » « Use a valid user agent ». « One request per second max. » « No scraping, no heavy usage. » | `https://routing.openstreetmap.de/about.html` |
+| Ancienne politique du serveur de démonstration OSRM (« still good practice ») | — | « Clearly display appropriate data license attribution (ODbL) and the source of your routes (OSRM). » Accès retirable à tout moment, sans garantie. | `https://github.com/Project-OSRM/osrm-backend/wiki/Api-usage-policy` |
+| API Overpass (`overpass-api.de`) | données OpenStreetMap, donc ODbL | environ 10 000 requêtes et 1 Go par jour ; pour une app qui s'en sert de serveur : « only running your own instance sustainably serves your mission ». | `https://dev.overpass-api.de/overpass-doc/en/preface/commons.html` |
+| Ville de Paris, pages d'information | — | reprises pour les horaires payants et les règles des titulaires de la carte mobilité inclusion ; la seconde page a été relue le 13/11/2026 et confirme la gratuité en surface, le Ticket HANDI et Handi'Stat | `https://www.paris.fr/pages/payer-son-stationnement-2129` ; `https://www.paris.fr/pages/le-stationnement-pour-les-personnes-en-situation-de-handicap-7844` |
+
+**Non lu à la source** : les conditions d'usage complètes de FOSSGIS
+(`https://www.fossgis.de/arbeitsgruppen/osm-server/nutzungsbedingungen/`,
+vers lesquelles renvoient Overpass et le serveur d'itinéraire) et sa
+déclaration de confidentialité. Les deux pages sont protégées par un contrôle
+anti-robot, qui n'a pas été contourné : à lire à la main.
+
+### 7.2 Licence de chaque jeu Paris Data [O]
+
+Champ `metas.default.license` de
+`https://opendata.paris.fr/api/explore/v2.1/catalog/datasets/<identifiant>` :
+
+| Identifiant | Titre | Licence | Producteur | Dernière modification |
+|---|---|---|---|---|
+| `stationnement-voie-publique-emplacements` | Stationnement sur voie publique - emplacements | Open Database License (ODbL) | Direction de la Voirie et des Déplacements - Ville de Paris | 13/11/2026 |
+| `stationnement-en-ouvrage` | Stationnement en ouvrage | ODbL | idem | 13/11/2026 |
+| `belib-points-de-recharge-pour-vehicules-electriques-disponibilite-temps-reel` | Belib' - Points de recharge pour véhicules électriques - Disponibilité temps réel | ODbL | idem | 13/11/2026 |
+| `chantiers-perturbants` | Travaux perturbants la circulation | ODbL | idem | 13/11/2026 |
+| `stationnement-sur-voie-publique-zones-tarifaires` | Stationnement sur voie publique - zones tarifaires | ODbL | idem | 24/10/2022 |
+| `marches-decouverts` | Marchés découverts | ODbL | Direction de l'Attractivité et de l'Emploi - Ville de Paris | 17/04/2024 |
+| `ztl` | Zone à Trafic Limité (ZTL) | **Licence Ouverte (Etalab)** | Direction de la Voirie et des Déplacements - Ville de Paris | 01/04/2025 |
+| `secteurs-paris-respire` | Paris Respire - Secteurs | ODbL | idem | 11/11/2026 |
+| `stationnement-sur-voie-publique-secteurs-residentiels` | Stationnement sur voie publique - Zones de stationnement résidentiel | ODbL | idem | 02/11/2026 |
+| `horodateurs-mobiliers` | Horodateurs - Mobiliers | ODbL | idem | 24/10/2023 |
+
+### 7.3 Ce que l'app affiche, et ce qui reste
+
+Sur la carte [V] `map_screen.dart`, `_attributionLabel` (l. 1811-1813) et
+`lib/config.dart` (l. 87-90, 123-128) :
+
+- fond vectoriel : « © OpenMapTiles · © OpenStreetMap · Ville de Paris » ;
+- fond de repli : « © contributeurs OpenStreetMap · Ville de Paris ».
+
+La pastille d'attribution ouvre la feuille « À propos » (`_openMapAttribution`
+→ `_openAbout`, l. 1417-1429), également accessible depuis Réglages
+(`_openSettings`, l. 1316-1319). La feuille
+(`lib/widgets/park_about_sheet.dart`) porte une ligne par source, avec lien :
+OpenStreetMap et la licence ODbL, OpenMapTiles, OpenFreeMap, les jeux de la
+Ville de Paris et leurs licences, les deux pages de paris.fr, l'IGN, OSRM et
+FOSSGIS, Overpass, et le lien « fix the map ».
+
+| Exigence | État |
+|---|---|
+| « © OpenMapTiles » et OpenStreetMap sur la carte | **tenu** |
+| Lien vers `openstreetmap.org/copyright` et mention de l'ODbL | **tenu** : dans la feuille, à un appui de la carte |
+| Lien vers `openmaptiles.org` | **tenu** : dans la feuille |
+| Paris Data : nom du jeu, producteur, date, licence | **tenu sauf la date** : la feuille écrit « données lues en direct ». Lecture stricte : afficher la date de mise à jour de la source. |
+| `ztl` : source et adresse du jeu | **tenu** |
+| Serveur d'itinéraire : attribution et lien « fix the map » ; OSRM cité | **tenu** |
+| IGN cité | **tenu** (aucune formule n'est imposée) |
+| En-tête des tuiles OpenStreetMap | **tenu pour l'essentiel** : l'en-tête nomme l'app par son identifiant. Il garde la forme par défaut de `flutter_map` ; un en-tête « ParkRadar/1.3.0 (+adresse de contact) » serait plus net. |
+
+---
+
+## 8. Ce qui reste à faire
+
+### 8.1 Par l'éditeur, hors du code
+
+1. **Serveur communautaire** : soit déployer `supabase/schema.sql` et la
+   fonction d'écriture puis obtenir un `verify_backend.sh` vert, soit publier
+   sans la communauté (§ 8.2, point 2). Dans les deux cas, **fermer l'ancienne
+   table `parking_events`**, qui répond encore en lecture anonyme (§ 3.2).
+2. **Journaux des tiers** : durée de conservation non documentée pour l'IGN,
+   Opendatasoft, la fondation OpenStreetMap et Supabase ; déclaration de
+   FOSSGIS à lire à la main (§ 7.1).
+3. **Services publics sans contrat** : serveur d'itinéraire (« One request per
+   second max », « no heavy usage », requêtes journalisées), tuiles de repli
+   (blocage possible sans préavis), instance publique Overpass (« only running
+   your own instance sustainably serves your mission »). Prévoir un
+   fournisseur sous contrat ou une instance propre avant une diffusion large.
+4. **Nom** : une app « Park Radar - … » existe déjà sur l'App Store coréen
+   (identifiant 6744231809, trouvée par recherche web) ; vérifier la
+   disponibilité de « ParkRadar » dans App Store Connect.
+5. **Questionnaire d'Apple** : 3 décimales comme 5 décimales valent « position
+   précise » (`FICHE_APP_STORE_BROUILLON.md`).
+6. **Politique de confidentialité** : compléter et publier
+   (`CONFIDENTIALITE_BROUILLON.md`).
+
+### 8.2 Dans le code, si l'éditeur le souhaite
+
+Trois points relevés à 16 h 34 ont été corrigés dans la foulée :
+
+- **Rectangle communautaire** (§ 2.8) : le centre est calé sur la grille
+  avant de construire le rectangle ; le serveur ne voit plus que la cellule.
+- **Publier sans communauté** : sans service distant configuré
+  (`CommunityService.isRemote` faux), le dialogue « Partager la zone » n'est
+  plus proposé (`_chooseParkingSaveMode` dans `map_screen.dart`) ; la place
+  est mémorisée sur l'appareil seulement.
+- **En-tête d'OpenFreeMap** : aligné sur `AppConfig.appVersion` et sur
+  l'identifiant réel de l'app.
+
+Restent ouverts :
+
+4. **Date des données de Paris** dans la feuille « À propos » (§ 7.3).
+5. **Jeton d'installation** sans expiration : un renouvellement périodique
+   limiterait la traçabilité entre signalements (aujourd'hui, seul
+   l'effacement manuel le renouvelle).
+6. **Cache des cartes** non vidé par « Effacer mes données locales » : à
+   ajouter, ou à dire dans le dialogue.
+
+---
+
+## 9. Ce qui n'a pas été vérifié
+
+- Le trafic réel d'un appareil (aucune capture réseau).
+- La durée de conservation des journaux chez l'IGN, Opendatasoft, FOSSGIS, la
+  fondation OpenStreetMap et Supabase.
+- Les conditions complètes et la déclaration de confidentialité de FOSSGIS.
+- Le contenu et les droits d'écriture de l'ancienne table `parking_events`.
+- Le fonctionnement hors ligne de la synthèse vocale selon le système.
+- La région d'hébergement du projet Supabase.
+- Le comportement sur appareil des notifications et de « Y aller à pied ».
+
+---
+
+## 10. Empreintes des fichiers relus
+
+Empreintes `git hash-object` (dix premiers caractères) à 16 h 27. Si un
+fichier a changé depuis, ses numéros de ligne sont à revoir.
+
+| Fichier | Empreinte |
+|---|---|
+| `lib/config.dart` | `76801055ee` |
+| `lib/controllers/parking_map_controller.dart` | `076bfd2763` |
+| `lib/screens/map_screen.dart` | `207436c07e` |
+| `lib/services/community_service.dart` | `66fa22db1c` |
+| `lib/services/geocoding_service.dart` | `04b4d75a33` |
+| `lib/services/overpass_service.dart` | `8e07acfd9b` |
+| `lib/services/paris_parking_service.dart` | `d444736288` |
+| `lib/services/paris_city_data_service.dart` | `c7d79ec7b1` |
+| `lib/services/routing_service.dart` | `5bd4a2be98` |
+| `lib/services/parking_session_store.dart` | `a8ccc8ac63` |
+| `lib/services/parking_timer_store.dart` | `d80acb90ea` |
+| `lib/services/app_settings_store.dart` | `02baa0a60d` |
+| `lib/services/saved_places_store.dart` | `2c3b49237a` |
+| `lib/services/search_outcome_store.dart` | `bccc84c76e` |
+| `lib/services/parking_reminder_service.dart` | `cc0b53b198` |
+| `lib/map/vector_base_map_gpu.dart` | `12026d529c` |
+| `lib/widgets/park_insights.dart` | `4ee6df4743` |
+| `ios/Runner/Info.plist` | `69fa9f01b6` |
+| `ios/Runner/AppDelegate.swift` | `93bc29855c` |
+| `pubspec.yaml` | `a0e9199c99` |

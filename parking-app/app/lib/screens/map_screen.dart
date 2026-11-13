@@ -1,10 +1,13 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
@@ -14,9 +17,11 @@ import '../design_system/design_system.dart';
 import '../map/vector_base_map.dart';
 import '../models/availability_estimate.dart';
 import '../models/city_insights.dart';
+import '../models/saved_place.dart';
 import '../models/street_segment.dart';
 import '../navigation/nav_pose_animator.dart';
 import '../navigation/route_simulator.dart';
+import '../services/app_settings_store.dart';
 import '../services/community_service.dart';
 import '../services/flutter_test_environment.dart';
 import '../services/geocoding_service.dart';
@@ -25,20 +30,28 @@ import '../services/location_service.dart';
 import '../services/map_camera_animator.dart';
 import '../services/overpass_service.dart';
 import '../services/paris_city_data_service.dart';
+import '../services/paris_parking_rules.dart';
 import '../services/paris_parking_service.dart';
 import '../services/paris_time.dart';
 import '../services/parking_eligibility_service.dart';
+import '../services/parking_reminder_service.dart';
 import '../services/parking_session_store.dart';
+import '../services/parking_timer_store.dart';
 import '../services/probability_calibrator.dart';
 import '../services/probability_engine.dart';
 import '../services/route_progress_tracker.dart';
 import '../services/routing_service.dart';
+import '../services/saved_places_store.dart';
 import '../services/search_outcome_store.dart';
 import '../services/street_names.dart';
 import '../services/voice_guidance_service.dart';
+import '../widgets/park_about_sheet.dart';
 import '../widgets/park_insights.dart';
 import '../widgets/park_nav_banner.dart';
 import '../widgets/park_nav_bottom_bar.dart';
+import '../widgets/park_parked_card.dart';
+import '../widgets/park_saved_places.dart';
+import '../widgets/park_settings_sheet.dart';
 import '../widgets/park_speedometer.dart';
 import '../widgets/park_vehicle_arrow.dart';
 import '../widgets/widgets.dart';
@@ -59,11 +72,27 @@ class MapScreen extends StatefulWidget {
     this.parkingSessionStore,
     this.speechEngine,
     this.calibrator,
+    this.timerStore,
+    this.reminderScheduler,
+    this.settingsStore,
+    this.savedPlacesStore,
   });
 
   final ParkingMapController? controller;
   final LocationService? locationService;
   final ParkingSessionStore? parkingSessionStore;
+
+  /// Minuteur de stationnement (défaut : stockage local de l'appareil).
+  final ParkingTimerStore? timerStore;
+
+  /// Rappels de fin de ticket (défaut : notifications locales natives).
+  final ParkingReminderScheduler? reminderScheduler;
+
+  /// Réglages (défaut : stockage local de l'appareil).
+  final AppSettingsStore? settingsStore;
+
+  /// Lieux enregistrés (défaut : stockage local de l'appareil).
+  final SavedPlacesStore? savedPlacesStore;
 
   /// Moteur vocal injectable pour les tests (défaut : TTS de la plateforme).
   final SpeechEngine? speechEngine;
@@ -90,7 +119,30 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   late final ParkingMapController _controller;
   late final LocationService _locationService;
   late final ParkingSessionStore _parkingSessionStore;
+  late final ParkingTimerStore _timerStore;
+  late final ParkingReminderScheduler _reminders;
+  late final AppSettingsStore _settingsStore;
   late final bool _ownsController;
+
+  /// Fin du ticket et repère de la session garée en cours.
+  ParkingTimer _timer = ParkingTimer.empty;
+
+  /// Réglages de l'utilisateur (véhicule, carte PMR, voix).
+  AppSettings _settings = const AppSettings();
+
+  late final SavedPlacesStore _savedPlacesStore;
+
+  /// Domicile, Travail, favoris et destinations récentes.
+  SavedPlaces _savedPlaces = SavedPlaces.empty;
+
+  /// Non nul pendant qu'on choisit l'adresse du Domicile ou du Travail : la
+  /// prochaine suggestion touchée est enregistrée au lieu d'être rejointe.
+  SavedPlaceKind? _definingPlace;
+
+  /// Vrai quand une destination a été choisie APRÈS s'être garé : sa fiche
+  /// prime alors sur la fiche « voiture garée » (on prépare le trajet
+  /// suivant).
+  bool _destinationOverParked = false;
 
   GeocodingService? _ownedGeocoding;
   OverpassService? _ownedOverpass;
@@ -201,6 +253,12 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     _locationService = widget.locationService ?? const DeviceLocationService();
     _parkingSessionStore =
         widget.parkingSessionStore ?? SharedPreferencesParkingSessionStore();
+    _timerStore = widget.timerStore ?? SharedPreferencesParkingTimerStore();
+    _reminders = widget.reminderScheduler ?? NativeParkingReminderScheduler();
+    _settingsStore =
+        widget.settingsStore ?? SharedPreferencesAppSettingsStore();
+    _savedPlacesStore =
+        widget.savedPlacesStore ?? SharedPreferencesSavedPlacesStore();
     _ownsController = widget.controller == null;
 
     if (widget.controller case final injected?) {
@@ -245,6 +303,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     _searchController.text = _lastState.query;
     _controller.addListener(_handleControllerChanged);
     unawaited(_restoreParkingSession());
+    unawaited(_loadSettings());
+    unawaited(_loadSavedPlaces());
     if (AppConfig.useVectorRenderer && !isFlutterTestEnvironment) {
       // Déjà lancé par main() : ensureLoaded est idempotent. Un seul
       // setState au chargement pour basculer raster → vecteur.
@@ -298,6 +358,17 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       );
     }
 
+    if (previous.destination != next.destination) {
+      // Une destination choisie alors qu'on est garé prend la main sur la
+      // fiche « voiture garée » ; l'effacer la lui rend.
+      _destinationOverParked =
+          next.destination != null && next.parkedPosition != null;
+    }
+    if (previous.parkedPosition != next.parkedPosition) {
+      // Nouvelle place, ou place libérée : la fiche de stationnement repart
+      // de zéro.
+      _destinationOverParked = false;
+    }
     if (previous.destination != next.destination && next.destination != null) {
       _afterMapReady(
         () => _camera.animateTo(
@@ -547,10 +618,23 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final started = await _controller.startGuidance(origin);
     if (!started || !mounted) return;
     Haptics.medium();
+    _releaseForNewTrip();
     _enterGuidanceSideEffects();
     _capturePendingSearch();
     _placeVehicleAtStart(origin);
     await _startPositionTracking();
+  }
+
+  /// Repartir en guidage, c'est quitter sa place : la session garée se
+  /// termine (et le signal « libérée » part si la zone avait été partagée).
+  void _releaseForNewTrip() {
+    if (_controller.state.parkedPosition == null) return;
+    unawaited(
+      _reportFreed(silent: true).then((_) {
+        // « Session terminée » n'a rien à faire en travers du guidage.
+        if (mounted) _controller.dismissNotice();
+      }),
+    );
   }
 
   /// Démonstration du guidage : le trajet est rejoué par un simulateur, pour
@@ -918,6 +1002,12 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     // intention de partage. La session reste donc locale jusqu'au succès du
     // POST `parked`.
     _parkedSharedWithCommunity = false;
+    // Nouvelle place : l'ancien minuteur ne la concerne plus. La grille de
+    // la zone est mémorisée avec le nouveau, pour la fiche « voiture garée »
+    // (sans avoir à renvoyer la position de la voiture pour la retrouver).
+    _timer = ParkingTimer(tariff: _controller.state.insights?.tariff);
+    unawaited(_timerStore.save(_timer).catchError((Object _) {}));
+    unawaited(_reminders.cancel().catchError((Object _) {}));
     _controller.rememberParkedLocally(position, parkedAt: parkedAt);
     try {
       await _enqueueSessionStore(
@@ -948,13 +1038,14 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     }
   }
 
-  Future<void> _reportFreed() async {
+  Future<void> _reportFreed({bool silent = false}) async {
     final position = _controller.state.parkedPosition;
     if (position == null) return;
-    Haptics.light();
+    if (!silent) Haptics.light();
     final share = _parkedSharedWithCommunity;
     _parkingSessionGeneration++;
     _parkedSharedWithCommunity = false;
+    _resetParkingTimer();
     _controller.clearParkedLocally();
     try {
       await _enqueueSessionStore(_parkingSessionStore.clear);
@@ -1043,7 +1134,19 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     return success;
   }
 
-  Future<_ParkingSaveMode?> _chooseParkingSaveMode() {
+  Future<_ParkingSaveMode?> _chooseParkingSaveMode() async {
+    // Le partage n'est proposé que si le service communautaire répond :
+    // promettre un envoi (et une suppression sous 24 h) à un service
+    // injoignable serait mentir. Sinon, on mémorise sur l'appareil, sans
+    // dialogue.
+    if (_controller.state.communityStatus != DataLayerStatus.fresh) {
+      return _ParkingSaveMode.deviceOnly;
+    }
+    // Sans service distant configuré, « partager » n'aurait aucun
+    // destinataire : la question n'a pas lieu d'être posée.
+    if (_ownedCommunity case final community? when !community.isRemote) {
+      return _ParkingSaveMode.deviceOnly;
+    }
     return showDialog<_ParkingSaveMode>(
       context: context,
       builder: (context) => AlertDialog(
@@ -1080,9 +1183,214 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       if (!mounted || session == null) return;
       _parkedSharedWithCommunity = session.sharedWithCommunity;
       _controller.restoreParkedSession(session.position, session.parkedAt);
+      if (_controller.state.parkedPosition == null) return;
+      final timer = await _timerStore.load();
+      if (mounted) setState(() => _timer = timer);
     } catch (_) {
       // Une préférence locale corrompue ne doit jamais bloquer la carte.
     }
+  }
+
+  void _resetParkingTimer() {
+    _timer = ParkingTimer.empty;
+    unawaited(_timerStore.clear().catchError((Object _) {}));
+    unawaited(_reminders.cancel().catchError((Object _) {}));
+  }
+
+  void _saveTimer(ParkingTimer timer) {
+    setState(() => _timer = timer);
+    unawaited(_timerStore.save(timer).catchError((Object _) {}));
+  }
+
+  /// Choix de la fin du ticket, puis programmation des rappels.
+  Future<void> _chooseTimer() async {
+    final now = DateTime.now();
+    final choice = await showModalBottomSheet<ParkTimerChoice>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (_) => ParkTimerSheet(
+        now: now,
+        hasTimer: _timer.endsAt != null,
+        reminderSupported: _reminders.isSupported,
+        tariff: _controller.state.insights?.tariff ?? _timer.tariff,
+        vehicle: _settings.vehicle.tariffVehicle,
+        hasDisabledPermit: _settings.hasPmrPermit,
+      ),
+    );
+    if (choice == null || !mounted) return;
+    Haptics.selection();
+    final duration = choice.duration;
+    if (duration == null) {
+      _saveTimer(_timer.withEnd(null));
+      await _reminders.cancel();
+      return;
+    }
+    final endsAt = now.add(duration);
+    _saveTimer(_timer.withEnd(endsAt));
+    if (!_reminders.isSupported) return;
+    final granted = await _reminders.schedule(
+      endsAt: endsAt,
+      placeNote: _timer.note,
+    );
+    if (!granted && mounted) {
+      _showSnack(
+        'Notifications non autorisées : le compte à rebours reste visible '
+        'dans l’app.',
+      );
+    }
+  }
+
+  /// Repère libre de la place (« 2e sous-sol, place 214 »).
+  Future<void> _editParkingNote() async {
+    final note = await showDialog<String>(
+      context: context,
+      builder: (_) => _ParkingNoteDialog(initial: _timer.note ?? ''),
+    );
+    if (note == null || !mounted) return;
+    _saveTimer(_timer.withNote(note));
+    // Le repère figure dans le rappel : on le reprogramme s'il y en a un.
+    final endsAt = _timer.endsAt;
+    if (endsAt != null && _reminders.isSupported) {
+      unawaited(_reminders.schedule(endsAt: endsAt, placeNote: _timer.note));
+    }
+  }
+
+  /// Itinéraire à pied vers la voiture, dans l'app de cartes du téléphone.
+  Future<void> _walkToCar() async {
+    final parked = _controller.state.parkedPosition;
+    if (parked == null) return;
+    final target =
+        '${parked.latitude.toStringAsFixed(6)},'
+        '${parked.longitude.toStringAsFixed(6)}';
+    final uri = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS
+        ? Uri.https('maps.apple.com', '/', {'daddr': target, 'dirflg': 'w'})
+        : Uri.https('www.google.com', '/maps/dir/', {
+            'api': '1',
+            'destination': target,
+            'travelmode': 'walking',
+          });
+    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!opened && mounted) {
+      _showSnack('Impossible d’ouvrir l’itinéraire à pied.');
+    }
+  }
+
+  /// Page officielle « Payer son stationnement » de la Ville de Paris
+  /// (applications agréées, horodateurs, tarifs).
+  Future<void> _openPayment() =>
+      _openExternalLink(ParisStreetParkingRules.sourceUrl);
+
+  // ── Réglages ─────────────────────────────────────────────────────────────
+
+  Future<void> _loadSettings() async {
+    final AppSettings settings;
+    try {
+      settings = await _settingsStore.load();
+    } catch (_) {
+      // Réglages illisibles : on garde les valeurs par défaut.
+      return;
+    }
+    if (mounted) _applySettings(settings, persist: false);
+  }
+
+  void _applySettings(AppSettings settings, {bool persist = true}) {
+    setState(() {
+      _settings = settings;
+      _voiceMuted = settings.voiceMuted;
+    });
+    _voiceGuidance.muted = settings.voiceMuted;
+    if (settings.voiceMuted) unawaited(_voiceGuidance.stop());
+    _controller.setProfile(settings.parkingProfile);
+    if (persist) {
+      unawaited(_settingsStore.save(settings).catchError((Object _) {}));
+    }
+  }
+
+  Future<void> _openSettings() async {
+    Haptics.selection();
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheetContext) => ParkSettingsSheet(
+        settings: _settings,
+        version: AppConfig.appVersion,
+        onChanged: _applySettings,
+        onOpenTariffRules: () => unawaited(_openPayment()),
+        onAbout: () {
+          Navigator.pop(sheetContext);
+          unawaited(_openAbout());
+        },
+        onEraseData: () {
+          Navigator.pop(sheetContext);
+          unawaited(_eraseLocalData());
+        },
+      ),
+    );
+  }
+
+  /// Efface tout ce que ParkRadar garde sur l'appareil : lieux enregistrés,
+  /// voiture garée, minuteur, réglages, historique de recherches et jeton
+  /// d'installation. Rien de tout cela n'existe ailleurs.
+  Future<void> _eraseLocalData() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Effacer mes données locales ?'),
+        content: const Text(
+          'Lieux enregistrés, voiture garée, minuteur, réglages et '
+          'historique seront supprimés de cet appareil. Cette action est '
+          'définitive.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Annuler'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Effacer'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    // Session garée : oubliée sans signal communautaire (on efface, on ne
+    // déclare pas une place libérée).
+    _parkingSessionGeneration++;
+    _parkedSharedWithCommunity = false;
+    _resetParkingTimer();
+    _controller.clearParkedLocally();
+    _controller.dismissNotice();
+    setState(() {
+      _savedPlaces = SavedPlaces.empty;
+      _definingPlace = null;
+    });
+    _applySettings(const AppSettings(), persist: false);
+
+    Future<void> quietly(Future<void> Function() action) async {
+      try {
+        await action();
+      } catch (_) {
+        // Un stockage déjà vide ou indisponible n'empêche pas les autres.
+      }
+    }
+
+    await quietly(() => _enqueueSessionStore(_parkingSessionStore.clear));
+    await quietly(() => _savedPlacesStore.save(SavedPlaces.empty));
+    await quietly(() => _settingsStore.save(const AppSettings()));
+    await quietly(_timerStore.clear);
+    // Tout le reste (historique de recherches, jeton d'installation,
+    // calibration) vit dans les préférences de l'app : on les vide en bloc.
+    unawaited(
+      quietly(() async {
+        final preferences = await SharedPreferences.getInstance();
+        await preferences.clear();
+      }),
+    );
+    if (mounted) _showSnack('Données locales effacées.');
   }
 
   void _showSnack(
@@ -1091,26 +1399,38 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     Future<bool> Function()? onAction,
   }) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        action: actionLabel == null || onAction == null
-            ? null
-            : SnackBarAction(
-                label: actionLabel,
-                onPressed: () => unawaited(onAction()),
-              ),
-      ),
-    );
+    // Le dernier message remplace le précédent : une confirmation ne doit
+    // pas attendre derrière une consigne déjà périmée.
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          action: actionLabel == null || onAction == null
+              ? null
+              : SnackBarAction(
+                  label: actionLabel,
+                  onPressed: () => unawaited(onAction()),
+                ),
+        ),
+      );
   }
 
-  Future<void> _openMapAttribution() async {
-    final opened = await launchUrl(
-      Uri.parse('https://www.openstreetmap.org/copyright'),
+  /// La pastille d'attribution ouvre « À propos » : c'est là que figurent
+  /// les mentions complètes et les liens exigés par chaque source
+  /// (OpenStreetMap, OpenMapTiles, Ville de Paris, IGN, itinéraire).
+  Future<void> _openMapAttribution() => _openAbout();
+
+  Future<void> _openAbout() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (_) => ParkAboutSheet(
+        version: AppConfig.appVersion,
+        onOpenLink: (url) => unawaited(_openExternalLink(url)),
+      ),
     );
-    if (!opened && mounted) {
-      _showSnack('Impossible d’ouvrir les informations cartographiques.');
-    }
   }
 
   Future<void> _pickArrivalHour() async {
@@ -1292,7 +1612,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       urlTemplate: isDark
           ? AppConfig.mapTileUrlTemplateDark
           : AppConfig.mapTileUrlTemplate,
-      userAgentPackageName: 'fr.zakariatabout.parking_app',
+      // Identifie l'app auprès du serveur de tuiles (règle d'usage OSM).
+      userAgentPackageName: 'fr.zakariatabout.parkingApp',
       maxNativeZoom: 19,
       evictErrorTileStrategy: EvictErrorTileStrategy.notVisible,
       errorTileCallback: (_, _, _) => _onTileError(),
@@ -2095,6 +2416,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         insights: insights,
         destination: destination,
         nowParis: atParis(DateTime.now()),
+        vehicle: _settings.vehicle.tariffVehicle,
+        hasDisabledPermit: _settings.hasPmrPermit,
         onNavigateToGarage: (garage) {
           Navigator.pop(sheetContext);
           unawaited(_startDirectGuidance(garage.position, garage.name));
@@ -2134,6 +2457,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       loading: state.insightsStatus == DataLayerStatus.loading,
       destination: destination,
       nowParis: atParis(DateTime.now()),
+      vehicle: _settings.vehicle.tariffVehicle,
+      hasDisabledPermit: _settings.hasPmrPermit,
       onOpen: (section) => unawaited(_openInsightSheet(section)),
     );
   }
@@ -2274,6 +2599,14 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                 onPressed: _findMyCar,
               ),
             ],
+            if (!guiding) ...[
+              const SizedBox(height: ParkRadarSpacing.sm),
+              ParkMapFab(
+                icon: const Icon(Icons.tune),
+                tooltip: 'Réglages',
+                onPressed: () => unawaited(_openSettings()),
+              ),
+            ],
           ],
         ),
       ),
@@ -2293,16 +2626,21 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
               controller: _searchController,
               focusNode: _searchFocusNode,
               onChanged: _controller.search,
+              hint: switch (_definingPlace) {
+                SavedPlaceKind.home => 'Adresse de votre domicile',
+                SavedPlaceKind.work => 'Adresse de votre travail',
+                _ => 'Où allez-vous ?',
+              },
               onSubmitted: (_) {
                 if (state.suggestions.isNotEmpty) {
-                  unawaited(
-                    _controller.selectDestination(state.suggestions.first),
-                  );
-                  _searchFocusNode.unfocus();
+                  _chooseSuggestion(state.suggestions.first);
                 }
               },
               onClear: () {
                 unawaited(_stopPositionTracking());
+                if (_definingPlace != null) {
+                  setState(() => _definingPlace = null);
+                }
                 _controller.clearDestination();
               },
               isLoading: state.searching,
@@ -2406,10 +2744,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                     color: scheme.onSurfaceVariant,
                   ),
                 ),
-          onTap: () {
-            _searchFocusNode.unfocus();
-            unawaited(_controller.selectDestination(suggestion));
-          },
+          onTap: () => _chooseSuggestion(suggestion),
         );
       },
     );
@@ -2502,11 +2837,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
 
   void _toggleVoiceMuted() {
     Haptics.selection();
-    setState(() {
-      _voiceMuted = !_voiceMuted;
-      _voiceGuidance.muted = _voiceMuted;
-    });
-    if (_voiceMuted) unawaited(_voiceGuidance.stop());
+    // Le choix est mémorisé : couper la voix vaut pour les trajets suivants.
+    _applySettings(_settings.copyWith(voiceMuted: !_voiceMuted));
   }
 
   /// Heure d'arrivée estimée (« 18h42 ») à partir de la durée restante.
@@ -2595,7 +2927,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final guiding = state.phase == ParkingMapPhase.guiding;
     final (panelKey, panel) = switch (state.phase) {
       ParkingMapPhase.guiding => ('guiding', _buildGuidingSheet(state)),
-      _ when state.parkedPosition != null => (
+      _ when state.parkedPosition != null && !_destinationOverParked => (
         'parked',
         _buildParkedPanel(state),
       ),
@@ -2652,43 +2984,27 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   }
 
   Widget _buildParkedPanel(ParkingMapState state) {
-    final colors = context.parkRadarColors;
-    final parkedAt = state.parkedAt;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Icon(Icons.local_parking, color: colors.success.foreground),
-            const SizedBox(width: ParkRadarSpacing.xs),
-            Expanded(
-              child: Text(
-                'Stationnement enregistré',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: ParkRadarSpacing.xs),
-        Text(
-          parkedAt == null
-              ? 'ParkRadar garde cette session uniquement sur cet appareil.'
-              : 'Garé ${_formatParkedAt(parkedAt)}. Signalez votre départ '
-                    'seulement lorsque la place est réellement libre.',
-        ),
-        const SizedBox(height: ParkRadarSpacing.md),
-        FilledButton.icon(
-          onPressed: state.reporting ? null : _reportFreed,
-          icon: state.reporting
-              ? const SizedBox.square(
-                  dimension: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.directions_car_filled_outlined),
-          label: const Text('Je libère ma place'),
-        ),
-      ],
+    final parked = state.parkedPosition;
+    final user = state.userPosition;
+    return ParkParkedCard(
+      parkedAt: state.parkedAt,
+      timer: _timer,
+      tariff: state.insights?.tariff ?? _timer.tariff,
+      vehicle: _settings.vehicle.tariffVehicle,
+      hasDisabledPermit: _settings.hasPmrPermit,
+      // À côté de la voiture, « à 0 m au nord » n'apprend rien : on se tait.
+      distanceLabel:
+          parked == null || user == null || _distance(user, parked) < 25
+          ? null
+          : 'à ${_formatDistance(_distance(user, parked))} '
+                '${_bearingLabel(user, parked)}',
+      reminderSupported: _reminders.isSupported,
+      busy: state.reporting,
+      onWalkToCar: () => unawaited(_walkToCar()),
+      onSetTimer: () => unawaited(_chooseTimer()),
+      onEditNote: () => unawaited(_editParkingNote()),
+      onPay: () => unawaited(_openPayment()),
+      onRelease: () => unawaited(_reportFreed()),
     );
   }
 
@@ -2698,7 +3014,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final isDark = theme.brightness == Brightness.dark;
     return Column(
       mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
           children: [
@@ -2721,19 +3037,133 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
             ),
           ],
         ),
-        const SizedBox(height: ParkRadarSpacing.xs),
-        Padding(
-          padding: const EdgeInsets.only(left: 40 + ParkRadarSpacing.sm),
-          child: Text(
-            'Cherchez une adresse : ParkRadar trace une boucle de rues où '
-            'une place est probable.',
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
+        // La phrase d'accueil ne sert qu'à la découverte : dès qu'un lieu
+        // est enregistré, elle laisse la place aux raccourcis.
+        if (_savedPlaces.isEmpty) ...[
+          const SizedBox(height: ParkRadarSpacing.xs),
+          Padding(
+            padding: const EdgeInsets.only(left: 40 + ParkRadarSpacing.sm),
+            child: Text(
+              'Cherchez une adresse : ParkRadar trace une boucle de rues où '
+              'une place est probable.',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             ),
           ),
+        ],
+        const SizedBox(height: ParkRadarSpacing.sm),
+        ParkSavedPlacesPanel(
+          places: _savedPlaces,
+          onSelect: _goToSavedPlace,
+          onDefine: _startDefiningPlace,
+          onRemove: (place) => _updateSavedPlaces(_savedPlaces.remove(place)),
+          onClearRecents: () => _updateSavedPlaces(_savedPlaces.clearRecents()),
         ),
       ],
     );
+  }
+
+  // ── Lieux enregistrés ────────────────────────────────────────────────────
+
+  Future<void> _loadSavedPlaces() async {
+    final SavedPlaces places;
+    try {
+      places = await _savedPlacesStore.load();
+    } catch (_) {
+      return;
+    }
+    if (mounted) setState(() => _savedPlaces = places);
+  }
+
+  void _updateSavedPlaces(SavedPlaces places) {
+    setState(() => _savedPlaces = places);
+    unawaited(_savedPlacesStore.save(places).catchError((Object _) {}));
+  }
+
+  /// Suggestion de recherche choisie : destination à rejoindre, ou adresse
+  /// du Domicile / du Travail quand on est en train de la définir.
+  void _chooseSuggestion(GeocodingResult suggestion) {
+    _searchFocusNode.unfocus();
+    final defining = _definingPlace;
+    if (defining != null) {
+      final place = SavedPlace.fromAddress(
+        displayName: suggestion.displayName,
+        position: suggestion.location,
+        kind: defining,
+      );
+      _definingPlace = null;
+      _updateSavedPlaces(
+        defining == SavedPlaceKind.home
+            ? _savedPlaces.withHome(place)
+            : _savedPlaces.withWork(place),
+      );
+      _searchController.clear();
+      _controller.clearDestination();
+      _showSnack(
+        defining == SavedPlaceKind.home
+            ? 'Domicile enregistré sur cet appareil.'
+            : 'Travail enregistré sur cet appareil.',
+      );
+      return;
+    }
+    _rememberRecent(suggestion.displayName, suggestion.location);
+    unawaited(_controller.selectDestination(suggestion));
+  }
+
+  void _rememberRecent(String displayName, LatLng position) {
+    _updateSavedPlaces(
+      _savedPlaces.recordRecent(
+        SavedPlace.fromAddress(displayName: displayName, position: position),
+        at: DateTime.now(),
+      ),
+    );
+  }
+
+  void _goToSavedPlace(SavedPlace place) {
+    Haptics.selection();
+    _rememberRecent(place.displayName, place.position);
+    unawaited(
+      _controller.selectDestination(
+        GeocodingResult(
+          displayName: place.displayName,
+          location: place.position,
+        ),
+      ),
+    );
+  }
+
+  /// Définir le Domicile ou le Travail : on passe par la recherche, la
+  /// prochaine adresse choisie est enregistrée.
+  void _startDefiningPlace(SavedPlaceKind kind) {
+    Haptics.selection();
+    setState(() => _definingPlace = kind);
+    _searchController.clear();
+    _searchFocusNode.requestFocus();
+    _showSnack(
+      kind == SavedPlaceKind.home
+          ? 'Cherchez l’adresse de votre domicile, puis touchez-la.'
+          : 'Cherchez l’adresse de votre travail, puis touchez-la.',
+    );
+  }
+
+  void _toggleFavorite(ParkingMapState state) {
+    final destination = state.destination;
+    final label = state.destinationLabel;
+    if (destination == null || label == null) return;
+    Haptics.selection();
+    final place = SavedPlace.fromAddress(
+      displayName: label,
+      position: destination,
+      kind: SavedPlaceKind.favorite,
+    );
+    final wasFavorite = _savedPlaces.isFavorite(destination);
+    _updateSavedPlaces(
+      wasFavorite
+          ? _savedPlaces.removeFavorite(place)
+          : _savedPlaces.addFavorite(place),
+    );
+    _showSnack(wasFavorite ? 'Retiré des favoris.' : 'Ajouté aux favoris.');
   }
 
   Widget _buildFailurePanel(ParkingMapState state) {
@@ -2946,6 +3376,18 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                 ],
               ),
             ),
+            if (state.destination case final destination?)
+              IconButton(
+                onPressed: () => _toggleFavorite(state),
+                tooltip: _savedPlaces.isFavorite(destination)
+                    ? 'Retirer des favoris'
+                    : 'Ajouter aux favoris',
+                icon: Icon(
+                  _savedPlaces.isFavorite(destination)
+                      ? Icons.star
+                      : Icons.star_border,
+                ),
+              ),
             IconButton(
               onPressed: _pickArrivalHour,
               tooltip: 'Changer l’heure d’arrivée',
@@ -3397,18 +3839,6 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     return '$prefix à ${parisArrival.hour.toString().padLeft(2, '0')} h';
   }
 
-  String _formatParkedAt(DateTime parkedAt) {
-    final age = DateTime.now().difference(parkedAt);
-    if (!age.isNegative && age < const Duration(hours: 24)) {
-      return 'il y a ${_formatAge(age)}';
-    }
-    final parisParkedAt = atParis(parkedAt);
-    return 'le ${parisParkedAt.day.toString().padLeft(2, '0')}/'
-        '${parisParkedAt.month.toString().padLeft(2, '0')} à '
-        '${parisParkedAt.hour.toString().padLeft(2, '0')}:'
-        '${parisParkedAt.minute.toString().padLeft(2, '0')}';
-  }
-
   String _formatSourceDate(DateTime value) {
     final parisDate = atParis(value);
     return 'le ${parisDate.day.toString().padLeft(2, '0')}/'
@@ -3441,6 +3871,57 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final hours = minutes ~/ 60;
     final rest = minutes % 60;
     return rest == 0 ? '$hours h' : '$hours h $rest';
+  }
+}
+
+/// Saisie du repère de la place. Le champ possède son contrôleur de texte :
+/// il vit et meurt avec le dialogue (y compris pendant l'animation de
+/// fermeture).
+class _ParkingNoteDialog extends StatefulWidget {
+  const _ParkingNoteDialog({required this.initial});
+
+  final String initial;
+
+  @override
+  State<_ParkingNoteDialog> createState() => _ParkingNoteDialogState();
+}
+
+class _ParkingNoteDialogState extends State<_ParkingNoteDialog> {
+  late final TextEditingController _field = TextEditingController(
+    text: widget.initial,
+  );
+
+  @override
+  void dispose() {
+    _field.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Repère de la place'),
+      content: TextField(
+        controller: _field,
+        autofocus: true,
+        maxLength: ParkingTimer.maxNoteLength,
+        textCapitalization: TextCapitalization.sentences,
+        decoration: const InputDecoration(
+          hintText: 'Étage, numéro, côté de la rue…',
+        ),
+        onSubmitted: (value) => Navigator.pop(context, value),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Annuler'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, _field.text),
+          child: const Text('Enregistrer'),
+        ),
+      ],
+    );
   }
 }
 

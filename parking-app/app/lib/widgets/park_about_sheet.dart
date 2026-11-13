@@ -1,0 +1,391 @@
+import 'package:flutter/material.dart';
+
+import '../design_system/design_system.dart';
+
+/// Source de données ou service tiers crédité dans « À propos ».
+@immutable
+class ParkAboutSource {
+  const ParkAboutSource({
+    required this.name,
+    required this.notice,
+    required this.url,
+  });
+
+  /// Nom à créditer.
+  final String name;
+
+  /// Mention demandée par la source : producteur, licence, usage.
+  final String notice;
+
+  /// Page de licence ou de référence, toujours en `https`.
+  final String url;
+
+  /// Adresse sans protocole. Elle reste affichée en clair, y compris quand
+  /// le lien n'est pas cliquable : l'utilisateur peut toujours la recopier.
+  String get displayUrl {
+    var text = url.replaceFirst(RegExp(r'^https?://'), '');
+    if (text.startsWith('www.')) text = text.substring(4);
+    return text.replaceFirst(RegExp(r'/$'), '');
+  }
+}
+
+/// Feuille « À propos, sources et vos données ».
+///
+/// Contenu d'un `showModalBottomSheet` défilant. Les textes décrivent ce que
+/// fait réellement l'app (voir `parking-app/docs/FLUX_DE_DONNEES.md`) : toute
+/// évolution des services appelés, de la précision envoyée ou du stockage
+/// local doit être répercutée ici.
+///
+/// [onOpenLink] reçoit une adresse `https`. S'il est nul, les liens sont de
+/// simples textes : l'adresse reste lisible, sans cible tactile.
+class ParkAboutSheet extends StatelessWidget {
+  const ParkAboutSheet({super.key, required this.version, this.onOpenLink});
+
+  /// Version affichée, par exemple « 1.3.0 ».
+  final String version;
+
+  /// Ouvre une adresse `https` ; nul : aucun lien n'est cliquable.
+  final ValueChanged<String>? onOpenLink;
+
+  static const String summary =
+      'ParkRadar estime dans quelles rues vous avez le plus de chances de '
+      'trouver une place près de votre destination, puis vous y guide.';
+
+  static const String disclaimer =
+      'Ce sont des estimations, pas des garanties\u00A0: aucune place n’est '
+      'réservée ni vérifiée en direct. La signalisation sur place prévaut '
+      'toujours.';
+
+  /// Ce qui part de l'appareil et ce qui y reste.
+  static const List<String> dataFacts = [
+    'Pas de compte à créer, pas de publicité, pas d’outil de mesure '
+        'd’audience ni de traceur publicitaire dans l’app.',
+    'Votre position n’est lue que lorsque vous le demandez (localisation, '
+        'guidage, mémorisation de votre stationnement) et seulement quand '
+        'l’app est ouverte. Elle sert à vous situer et à vous guider.',
+    'Pour calculer ou recalculer un itinéraire, votre position du moment, '
+        'arrondie au mètre, et votre destination sont envoyées au service '
+        'd’itinéraire OSRM, exploité par l’association FOSSGIS, qui indique '
+        'enregistrer les requêtes dans ses journaux.',
+    'Votre recherche part vers le service d’adresses de l’IGN\u00A0; les '
+        'coordonnées de votre destination, arrondies à une dizaine de '
+        'mètres, vers Paris Data et l’API Overpass\u00A0; les portions de '
+        'carte affichées vers OpenFreeMap ou OpenStreetMap. Comme tout site '
+        'web, ces services voient l’adresse IP de votre connexion.',
+    'Sont enregistrés sur cet appareil, sans copie chez ParkRadar\u00A0: '
+        'l’endroit où vous êtes garé, votre minuteur, vos réglages, vos '
+        'lieux et destinations récentes, et un historique de vos guidages '
+        '(date, durée, résultat, sans position). Vous pouvez tout effacer '
+        'dans Réglages. L’endroit exact où vous êtes garé n’est transmis à '
+        'l’app de cartes de votre téléphone que si vous touchez '
+        '«\u00A0Y aller à pied\u00A0».',
+    'Communauté\u00A0: pour afficher les signalements d’autres conducteurs, '
+        'l’app envoie au serveur de ParkRadar une zone large autour de votre '
+        'destination, pas le point exact. Partager votre stationnement est '
+        'facultatif et n’est proposé que si ce service répond\u00A0: l’app '
+        'envoie alors une zone arrondie d’environ 70 à 110 m et un '
+        'identifiant aléatoire propre à cette installation, jamais votre '
+        'position exacte.',
+  ];
+
+  /// Une ligne par source, avec la mention qu'elle demande.
+  static const List<ParkAboutSource> sources = [
+    ParkAboutSource(
+      name: 'OpenStreetMap',
+      notice:
+          'Données cartographiques © les contributeurs d’OpenStreetMap, '
+          'disponibles sous licence ODbL (Open Database License).',
+      url: 'https://www.openstreetmap.org/copyright',
+    ),
+    ParkAboutSource(
+      name: 'OpenMapTiles',
+      notice: 'Schéma et style des tuiles du fond de carte © OpenMapTiles.',
+      url: 'https://openmaptiles.org/',
+    ),
+    ParkAboutSource(
+      name: 'OpenFreeMap',
+      notice:
+          'Diffusion du fond de carte vectoriel. En secours, la carte '
+          'utilise les tuiles d’OpenStreetMap.',
+      url: 'https://openfreemap.org/',
+    ),
+    ParkAboutSource(
+      name: 'Ville de Paris · Paris Data',
+      notice:
+          'Stationnement sur voie publique (emplacements, zones tarifaires, '
+          'secteurs résidentiels), stationnement en ouvrage, horodateurs, '
+          'bornes Belib’, travaux perturbant la circulation, marchés '
+          'découverts, secteurs Paris Respire. Ville de Paris, données lues '
+          'en direct, sous licence ODbL.',
+      url: 'https://opendata.paris.fr/pages/lalicence/',
+    ),
+    ParkAboutSource(
+      name: 'Ville de Paris · Zone à trafic limité',
+      notice:
+          'Jeu «\u00A0Zone à Trafic Limité (ZTL)\u00A0». Ville de Paris, '
+          'données lues en direct, sous Licence Ouverte (Etalab).',
+      url: 'https://opendata.paris.fr/explore/dataset/ztl/',
+    ),
+    ParkAboutSource(
+      name: 'Ville de Paris · horaires payants',
+      notice:
+          'Jours et heures du stationnement payant repris de la page '
+          '«\u00A0Payer son stationnement\u00A0» de paris.fr.',
+      url: 'https://www.paris.fr/pages/payer-son-stationnement-2129',
+    ),
+    ParkAboutSource(
+      name: 'Ville de Paris · carte mobilité inclusion',
+      notice:
+          'Règles de stationnement des titulaires de la carte reprises de la '
+          'page «\u00A0Le stationnement pour les personnes en situation de '
+          'handicap\u00A0» de paris.fr.',
+      url:
+          'https://www.paris.fr/pages/le-stationnement-pour-les-personnes-en-situation-de-handicap-7844',
+    ),
+    ParkAboutSource(
+      name: 'IGN · Géoplateforme',
+      notice:
+          'Recherche d’adresses et de lieux par le service de géocodage de la '
+          'Géoplateforme (données BAN et BD TOPO®).',
+      url: 'https://cartes.gouv.fr/cgu/',
+    ),
+    ParkAboutSource(
+      name: 'OSRM · serveur FOSSGIS',
+      notice:
+          'Itinéraires calculés par le moteur OSRM sur un serveur de '
+          'l’association FOSSGIS, à partir des données OpenStreetMap (ODbL).',
+      url: 'https://routing.openstreetmap.de/about.html',
+    ),
+    ParkAboutSource(
+      name: 'API Overpass',
+      notice:
+          'Tracé des rues lu dans OpenStreetMap (ODbL) au moyen de l’API '
+          'Overpass.',
+      url: 'https://overpass-api.de/',
+    ),
+    ParkAboutSource(
+      name: 'Une erreur sur la carte\u00A0?',
+      notice:
+          'OpenStreetMap est une carte collaborative\u00A0: vous pouvez '
+          'signaler ou corriger une erreur.',
+      url: 'https://www.openstreetmap.org/fixthemap',
+    ),
+  ];
+
+  static const List<String> limits = [
+    'Estimations non calibrées\u00A0: les chances affichées viennent d’un '
+        'modèle qui n’a pas encore été vérifié par des relevés de terrain.',
+    'Pas de trafic en direct ni de limitations de vitesse\u00A0; '
+        'l’itinéraire ne contourne pas les travaux.',
+    'Tarifs et horaires indicatifs\u00A0: le prix affiché sur place ou dans '
+        'l’application de paiement fait foi.',
+    'Paris uniquement. Les données officielles peuvent être incomplètes ou '
+        'anciennes\u00A0: fiez-vous aux panneaux.',
+    'Les signalements de la communauté sont des indices de courte durée, '
+        'jamais la preuve qu’une place vous attend.',
+  ];
+
+  static const String independenceNote =
+      'ParkRadar est une application indépendante\u00A0: ce n’est pas un '
+      'service officiel de la Ville de Paris, de l’IGN ou d’OpenStreetMap.';
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final info = context.parkRadarColors.info;
+    final muted = theme.textTheme.bodySmall?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    final open = onOpenLink;
+    return SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.78,
+        ),
+        child: ListView(
+          key: const Key('about-sheet'),
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(
+            ParkRadarSpacing.md,
+            0,
+            ParkRadarSpacing.md,
+            ParkRadarSpacing.lg,
+          ),
+          children: [
+            // ── 1. L'app ────────────────────────────────────────────────
+            Semantics(
+              header: true,
+              child: Text('ParkRadar', style: theme.textTheme.titleLarge),
+            ),
+            Text('Version $version', style: muted),
+            const SizedBox(height: ParkRadarSpacing.sm),
+            Text(summary, style: theme.textTheme.bodyMedium),
+            const SizedBox(height: ParkRadarSpacing.sm),
+            DecoratedBox(
+              key: const Key('about-disclaimer'),
+              decoration: BoxDecoration(
+                color: info.background,
+                border: Border.all(color: info.border),
+                borderRadius: ParkRadarRadii.control,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(ParkRadarSpacing.sm),
+                child: Text(
+                  disclaimer,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: info.foreground,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+
+            // ── 2. Vos données ──────────────────────────────────────────
+            const _SectionTitle('Vos données'),
+            for (final fact in dataFacts) _Bullet(fact),
+
+            // ── 3. Sources et licences ──────────────────────────────────
+            const _SectionTitle('Sources et licences'),
+            for (final source in sources)
+              _SourceTile(
+                key: ValueKey('about-source-${source.url}'),
+                source: source,
+                onOpen: open == null ? null : () => open(source.url),
+              ),
+
+            // ── 4. Limites connues ──────────────────────────────────────
+            const _SectionTitle('Limites connues'),
+            for (final limit in limits) _Bullet(limit),
+            const SizedBox(height: ParkRadarSpacing.sm),
+            Text(independenceNote, style: muted),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SectionTitle extends StatelessWidget {
+  const _SectionTitle(this.title);
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(
+        top: ParkRadarSpacing.lg,
+        bottom: ParkRadarSpacing.xs,
+      ),
+      child: Semantics(
+        header: true,
+        child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+      ),
+    );
+  }
+}
+
+class _Bullet extends StatelessWidget {
+  const _Bullet(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = Theme.of(context).textTheme.bodyMedium;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: ParkRadarSpacing.xxs),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // La puce est décorative : le lecteur d'écran lit la phrase seule.
+          ExcludeSemantics(child: Text('•', style: style)),
+          const SizedBox(width: ParkRadarSpacing.xs),
+          Expanded(child: Text(text, style: style)),
+        ],
+      ),
+    );
+  }
+}
+
+/// Ligne d'une source : nom, mention, adresse. Avec [onOpen], toute la ligne
+/// est une cible tactile d'au moins 48 pt annoncée comme un lien.
+class _SourceTile extends StatelessWidget {
+  const _SourceTile({super.key, required this.source, this.onOpen});
+
+  final ParkAboutSource source;
+  final VoidCallback? onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final interactive = onOpen != null;
+    final content = ConstrainedBox(
+      constraints: const BoxConstraints(
+        minHeight: ParkRadarSizes.minimumTouchTarget,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: ParkRadarSpacing.xs),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(source.name, style: theme.textTheme.titleSmall),
+                  const SizedBox(height: 2),
+                  Text(
+                    source.notice,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    source.displayUrl,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: interactive
+                          ? scheme.primary
+                          : scheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (interactive) ...[
+              const SizedBox(width: ParkRadarSpacing.xs),
+              Icon(
+                Icons.open_in_new,
+                size: ParkRadarSizes.compactIcon,
+                color: scheme.primary,
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+    if (!interactive) {
+      // Simple texte : les trois lignes sont lues d'un seul tenant.
+      return MergeSemantics(child: content);
+    }
+    return Semantics(
+      link: true,
+      linkUrl: Uri.parse(source.url),
+      label: '${source.name}. ${source.notice}',
+      hint: 'Ouvre ${source.displayUrl}',
+      onTap: onOpen,
+      excludeSemantics: true,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: onOpen,
+          borderRadius: ParkRadarRadii.control,
+          child: content,
+        ),
+      ),
+    );
+  }
+}

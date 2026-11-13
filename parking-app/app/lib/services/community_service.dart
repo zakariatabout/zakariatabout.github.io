@@ -211,18 +211,29 @@ class CommunityService {
       );
     }
 
-    final dLat = radiusMeters / 111320.0;
-    final longitudeScale =
-        (111320.0 * math.cos(center.latitude * math.pi / 180).abs()).clamp(
-          1000.0,
-          111320.0,
-        );
-    final dLon = radiusMeters / longitudeScale;
+    // Cette lecture se répète toutes les 20 s : le serveur ne doit pas
+    // pouvoir en déduire la destination. On cale donc d'abord le centre sur
+    // la grille de ~100 m, PUIS on construit le rectangle autour de ce centre
+    // arrondi (élargi d'une demi-cellule pour couvrir le rayon quel que soit
+    // le point réel de la cellule). Deux destinations de la même cellule
+    // produisent ainsi exactement la même requête. Le rayon précis est
+    // réappliqué côté client sur la réponse.
+    const halfCell = 0.5 / _coordinatePrecision;
+    final cellLat = _quantize(center.latitude);
+    final cellLon = _quantize(center.longitude);
+    final dLat = radiusMeters / 111320.0 + halfCell;
+    final longitudeScale = (111320.0 * math.cos(cellLat * math.pi / 180).abs())
+        .clamp(1000.0, 111320.0);
+    final dLon = radiusMeters / longitudeScale + halfCell;
+    double cellFloor(double value) =>
+        (value * _coordinatePrecision).floorToDouble() / _coordinatePrecision;
+    double cellCeil(double value) =>
+        (value * _coordinatePrecision).ceilToDouble() / _coordinatePrecision;
     final bounds = (
-      minLat: center.latitude - dLat,
-      maxLat: center.latitude + dLat,
-      minLon: center.longitude - dLon,
-      maxLon: center.longitude + dLon,
+      minLat: cellFloor(cellLat - dLat),
+      maxLat: cellCeil(cellLat + dLat),
+      minLon: cellFloor(cellLon - dLon),
+      maxLon: cellCeil(cellLon + dLon),
     );
 
     final rpcUri = _rpc('recent_parking_events');

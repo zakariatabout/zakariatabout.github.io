@@ -1,0 +1,118 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+
+/// Planifie les rappels de fin de stationnement (notifications locales).
+///
+/// Deux rappels par ticket : un peu avant la fin (le temps de revenir à la
+/// voiture ou de prolonger), puis à la fin. Les notifications sont locales à
+/// l'appareil : aucun serveur n'est impliqué.
+abstract interface class ParkingReminderScheduler {
+  /// Faux quand la plateforme ne sait pas notifier (web, ou plateforme pas
+  /// encore câblée) : l'écran le dit au lieu de promettre un rappel.
+  bool get isSupported;
+
+  /// Programme les rappels pour un ticket finissant à [endsAt]. Retourne
+  /// faux si l'utilisateur a refusé les notifications ou si la plateforme ne
+  /// les gère pas.
+  Future<bool> schedule({
+    required DateTime endsAt,
+    Duration lead = const Duration(minutes: 10),
+    String? placeNote,
+  });
+
+  Future<void> cancel();
+}
+
+/// Rappels via le canal natif `parkradar/reminders` (iOS :
+/// UNUserNotificationCenter, voir ios/Runner/AppDelegate.swift).
+class NativeParkingReminderScheduler implements ParkingReminderScheduler {
+  NativeParkingReminderScheduler({
+    MethodChannel? channel,
+    DateTime Function()? clock,
+    bool? supported,
+  }) : _channel = channel ?? const MethodChannel(channelName),
+       _clock = clock ?? DateTime.now,
+       _supported =
+           supported ??
+           (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS);
+
+  static const channelName = 'parkradar/reminders';
+
+  final MethodChannel _channel;
+  final DateTime Function() _clock;
+  final bool _supported;
+
+  @override
+  bool get isSupported => _supported;
+
+  @override
+  Future<bool> schedule({
+    required DateTime endsAt,
+    Duration lead = const Duration(minutes: 10),
+    String? placeNote,
+  }) async {
+    if (!_supported) return false;
+    final now = _clock();
+    if (!endsAt.isAfter(now)) return false;
+    final suffix = placeNote == null || placeNote.isEmpty
+        ? ''
+        : ' Repère : $placeNote.';
+    final soonAt = endsAt.subtract(lead);
+    final items = <Map<String, Object>>[
+      // Le rappel anticipé n'a de sens que s'il est encore dans le futur.
+      if (soonAt.isAfter(now.add(const Duration(seconds: 5))))
+        {
+          'id': 'parkradar.reminder.soon',
+          'title': 'Stationnement : plus que ${lead.inMinutes} min',
+          'body': 'Votre ticket se termine bientôt.$suffix',
+          'at': soonAt.millisecondsSinceEpoch,
+        },
+      {
+        'id': 'parkradar.reminder.end',
+        'title': 'Stationnement terminé',
+        'body': 'L’heure de fin de votre ticket est atteinte.$suffix',
+        'at': endsAt.millisecondsSinceEpoch,
+      },
+    ];
+    try {
+      final granted = await _channel.invokeMethod<bool>('schedule', {
+        'items': items,
+      });
+      return granted ?? false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  @override
+  Future<void> cancel() async {
+    if (!_supported) return;
+    try {
+      await _channel.invokeMethod<void>('cancel');
+    } on PlatformException {
+      // Rien à annuler côté système : sans conséquence.
+    } on MissingPluginException {
+      // Plateforme sans canal natif.
+    }
+  }
+}
+
+/// Plateformes sans notification locale câblée, et tests.
+class NoopParkingReminderScheduler implements ParkingReminderScheduler {
+  const NoopParkingReminderScheduler();
+
+  @override
+  bool get isSupported => false;
+
+  @override
+  Future<bool> schedule({
+    required DateTime endsAt,
+    Duration lead = const Duration(minutes: 10),
+    String? placeNote,
+  }) async => false;
+
+  @override
+  Future<void> cancel() async {}
+}

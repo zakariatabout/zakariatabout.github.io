@@ -78,8 +78,10 @@ class RoutingService {
     final coords = waypoints
         .map(
           (p) =>
-              '${p.longitude.toStringAsFixed(6)},'
-              '${p.latitude.toStringAsFixed(6)}',
+              // 5 décimales ≈ 1 m : assez pour l'itinéraire, sans envoyer
+              // la position au décimètre à un service tiers.
+              '${p.longitude.toStringAsFixed(5)},'
+              '${p.latitude.toStringAsFixed(5)}',
         )
         .join(';');
     final base = _endpoint.toString().replaceFirst(RegExp(r'/$'), '');

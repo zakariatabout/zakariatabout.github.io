@@ -33,7 +33,7 @@
 		<key>LSRequiresIPhoneOS</key>
 		<true/>
 		<key>NSLocationWhenInUseUsageDescription</key>
-		<string>ParkRadar utilise votre position pour le guidage et, seulement si vous le choisissez, pour partager une zone de stationnement approximative avec la communauté.</string>
+		<string>ParkRadar utilise votre position pour calculer votre itinéraire et vous guider : elle est transmise, arrondie au mètre, au service d’itinéraire. Elle n’est partagée avec la communauté, sous forme de zone approximative, que si vous le choisissez.</string>
 		<key>UIApplicationSceneManifest</key>
 		<dict>
 			<key>UIApplicationSupportsMultipleScenes</key>
