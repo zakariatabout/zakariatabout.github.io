@@ -87,7 +87,7 @@ class ParisCityDataService {
       'id_marche,nom_court,nom_long,produit,localisation,jours_tenue,'
       'lundi,mardi,mercredi,jeudi,vendredi,samedi,dimanche,'
       'h_deb_sem_1,h_fin_sem_1,h_deb_sam,h_fin_sam,h_deb_dim,h_fin_dim,'
-      'geo_point_2d';
+      'geo_point_2d,geo_shape';
   static const _limitedTrafficFields = 'id,arrete,url_arrete';
   static const _parisRespireFields =
       'nom,type_secteurs,jours,horaires_annee,periode_estivale,'
@@ -307,7 +307,7 @@ class ParisCityDataService {
           select: _marketFields,
         );
         final markets = _parse(records, StreetMarket.fromRecord);
-        return _sortedByDistance(markets, (m) => m.distanceTo(center));
+        return _sortedByDistance(markets, (m) => m.distanceToFootprint(center));
       },
     );
   }

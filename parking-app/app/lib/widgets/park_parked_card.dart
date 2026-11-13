@@ -8,6 +8,7 @@ import '../models/city_insights.dart';
 import '../services/paris_parking_rules.dart';
 import '../services/paris_time.dart';
 import '../services/parking_timer_store.dart';
+import '../services/street_names.dart';
 import 'park_insights.dart';
 
 /// Durées proposées pour la fin du ticket. Le stationnement visiteur est
@@ -36,6 +37,98 @@ String formatStay(Duration duration) {
 String formatClock(DateTime moment) =>
     '${moment.hour} h ${moment.minute.toString().padLeft(2, '0')}';
 
+/// Avertissement « marché » de la fiche voiture garée.
+@immutable
+class ParkedMarketNotice {
+  const ParkedMarketNotice({
+    required this.marketName,
+    required this.title,
+    required this.detail,
+    required this.urgent,
+    required this.sessionStart,
+    this.alertAt,
+  });
+
+  /// « Marché Bastille ».
+  final String marketName;
+
+  /// « Marché Bastille : demain 7 h – 13 h 30 ».
+  final String title;
+
+  /// Où est la voiture par rapport à l'emprise, et la prudence à garder.
+  final String detail;
+
+  /// Vrai si le marché est en cours ou commence dans les 24 heures.
+  final bool urgent;
+  final DateTime sessionStart;
+
+  /// La veille du marché à 19 h (heure de Paris), si ce moment est encore
+  /// à venir : c'est l'heure du rappel proposé. Null sinon.
+  final DateTime? alertAt;
+
+  /// Heure du rappel, la veille du marché.
+  static const int alertHour = 19;
+}
+
+/// Prochain marché à signaler parmi ceux relevés près de la voiture : celui
+/// qui se tient le plus tôt (en cours, ou dans les sept jours), puis le plus
+/// proche. Null si aucun n'a de créneau publié.
+///
+/// L'avertissement ne dit jamais que le stationnement est interdit : la Ville
+/// publie l'emprise et les horaires du marché, pas l'arrêté de stationnement.
+/// Seuls les panneaux font foi.
+ParkedMarketNotice? parkedMarketNotice(
+  List<ParkedMarket> markets,
+  DateTime now,
+) {
+  final nowParis = atParis(now);
+  ({ParkedMarket entry, MarketSession session})? best;
+  for (final entry in markets) {
+    final session = entry.market.nextSession(nowParis);
+    if (session == null) continue;
+    final current = best;
+    if (current == null ||
+        session.start.isBefore(current.session.start) ||
+        (session.start.isAtSameMomentAs(current.session.start) &&
+            entry.distanceMeters < current.entry.distanceMeters)) {
+      best = (entry: entry, session: session);
+    }
+  }
+  if (best == null) return null;
+  final session = best.session;
+  final entry = best.entry;
+  final name = prettyStreetName(entry.market.name);
+  final ongoing = session.isOngoingAt(nowParis);
+  final end = formatRelativeHour(session.end, session.start);
+  final title = ongoing
+      ? '$name : en cours jusqu’à $end'
+      : '$name : '
+            '${formatRelativeHour(session.start, nowParis, sameDayPrefix: 'aujourd’hui ')}'
+            ' – $end';
+  final where = entry.isOnFootprint
+      ? 'Votre voiture est sur l’emprise publiée de ce marché, ou tout contre.'
+      : 'Emprise du marché à environ '
+            '${(entry.distanceMeters / 10).round() * 10} m de votre voiture.';
+  final start = atParis(session.start);
+  final eve = nextParisHour(
+    DateTime.utc(start.year, start.month, start.day - 1, 12),
+    ParkedMarketNotice.alertHour,
+  );
+  return ParkedMarketNotice(
+    marketName: name,
+    title: title,
+    detail:
+        '$where Le stationnement peut y être interdit ce jour-là : '
+        'fiez-vous aux panneaux.',
+    urgent:
+        ongoing || session.start.difference(now) <= const Duration(hours: 24),
+    sessionStart: session.start,
+    alertAt: !ongoing && eve.isAfter(now.add(const Duration(minutes: 1)))
+        ? eve
+        : null,
+  );
+}
+
 /// Fiche « voiture garée » : depuis quand, où, si c'est payant, la fin du
 /// ticket avec rappel, un repère libre, et les actions utiles au retour.
 ///
@@ -58,6 +151,7 @@ class ParkParkedCard extends StatefulWidget {
     this.onPay,
     this.destinationLabel,
     this.onWalkToDestination,
+    this.onMarketAlert,
     this.clock,
   });
 
@@ -88,6 +182,11 @@ class ParkParkedCard extends StatefulWidget {
   /// aucune destination n'est connue ou si la voiture est devant.
   final String? destinationLabel;
   final VoidCallback? onWalkToDestination;
+
+  /// « Me prévenir la veille » d'un marché proche de la voiture. Le bouton
+  /// n'apparaît que si le système sait notifier et que la veille est encore
+  /// à venir.
+  final ValueChanged<ParkedMarketNotice>? onMarketAlert;
   final DateTime Function()? clock;
 
   @override
@@ -219,6 +318,8 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
             ),
           ),
         ),
+        if (parkedMarketNotice(widget.timer.markets, _now) case final notice?)
+          _marketNotice(context, notice),
         const SizedBox(height: ParkRadarSpacing.xxs),
         if (widget.timer.endsAt == null && widget.timer.note == null)
           // Rien de réglé : les deux invitations tiennent sur une ligne.
@@ -289,6 +390,101 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
           label: const Text('Je libère ma place'),
         ),
       ],
+    );
+  }
+
+  Widget _marketNotice(BuildContext context, ParkedMarketNotice notice) {
+    final theme = Theme.of(context);
+    final colors = context.parkRadarColors;
+    final tone = notice.urgent ? colors.warning : colors.neutral;
+    final alertAt = widget.timer.marketAlertAt;
+    final alertPlanned = alertAt != null && alertAt.isAfter(_now);
+    final canAskAlert =
+        !alertPlanned &&
+        notice.alertAt != null &&
+        widget.reminderSupported &&
+        widget.onMarketAlert != null;
+    return Padding(
+      padding: const EdgeInsets.only(top: ParkRadarSpacing.xs),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: tone.background,
+          border: Border.all(color: tone.border),
+          borderRadius: ParkRadarRadii.control,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            ParkRadarSpacing.sm,
+            ParkRadarSpacing.xs,
+            ParkRadarSpacing.sm,
+            ParkRadarSpacing.xs,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Semantics(
+                container: true,
+                label: '${notice.title}. ${notice.detail}',
+                child: ExcludeSemantics(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        Icons.storefront,
+                        size: ParkRadarSizes.compactIcon,
+                        color: tone.foreground,
+                      ),
+                      const SizedBox(width: ParkRadarSpacing.xs),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              notice.title,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: tone.foreground,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            Text(
+                              notice.detail,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: tone.foreground,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              if (alertPlanned)
+                Padding(
+                  padding: const EdgeInsets.only(top: ParkRadarSpacing.xxs),
+                  child: Text(
+                    'Rappel prévu '
+                    '${formatRelativeHour(atParis(alertAt), atParis(_now), sameDayPrefix: 'aujourd’hui à ')}.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: tone.foreground,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                )
+              else if (canAskAlert)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: () => widget.onMarketAlert!(notice),
+                    icon: const Icon(Icons.notifications_active_outlined),
+                    label: const Text('Me prévenir la veille'),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 

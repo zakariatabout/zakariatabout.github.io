@@ -391,11 +391,13 @@ void main() {
           expect(request.url.host, 'opendata.paris.fr');
           expect(request.method, 'GET');
           expect(request.headers['User-Agent'], kUserAgent);
-          // Les polygones ne sont jamais téléchargés.
+          // Les polygones ne sont pas téléchargés, sauf l'emprise des
+          // marchés : elle sert à mesurer, sur l'appareil, si la voiture
+          // garée est dessus.
           final select = request.url.queryParameters['select']!;
           expect(
-            select.split(','),
-            isNot(contains('geo_shape')),
+            select.split(',').contains('geo_shape'),
+            dataset == ParisCityDataService.marketsDataset,
             reason: dataset,
           );
           expect(request.url.queryParameters['offset'], '0');

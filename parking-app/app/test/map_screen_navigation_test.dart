@@ -93,6 +93,22 @@ class _RecordingReminders implements ParkingReminderScheduler {
 
   @override
   Future<void> cancel() async => cancels++;
+
+  final List<({DateTime at, String title, String body})> marketAlerts = [];
+  int marketCancels = 0;
+
+  @override
+  Future<bool> scheduleMarketAlert({
+    required DateTime at,
+    required String title,
+    required String body,
+  }) async {
+    marketAlerts.add((at: at, title: title, body: body));
+    return true;
+  }
+
+  @override
+  Future<void> cancelMarketAlert() async => marketCancels++;
 }
 
 class _MemoryStore implements ParkingSessionStore {
@@ -519,6 +535,118 @@ void main() {
     expect(store.session, isNotNull);
     expect(store.session!.sharedWithCommunity, isFalse);
     expect(controller.state.isDirectGuidance, isFalse);
+
+    await _dispose(tester, controller);
+  });
+
+  testWidgets('se garer sur l’emprise d’un marché : la fiche prévient, le '
+      'rappel se demande, libérer l’annule', (tester) async {
+    // Marché tenu tous les jours, de 7 h à 23 h : quel que soit le moment
+    // du test, un créneau est en cours ou commence dans les huit heures.
+    final market = StreetMarket.fromRecord({
+      'id_marche': 14,
+      'nom_long': 'MARCHÉ DE TEST',
+      for (final day in const [
+        'lundi',
+        'mardi',
+        'mercredi',
+        'jeudi',
+        'vendredi',
+        'samedi',
+        'dimanche',
+      ])
+        day: 1,
+      'h_deb_sem_1': '07:00',
+      'h_fin_sem_1': '23:00',
+      'h_deb_sam': '07:00',
+      'h_fin_sam': '23:00',
+      'h_deb_dim': '07:00',
+      'h_fin_dim': '23:00',
+      'geo_point_2d': {
+        'lon': _destination.longitude,
+        'lat': _destination.latitude,
+      },
+      'geo_shape': {
+        'type': 'Polygon',
+        'coordinates': [
+          [
+            [_destination.longitude - 0.0005, _destination.latitude - 0.0005],
+            [_destination.longitude + 0.0005, _destination.latitude - 0.0005],
+            [_destination.longitude + 0.0005, _destination.latitude + 0.0005],
+            [_destination.longitude - 0.0005, _destination.latitude + 0.0005],
+          ],
+        ],
+      },
+    })!;
+    final controller = await _readyController(
+      fetchInsights: (_) async => CityInsights(
+        markets: [market],
+        garages: const [
+          ParkingGarage(
+            id: 'g1',
+            name: 'BASTILLE',
+            address: '53 boulevard de la Bastille',
+            position: _garagePosition,
+            isPublic: true,
+            isFree: false,
+            totalSpaces: 250,
+            price1h: 4.4,
+            hoursLabel: '24h / 24',
+            isParkAndRide: false,
+            notes: [],
+          ),
+        ],
+      ),
+    );
+    final store = _MemoryStore();
+    final timerStore = InMemoryParkingTimerStore();
+    final reminders = _RecordingReminders();
+    await _pump(
+      tester,
+      controller: controller,
+      store: store,
+      location: _FixedLocation(),
+      timerStore: timerStore,
+      reminders: reminders,
+    );
+    await tester.pump();
+
+    // Guidage direct vers le parking, puis « Je suis garé » : la position
+    // simulée est sur l'emprise du marché.
+    await tester.tap(find.textContaining('Parking couvert à'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Y aller').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Je suis garé'));
+    await _settleAsync(tester);
+
+    final parked = timerStore.timer.markets.single;
+    expect(parked.market.id, '14');
+    expect(parked.isOnFootprint, isTrue);
+    expect(find.textContaining('Marché de Test'), findsOneWidget);
+    expect(find.textContaining('fiez-vous aux panneaux'), findsOneWidget);
+
+    // Le bouton de rappel n'existe que si la veille à 19 h est à venir, ce
+    // qui dépend de l'heure du test ; la demande elle-même est vérifiée
+    // directement ci-dessous quand il est présent.
+    final ask = find.text('Me prévenir la veille');
+    if (ask.evaluate().isNotEmpty) {
+      await tester.ensureVisible(ask);
+      await tester.pump();
+      await tester.tap(ask);
+      await _settleAsync(tester);
+      expect(reminders.marketAlerts.single.body, contains('Marché de Test'));
+      expect(timerStore.timer.marketAlertAt, reminders.marketAlerts.single.at);
+      expect(find.textContaining('Rappel prévu'), findsOneWidget);
+    }
+
+    final cancelsBefore = reminders.marketCancels;
+    await tester.ensureVisible(find.text('Je libère ma place'));
+    await tester.pump();
+    await tester.tap(find.text('Je libère ma place'));
+    await _settleAsync(tester);
+    expect(reminders.marketCancels, greaterThan(cancelsBefore));
+    expect(timerStore.timer.isEmpty, isTrue);
 
     await _dispose(tester, controller);
   });

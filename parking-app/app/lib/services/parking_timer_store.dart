@@ -1,9 +1,68 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/city_insights.dart';
+
+/// Marché découvert proche de la voiture au moment de se garer.
+///
+/// La distance est mesurée sur l'appareil, entre la position de la voiture
+/// et l'emprise publiée par la Ville : la position n'est envoyée nulle part
+/// pour l'obtenir.
+@immutable
+class ParkedMarket {
+  const ParkedMarket({required this.market, required this.distanceMeters});
+
+  final StreetMarket market;
+
+  /// Distance de la voiture à l'emprise du marché, en mètres (0 = dessus).
+  final double distanceMeters;
+
+  /// Au-delà, un marché n'est plus « près de la voiture ».
+  static const double nearbyRadiusMeters = 100;
+
+  /// En deçà, la voiture est sur l'emprise ou tout contre : la précision du
+  /// GPS en ville ne permet pas de trancher plus finement.
+  static const double onFootprintMeters = 30;
+
+  bool get isOnFootprint => distanceMeters <= onFootprintMeters;
+
+  /// Marchés dont l'emprise passe à moins de [radiusMeters] de [car], du
+  /// plus proche au plus éloigné, [limit] au plus.
+  static List<ParkedMarket> near(
+    LatLng car,
+    Iterable<StreetMarket> markets, {
+    double radiusMeters = nearbyRadiusMeters,
+    int limit = 3,
+  }) {
+    final nearby = <ParkedMarket>[
+      for (final market in markets)
+        ParkedMarket(
+          market: market,
+          distanceMeters: market.distanceToFootprint(car),
+        ),
+    ]..removeWhere((entry) => entry.distanceMeters > radiusMeters);
+    nearby.sort((a, b) => a.distanceMeters.compareTo(b.distanceMeters));
+    return List.unmodifiable(nearby.take(limit));
+  }
+
+  Map<String, dynamic> toJson() => {
+    'market': market.toJson(),
+    'distance': distanceMeters.round(),
+  };
+
+  /// Jamais d'exception : une donnée malformée donne `null`.
+  static ParkedMarket? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final market = StreetMarket.fromJson(raw['market']);
+    final distance = raw['distance'];
+    if (market == null || distance is! num) return null;
+    if (!distance.isFinite || distance < 0) return null;
+    return ParkedMarket(market: market, distanceMeters: distance.toDouble());
+  }
+}
 
 /// Minuteur de stationnement : heure de fin du ticket choisie par
 /// l'utilisateur et repère libre (« 2e sous-sol, place 214 »).
@@ -12,7 +71,13 @@ import '../models/city_insights.dart';
 /// déclare : ParkRadar ne sait pas ce qui a réellement été payé.
 @immutable
 class ParkingTimer {
-  const ParkingTimer({this.endsAt, this.note, this.tariff});
+  const ParkingTimer({
+    this.endsAt,
+    this.note,
+    this.tariff,
+    this.markets = const [],
+    this.marketAlertAt,
+  });
 
   static const empty = ParkingTimer();
 
@@ -27,14 +92,30 @@ class ParkingTimer {
   /// retrouver à chaque réouverture de l'app.
   final StreetParkingTariff? tariff;
 
+  /// Marchés proches de la voiture, relevés au moment de se garer (même
+  /// raison que [tariff]).
+  final List<ParkedMarket> markets;
+
+  /// Heure du rappel « marché » que l'utilisateur a demandé, ou null.
+  final DateTime? marketAlertAt;
+
   bool get isEmpty =>
-      endsAt == null && (note == null || note!.isEmpty) && tariff == null;
+      endsAt == null &&
+      (note == null || note!.isEmpty) &&
+      tariff == null &&
+      markets.isEmpty &&
+      marketAlertAt == null;
 
   /// Temps restant avant la fin du ticket ; négatif une fois dépassé.
   Duration? remainingAt(DateTime now) => endsAt?.difference(now);
 
-  ParkingTimer withEnd(DateTime? endsAt) =>
-      ParkingTimer(endsAt: endsAt, note: note, tariff: tariff);
+  ParkingTimer withEnd(DateTime? endsAt) => ParkingTimer(
+    endsAt: endsAt,
+    note: note,
+    tariff: tariff,
+    markets: markets,
+    marketAlertAt: marketAlertAt,
+  );
 
   ParkingTimer withNote(String? note) {
     final cleaned = note?.trim();
@@ -42,11 +123,26 @@ class ParkingTimer {
       endsAt: endsAt,
       note: cleaned == null || cleaned.isEmpty ? null : cleaned,
       tariff: tariff,
+      markets: markets,
+      marketAlertAt: marketAlertAt,
     );
   }
 
-  ParkingTimer withTariff(StreetParkingTariff? tariff) =>
-      ParkingTimer(endsAt: endsAt, note: note, tariff: tariff);
+  ParkingTimer withTariff(StreetParkingTariff? tariff) => ParkingTimer(
+    endsAt: endsAt,
+    note: note,
+    tariff: tariff,
+    markets: markets,
+    marketAlertAt: marketAlertAt,
+  );
+
+  ParkingTimer withMarketAlert(DateTime? marketAlertAt) => ParkingTimer(
+    endsAt: endsAt,
+    note: note,
+    tariff: tariff,
+    markets: markets,
+    marketAlertAt: marketAlertAt,
+  );
 
   Map<String, dynamic> toJson() => {
     if (endsAt != null) 'endsAt': endsAt!.toUtc().toIso8601String(),
@@ -60,6 +156,10 @@ class ParkingTimer {
         'motorbikeSaturday': tariff.hourlyMotorbikeSaturday,
         'heavy': tariff.hourlyHeavyVehicle,
       },
+    if (markets.isNotEmpty)
+      'markets': [for (final entry in markets) entry.toJson()],
+    if (marketAlertAt != null)
+      'marketAlertAt': marketAlertAt!.toUtc().toIso8601String(),
   };
 
   static StreetParkingTariff? _tariffFromJson(Object? raw) {
@@ -87,6 +187,8 @@ class ParkingTimer {
     if (raw is! Map) return empty;
     final rawEnd = raw['endsAt'];
     final rawNote = raw['note'];
+    final rawMarkets = raw['markets'];
+    final rawAlert = raw['marketAlertAt'];
     final end = rawEnd is String ? DateTime.tryParse(rawEnd) : null;
     final note = rawNote is String ? rawNote.trim() : null;
     return ParkingTimer(
@@ -97,6 +199,11 @@ class ParkingTimer {
                 ? note.substring(0, maxNoteLength)
                 : note),
       tariff: _tariffFromJson(raw['tariff']),
+      markets: List.unmodifiable([
+        if (rawMarkets is List)
+          for (final entry in rawMarkets) ?ParkedMarket.fromJson(entry),
+      ]),
+      marketAlertAt: rawAlert is String ? DateTime.tryParse(rawAlert) : null,
     );
   }
 

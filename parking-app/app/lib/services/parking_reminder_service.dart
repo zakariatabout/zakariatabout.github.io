@@ -1,11 +1,12 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-/// Planifie les rappels de fin de stationnement (notifications locales).
+/// Planifie les rappels de stationnement (notifications locales).
 ///
 /// Deux rappels par ticket : un peu avant la fin (le temps de revenir à la
-/// voiture ou de prolonger), puis à la fin. Les notifications sont locales à
-/// l'appareil : aucun serveur n'est impliqué.
+/// voiture ou de prolonger), puis à la fin. Un rappel « marché », indépendant
+/// du ticket, prévient la veille d'un marché proche de la voiture. Les
+/// notifications sont locales à l'appareil : aucun serveur n'est impliqué.
 abstract interface class ParkingReminderScheduler {
   /// Faux quand la plateforme ne sait pas notifier (web, ou plateforme pas
   /// encore câblée) : l'écran le dit au lieu de promettre un rappel.
@@ -20,7 +21,19 @@ abstract interface class ParkingReminderScheduler {
     String? placeNote,
   });
 
+  /// Retire les rappels du ticket (pas le rappel « marché »).
   Future<void> cancel();
+
+  /// Programme le rappel « marché » à [at], en remplaçant le précédent.
+  /// Retourne faux si l'utilisateur a refusé les notifications, si [at] est
+  /// passé ou si la plateforme ne les gère pas.
+  Future<bool> scheduleMarketAlert({
+    required DateTime at,
+    required String title,
+    required String body,
+  });
+
+  Future<void> cancelMarketAlert();
 }
 
 /// Rappels via le canal natif `parkradar/reminders` (iOS :
@@ -37,6 +50,9 @@ class NativeParkingReminderScheduler implements ParkingReminderScheduler {
            (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS);
 
   static const channelName = 'parkradar/reminders';
+  static const soonId = 'parkradar.reminder.soon';
+  static const endId = 'parkradar.reminder.end';
+  static const marketId = 'parkradar.market.eve';
 
   final MethodChannel _channel;
   final DateTime Function() _clock;
@@ -62,13 +78,13 @@ class NativeParkingReminderScheduler implements ParkingReminderScheduler {
       // Le rappel anticipé n'a de sens que s'il est encore dans le futur.
       if (soonAt.isAfter(now.add(const Duration(seconds: 5))))
         {
-          'id': 'parkradar.reminder.soon',
+          'id': soonId,
           'title': 'Stationnement : plus que ${lead.inMinutes} min',
           'body': 'Votre ticket se termine bientôt.$suffix',
           'at': soonAt.millisecondsSinceEpoch,
         },
       {
-        'id': 'parkradar.reminder.end',
+        'id': endId,
         'title': 'Stationnement terminé',
         'body': 'L’heure de fin de votre ticket est atteinte.$suffix',
         'at': endsAt.millisecondsSinceEpoch,
@@ -77,6 +93,7 @@ class NativeParkingReminderScheduler implements ParkingReminderScheduler {
     try {
       final granted = await _channel.invokeMethod<bool>('schedule', {
         'items': items,
+        'replace': const [soonId, endId],
       });
       return granted ?? false;
     } on PlatformException {
@@ -87,10 +104,43 @@ class NativeParkingReminderScheduler implements ParkingReminderScheduler {
   }
 
   @override
-  Future<void> cancel() async {
+  Future<void> cancel() => _cancel(const [soonId, endId]);
+
+  @override
+  Future<bool> scheduleMarketAlert({
+    required DateTime at,
+    required String title,
+    required String body,
+  }) async {
+    if (!_supported) return false;
+    if (!at.isAfter(_clock().add(const Duration(seconds: 5)))) return false;
+    try {
+      final granted = await _channel.invokeMethod<bool>('schedule', {
+        'items': [
+          {
+            'id': marketId,
+            'title': title,
+            'body': body,
+            'at': at.millisecondsSinceEpoch,
+          },
+        ],
+        'replace': const [marketId],
+      });
+      return granted ?? false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  @override
+  Future<void> cancelMarketAlert() => _cancel(const [marketId]);
+
+  Future<void> _cancel(List<String> ids) async {
     if (!_supported) return;
     try {
-      await _channel.invokeMethod<void>('cancel');
+      await _channel.invokeMethod<void>('cancel', {'ids': ids});
     } on PlatformException {
       // Rien à annuler côté système : sans conséquence.
     } on MissingPluginException {
@@ -115,4 +165,14 @@ class NoopParkingReminderScheduler implements ParkingReminderScheduler {
 
   @override
   Future<void> cancel() async {}
+
+  @override
+  Future<bool> scheduleMarketAlert({
+    required DateTime at,
+    required String title,
+    required String body,
+  }) async => false;
+
+  @override
+  Future<void> cancelMarketAlert() async {}
 }

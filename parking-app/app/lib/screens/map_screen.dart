@@ -1004,11 +1004,18 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     // POST `parked`.
     _parkedSharedWithCommunity = false;
     // Nouvelle place : l'ancien minuteur ne la concerne plus. La grille de
-    // la zone est mémorisée avec le nouveau, pour la fiche « voiture garée »
-    // (sans avoir à renvoyer la position de la voiture pour la retrouver).
-    _timer = ParkingTimer(tariff: _controller.state.insights?.tariff);
+    // la zone et les marchés proches sont mémorisés avec le nouveau, pour la
+    // fiche « voiture garée » (sans avoir à renvoyer la position de la
+    // voiture pour les retrouver). Les marchés viennent des données déjà
+    // chargées autour de la destination : la distance est mesurée ici.
+    final insights = _controller.state.insights;
+    _timer = ParkingTimer(
+      tariff: insights?.tariff,
+      markets: ParkedMarket.near(position, insights?.markets ?? const []),
+    );
     unawaited(_timerStore.save(_timer).catchError((Object _) {}));
     unawaited(_reminders.cancel().catchError((Object _) {}));
+    unawaited(_reminders.cancelMarketAlert().catchError((Object _) {}));
     _controller.rememberParkedLocally(position, parkedAt: parkedAt);
     try {
       await _enqueueSessionStore(
@@ -1196,6 +1203,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     _timer = ParkingTimer.empty;
     unawaited(_timerStore.clear().catchError((Object _) {}));
     unawaited(_reminders.cancel().catchError((Object _) {}));
+    unawaited(_reminders.cancelMarketAlert().catchError((Object _) {}));
   }
 
   void _saveTimer(ParkingTimer timer) {
@@ -1240,6 +1248,37 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         'dans l’app.',
       );
     }
+  }
+
+  /// Rappel la veille d'un marché proche de la voiture, sur demande.
+  Future<void> _scheduleMarketAlert(ParkedMarketNotice notice) async {
+    final planned = notice.alertAt;
+    if (planned == null) return;
+    Haptics.selection();
+    // En test manuel, le rappel part une minute plus tard.
+    final at = AppConfig.debugShortTimer
+        ? DateTime.now().add(const Duration(minutes: 1))
+        : planned;
+    final start = atParis(notice.sessionStart);
+    final hour = start.minute == 0
+        ? '${start.hour} h'
+        : '${start.hour} h ${start.minute.toString().padLeft(2, '0')}';
+    final granted = await _reminders.scheduleMarketAlert(
+      at: at,
+      title: 'Marché demain près de votre voiture',
+      body:
+          '${notice.marketName} dès $hour. Le stationnement peut y être '
+          'interdit : vérifiez les panneaux.',
+    );
+    if (!mounted) return;
+    if (!granted) {
+      _showSnack(
+        'Notifications non autorisées : l’avertissement reste visible dans '
+        'l’app.',
+      );
+      return;
+    }
+    _saveTimer(_timer.withMarketAlert(at));
   }
 
   /// Repère libre de la place (« 2e sous-sol, place 214 »).
@@ -3051,6 +3090,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       onWalkToDestination: walkToDestination
           ? () => unawaited(_walkTo(destination))
           : null,
+      onMarketAlert: (notice) => unawaited(_scheduleMarketAlert(notice)),
       onRelease: () => unawaited(_reportFreed()),
     );
   }

@@ -7,6 +7,8 @@
 // aucun appel réseau, aucune règle qui ne figure pas dans la donnée publiée.
 // Le chargement est assuré par `ParisCityDataService`.
 
+import 'dart:math' as math;
+
 import 'package:latlong2/latlong.dart';
 import 'package:timezone/timezone.dart' as timezone;
 
@@ -621,6 +623,7 @@ class StreetMarket {
     this.weekdayHours,
     this.saturdayHours,
     this.sundayHours,
+    this.footprint = const [],
   });
 
   final String id;
@@ -647,8 +650,26 @@ class StreetMarket {
   final MarketHours? saturdayHours;
   final MarketHours? sundayHours;
 
-  /// Distance à vol d'oiseau, en mètres.
+  /// Emprise publiée (`geo_shape`) : contour extérieur de chaque polygone.
+  /// Vide si la Ville ne publie que le point central.
+  final List<List<LatLng>> footprint;
+
+  /// Distance à vol d'oiseau jusqu'au point central, en mètres.
   double distanceTo(LatLng origin) => _distance(origin, position);
+
+  /// Distance jusqu'à l'emprise publiée, en mètres : 0 à l'intérieur d'un
+  /// polygone, sinon la distance au bord le plus proche. Sans emprise
+  /// publiée, c'est la distance au point central — qui peut être loin du
+  /// bord réel d'un marché de plusieurs centaines de mètres.
+  double distanceToFootprint(LatLng origin) {
+    if (footprint.isEmpty) return distanceTo(origin);
+    var best = double.infinity;
+    for (final ring in footprint) {
+      final distance = _distanceToRing(origin, ring);
+      if (distance < best) best = distance;
+    }
+    return best.isFinite ? best : distanceTo(origin);
+  }
 
   /// Vrai si le marché se tient ce jour (1 = lundi … 7 = dimanche).
   bool isHeldOn(int weekday) => weekdays.contains(weekday);
@@ -732,7 +753,67 @@ class StreetMarket {
         record['h_deb_dim'],
         record['h_fin_dim'],
       ),
+      footprint: _polygonRings(record['geo_shape']),
     );
+  }
+
+  /// Forme compacte gardée sur l'appareil avec la voiture garée : de quoi
+  /// recalculer le prochain créneau sans rien redemander. L'emprise n'est
+  /// pas conservée : la distance à la voiture est mesurée une fois, au
+  /// moment de se garer.
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'position': [_round6(position.latitude), _round6(position.longitude)],
+    'weekdays': weekdays.toList()..sort(),
+    if (weekdayHours case final hours?)
+      'weekdayHours': [hours.startMinutes, hours.endMinutes],
+    if (saturdayHours case final hours?)
+      'saturdayHours': [hours.startMinutes, hours.endMinutes],
+    if (sundayHours case final hours?)
+      'sundayHours': [hours.startMinutes, hours.endMinutes],
+  };
+
+  /// Jamais d'exception : une donnée malformée donne `null`.
+  static StreetMarket? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final id = _text(raw['id']);
+    final name = _text(raw['name']);
+    final position = _storedPoint(raw['position']);
+    if (id == null || name == null || position == null) return null;
+    final rawWeekdays = raw['weekdays'];
+    return StreetMarket(
+      id: id,
+      name: name,
+      position: position,
+      weekdays: Set.unmodifiable({
+        if (rawWeekdays is List)
+          for (final day in rawWeekdays)
+            if (day is int && day >= 1 && day <= 7) day,
+      }),
+      weekdayHours: _storedHours(raw['weekdayHours']),
+      saturdayHours: _storedHours(raw['saturdayHours']),
+      sundayHours: _storedHours(raw['sundayHours']),
+    );
+  }
+
+  static MarketHours? _storedHours(Object? raw) {
+    if (raw is! List || raw.length != 2) return null;
+    final start = raw[0];
+    final end = raw[1];
+    if (start is! int || end is! int) return null;
+    if (start < 0 || end > 24 * 60 || end <= start) return null;
+    return MarketHours(startMinutes: start, endMinutes: end);
+  }
+
+  static LatLng? _storedPoint(Object? raw) {
+    if (raw is! List || raw.length != 2) return null;
+    final latitude = _number(raw[0]);
+    final longitude = _number(raw[1]);
+    if (latitude == null || longitude == null) return null;
+    if (latitude < -90 || latitude > 90) return null;
+    if (longitude < -180 || longitude > 180) return null;
+    return LatLng(latitude, longitude);
   }
 }
 
@@ -1014,6 +1095,81 @@ bool? _flag(Object? raw) {
     '0' || 'non' || 'false' || 'faux' => false,
     _ => null,
   };
+}
+
+double _round6(double value) => (value * 1e6).roundToDouble() / 1e6;
+
+/// Contours extérieurs d'un Polygon ou MultiPolygon GeoJSON (objet Feature
+/// d'Opendatasoft ou géométrie nue). Les trous sont ignorés : pour savoir si
+/// une voiture est près d'un marché, l'enveloppe suffit. Liste vide si la
+/// forme manque ou n'est pas surfacique.
+List<List<LatLng>> _polygonRings(Object? raw) {
+  if (raw is! Map) return const [];
+  final geometry = raw['geometry'] is Map ? raw['geometry'] as Map : raw;
+  final coordinates = geometry['coordinates'];
+  if (coordinates is! List) return const [];
+  final polygons = switch (geometry['type']) {
+    'Polygon' => [coordinates],
+    'MultiPolygon' => coordinates,
+    _ => const <Object?>[],
+  };
+  final rings = <List<LatLng>>[];
+  for (final polygon in polygons) {
+    if (polygon is! List || polygon.isEmpty) continue;
+    final outer = polygon.first;
+    if (outer is! List) continue;
+    final ring = <LatLng>[];
+    for (final pair in outer) {
+      if (pair is! List || pair.length < 2) continue;
+      final longitude = _number(pair[0]);
+      final latitude = _number(pair[1]);
+      if (latitude == null || longitude == null) continue;
+      if (latitude < -90 || latitude > 90) continue;
+      if (longitude < -180 || longitude > 180) continue;
+      ring.add(LatLng(latitude, longitude));
+    }
+    if (ring.length >= 3) rings.add(List.unmodifiable(ring));
+  }
+  return List.unmodifiable(rings);
+}
+
+/// Distance en mètres de [origin] au polygone [ring] : 0 à l'intérieur.
+///
+/// Le calcul se fait dans un plan local centré sur [origin] (projection
+/// équirectangulaire), exact au mètre près à l'échelle d'un quartier.
+double _distanceToRing(LatLng origin, List<LatLng> ring) {
+  if (ring.length < 3) return double.infinity;
+  const metersPerDegree = 111320.0;
+  final scaleX = metersPerDegree * math.cos(origin.latitude * math.pi / 180);
+  final xs = <double>[];
+  final ys = <double>[];
+  for (final point in ring) {
+    xs.add((point.longitude - origin.longitude) * scaleX);
+    ys.add((point.latitude - origin.latitude) * metersPerDegree);
+  }
+  var inside = false;
+  var best = double.infinity;
+  for (var i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    final ax = xs[j];
+    final ay = ys[j];
+    final bx = xs[i];
+    final by = ys[i];
+    // Lancer de rayon vers l'est depuis l'origine (0, 0).
+    if ((ay > 0) != (by > 0) && (bx - ax) * (0 - ay) / (by - ay) + ax > 0) {
+      inside = !inside;
+    }
+    final dx = bx - ax;
+    final dy = by - ay;
+    final lengthSquared = dx * dx + dy * dy;
+    final t = lengthSquared == 0
+        ? 0.0
+        : ((-ax * dx - ay * dy) / lengthSquared).clamp(0.0, 1.0);
+    final px = ax + t * dx;
+    final py = ay + t * dy;
+    final distance = math.sqrt(px * px + py * py);
+    if (distance < best) best = distance;
+  }
+  return inside ? 0 : best;
 }
 
 /// Point `{lon, lat}` d'Opendatasoft (tolère aussi un Point GeoJSON).

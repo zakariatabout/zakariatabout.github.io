@@ -34,15 +34,29 @@ import UserNotifications
   }
 }
 
-/// Rappels de fin de stationnement : notifications LOCALES, programmées sur
+/// Rappels de stationnement : notifications LOCALES, programmées sur
 /// l'appareil. Aucun serveur, aucun jeton de notification distante.
 ///
+/// Deux familles indépendantes : la fin du ticket (bientôt, puis terminé) et
+/// le rappel « marché » la veille d'un marché proche de la voiture.
+///
 /// Canal `parkradar/reminders` :
-///  - `schedule` { items: [{ id, title, body, at (ms depuis 1970) }] } → Bool
-///    (faux si l'utilisateur refuse les notifications) ;
-///  - `cancel` → retire les rappels en attente et déjà affichés.
+///  - `schedule` { items: [{ id, title, body, at (ms depuis 1970) }],
+///    replace: [id] } → Bool (faux si l'utilisateur refuse les
+///    notifications) ; `replace` liste les rappels en attente à retirer
+///    avant de programmer (par défaut : ceux du ticket) ;
+///  - `cancel` { ids: [id] } → retire ces rappels, en attente et déjà
+///    affichés (par défaut : ceux du ticket).
 enum ParkingReminders {
-  static let identifiers = ["parkradar.reminder.soon", "parkradar.reminder.end"]
+  static let ticketIdentifiers = ["parkradar.reminder.soon", "parkradar.reminder.end"]
+  static let marketIdentifiers = ["parkradar.market.eve"]
+  static let identifiers = ticketIdentifiers + marketIdentifiers
+
+  /// Ne garde que des identifiants connus ; sans liste, ceux du ticket.
+  private static func known(_ raw: Any?) -> [String] {
+    guard let list = raw as? [String] else { return ticketIdentifiers }
+    return list.filter { identifiers.contains($0) }
+  }
 
   static func register(with messenger: FlutterBinaryMessenger) {
     let channel = FlutterMethodChannel(
@@ -59,12 +73,13 @@ enum ParkingReminders {
             FlutterError(code: "bad_arguments", message: "items manquant", details: nil))
           return
         }
+        let replaced = known(arguments["replace"])
         center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
           guard granted else {
             DispatchQueue.main.async { result(false) }
             return
           }
-          center.removePendingNotificationRequests(withIdentifiers: identifiers)
+          center.removePendingNotificationRequests(withIdentifiers: replaced)
           let now = Date().timeIntervalSince1970
           for item in items {
             guard
@@ -93,8 +108,9 @@ enum ParkingReminders {
           DispatchQueue.main.async { result(true) }
         }
       case "cancel":
-        center.removePendingNotificationRequests(withIdentifiers: identifiers)
-        center.removeDeliveredNotifications(withIdentifiers: identifiers)
+        let cancelled = known((call.arguments as? [String: Any])?["ids"])
+        center.removePendingNotificationRequests(withIdentifiers: cancelled)
+        center.removeDeliveredNotifications(withIdentifiers: cancelled)
         result(nil)
       default:
         result(FlutterMethodNotImplemented)
