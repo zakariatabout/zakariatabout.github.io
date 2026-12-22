@@ -189,8 +189,10 @@ void main() {
     expect(calls, greaterThanOrEqualTo(2));
     expect(maxInFlight, 1);
     await subscription.cancel();
-    final callsAtCancel = calls;
+    // La demande déjà partie se termine ; aucune autre ne la suit.
     await Future<void>.delayed(const Duration(milliseconds: 15));
+    final callsAtCancel = calls;
+    await Future<void>.delayed(const Duration(milliseconds: 30));
     expect(calls, callsAtCancel);
     service.close();
   });

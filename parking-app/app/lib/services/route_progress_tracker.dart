@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:latlong2/latlong.dart';
 
+import '../models/street_segment.dart';
 import 'routing_service.dart';
 
 class RouteProgressSnapshot {
@@ -50,6 +51,16 @@ class RouteProgressSnapshot {
   bool get isOnRoute => distanceToRouteMeters <= 35;
 }
 
+/// Portion d'un itinéraire, entre deux abscisses.
+class RouteStretch {
+  const RouteStretch(this.fromMeters, this.toMeters);
+
+  final double fromMeters;
+  final double toMeters;
+
+  double get meters => toMeters - fromMeters;
+}
+
 /// Suit une position par projection sur la géométrie OSRM.
 ///
 /// La progression reste monotone : un saut GPS après une manœuvre fait avancer
@@ -59,10 +70,13 @@ class RouteProgressSnapshot {
 /// décalée ou qu'un échantillon manque au niveau d'un virage.
 class RouteProgressTracker {
   RouteProgressTracker({
-    this.maneuverAdvanceMeters = 35,
+    this.maneuverAdvanceMeters = 8,
     this.allowedBacktrackMeters = 30,
   });
 
+  /// Une manœuvre est faite quand on en est à moins que cette distance : assez
+  /// pour le bruit d'un GPS et sa cadence, trop peu pour annoncer la suivante
+  /// avant d'avoir tourné.
   final double maneuverAdvanceMeters;
   final double allowedBacktrackMeters;
 
@@ -99,6 +113,101 @@ class RouteProgressTracker {
     if (snapped == null || points.length < 2) return points;
     final next = (snapshot.segmentIndex + 1).clamp(0, points.length - 1);
     return [snapped, ...points.sublist(next)];
+  }
+
+  /// Écart entre l'itinéraire et l'axe d'une rue qu'il emprunte.
+  static const _streetCorridorMeters = 20.0;
+  static const _sampleMeters = 5.0;
+
+  /// Au-delà, l'itinéraire ne dessert pas la rue : elle n'est pas ouverte aux
+  /// voitures, par exemple.
+  static const _servedWithinMeters = 60.0;
+
+  /// Portion de l'itinéraire dans chacune des [streets], parcourues dans cet
+  /// ordre ; `null` pour une rue où il ne passe pas.
+  List<RouteStretch?> stretchesAlong(
+    DrivingRoute route,
+    Iterable<StreetSegment> streets,
+  ) {
+    if (!identical(_route, route)) _resetForRoute(route);
+    if (route.points.length < 2) return [for (final _ in streets) null];
+    final samples = [
+      for (var along = 0.0; along <= _cumulative.last; along += _sampleMeters)
+        (meters: along, position: _locate(route.points, along)!.position),
+    ];
+    final stretches = <RouteStretch?>[];
+    var reached = 0.0;
+    for (final street in streets) {
+      final stretch =
+          _stretchIn(
+            street,
+            samples.skipWhile((sample) => sample.meters < reached),
+          ) ??
+          _stretchBeside(street, route.points, after: reached);
+      stretches.add(stretch);
+      if (stretch != null) reached = stretch.toMeters;
+    }
+    return stretches;
+  }
+
+  /// Premier passage par le milieu de la rue, celui par où l'itinéraire a été
+  /// demandé ; à défaut, le plus long. Couper la rue par le travers n'en est
+  /// pas un.
+  static RouteStretch? _stretchIn(
+    StreetSegment street,
+    Iterable<({double meters, LatLng position})> samples,
+  ) {
+    final middle = street.midpoint;
+    final passages = <({RouteStretch stretch, bool middle})>[];
+    double? from;
+    var to = 0.0;
+    var passesMiddle = false;
+    void leave() {
+      if (from case final start?
+          when to - start > 2.2 * _streetCorridorMeters) {
+        passages.add((stretch: RouteStretch(start, to), middle: passesMiddle));
+      }
+      from = null;
+      passesMiddle = false;
+    }
+
+    for (final (:meters, :position) in samples) {
+      if (street.distanceTo(position) > _streetCorridorMeters) {
+        leave();
+        continue;
+      }
+      from ??= meters;
+      to = meters;
+      passesMiddle |= _distance(position, middle) <= _streetCorridorMeters;
+    }
+    leave();
+
+    final main = passages.where((passage) => passage.middle).firstOrNull;
+    if (main != null || passages.isEmpty) return main?.stretch;
+    return passages
+        .map((passage) => passage.stretch)
+        .reduce((a, b) => b.meters > a.meters ? b : a);
+  }
+
+  /// Portion la plus proche du milieu de la rue, quand ses places sont loin
+  /// de la chaussée (grand boulevard, contre-allée).
+  RouteStretch? _stretchBeside(
+    StreetSegment street,
+    List<LatLng> points, {
+    required double after,
+  }) {
+    final middle = _project(
+      points,
+      street.midpoint,
+      minimumAlongMeters: after,
+      referenceAlongMeters: after,
+    );
+    if (middle.distanceToRouteMeters > _servedWithinMeters) return null;
+    final reach = street.lengthMeters / 2;
+    return RouteStretch(
+      math.max(after, middle.alongRouteMeters - reach),
+      math.max(after, middle.alongRouteMeters + reach),
+    );
   }
 
   RouteProgressSnapshot update(DrivingRoute route, LatLng position) {
@@ -293,11 +402,13 @@ class RouteProgressTracker {
       final distanceSquared = qx * qx + qy * qy;
       final distanceMeters = math.sqrt(distanceSquared);
       final bestDistanceMeters = math.sqrt(bestDistanceSquared);
-      final referenceDelta = (projectedAlong - referenceAlongMeters).abs();
       // Aux croisements et au point commun d'une boucle, plusieurs segments
       // peuvent être presque équidistants. On choisit alors l'abscisse la plus
       // proche de la progression connue au lieu de sauter arbitrairement vers
-      // la fin de l'itinéraire.
+      // la fin de l'itinéraire. Reculer est moins plausible qu'avancer : après
+      // un demi-tour, l'aller et le retour se superposent.
+      final advance = projectedAlong - referenceAlongMeters;
+      final referenceDelta = advance >= 0 ? advance : -3 * advance;
       final clearlyCloser = distanceMeters + 8 < bestDistanceMeters;
       final sameCorridor =
           (distanceMeters - bestDistanceMeters).abs() <= 8 &&

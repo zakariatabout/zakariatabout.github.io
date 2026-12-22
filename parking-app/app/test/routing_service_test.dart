@@ -7,8 +7,109 @@ import 'package:latlong2/latlong.dart';
 import 'package:parking_app/services/network_client.dart';
 import 'package:parking_app/services/routing_service.dart';
 
+/// Réponse d'un serveur OSRM : une étape par manœuvre, 80 m et 20 s chacune.
+String _routeBody(
+  List<LatLng> waypoints,
+  Iterable<Map<String, Object?>> maneuvers, {
+  List<String> names = const [],
+}) => jsonEncode({
+  'routes': [
+    {
+      'duration': 90,
+      'distance': 420,
+      'geometry': {
+        'coordinates': [
+          for (final point in waypoints) [point.longitude, point.latitude],
+        ],
+      },
+      'legs': [
+        {
+          'steps': [
+            for (final (index, maneuver) in maneuvers.indexed)
+              {
+                'duration': 20,
+                'distance': 80,
+                'name': names.elementAtOrNull(index) ?? '',
+                'maneuver': {
+                  ...maneuver,
+                  'location': [
+                    waypoints.first.longitude,
+                    waypoints.first.latitude,
+                  ],
+                },
+              },
+          ],
+        },
+      ],
+    },
+  ],
+});
+
 void main() {
   const waypoints = [LatLng(48.8566, 2.3522), LatLng(48.8570, 2.3540)];
+
+  test(
+    'un tour ne compte qu’une arrivée, et va au bout de chaque rue',
+    () async {
+      late Map<String, String> asked;
+      final service = RoutingService(
+        endpoint: 'https://routing.example.test/route/v1/driving',
+        client: MockClient((request) async {
+          asked = request.url.queryParameters;
+          return http.Response(
+            _routeBody(waypoints, const [
+              {'type': 'depart'},
+              {'type': 'arrive'},
+            ]),
+            200,
+          );
+        }),
+      );
+
+      await service.routeOrThrow([...waypoints, ...waypoints, waypoints.first]);
+      expect(asked['waypoints'], '0;4');
+      expect(asked['continue_straight'], 'true');
+
+      await service.routeOrThrow(waypoints);
+      expect(asked['waypoints'], '0;1');
+    },
+  );
+
+  test('une rue qui change de nom n’est pas une manœuvre', () async {
+    final service = RoutingService(
+      endpoint: 'https://routing.example.test/route/v1/driving',
+      client: MockClient(
+        (request) async => http.Response(
+          _routeBody(
+            waypoints,
+            const [
+              {'type': 'depart'},
+              {'type': 'turn', 'modifier': 'right'},
+              // La rue tourne d'elle-même : on ne peut que la suivre.
+              {'type': 'new name', 'modifier': 'left'},
+              {'type': 'notification', 'modifier': 'straight'},
+              {'type': 'continue', 'modifier': 'left'},
+              {'type': 'arrive'},
+            ],
+            names: const ['Rue A', 'Rue B', 'Rue C', 'Rue C', 'Rue C'],
+          ),
+          200,
+        ),
+      ),
+    );
+
+    final steps = (await service.routeOrThrow(waypoints))!.steps;
+
+    expect(steps.map((step) => step.instruction), [
+      'Démarrez sur Rue A',
+      'Tournez à droite sur Rue B',
+      'Tournez à gauche sur Rue C',
+      'Vous êtes arrivé',
+    ]);
+    expect(steps[1].distanceMeters, 240);
+    expect(steps[1].durationSeconds, 60);
+    expect(steps[2].distanceMeters, 80);
+  });
 
   test('demande et parse les étapes OSRM sans casser DrivingRoute', () async {
     late Uri requestedUri;
@@ -83,43 +184,16 @@ void main() {
         endpoint: 'https://routing.example.test/route/v1/driving',
         client: MockClient(
           (request) async => http.Response(
-            jsonEncode({
-              'routes': [
+            _routeBody(waypoints, [
+              for (final (type, modifier, before, after) in maneuvers)
                 {
-                  'duration': 90,
-                  'distance': 420,
-                  'geometry': {
-                    'coordinates': [
-                      for (final point in waypoints)
-                        [point.longitude, point.latitude],
-                    ],
-                  },
-                  'legs': [
-                    {
-                      'steps': [
-                        for (final (type, modifier, before, after) in maneuvers)
-                          {
-                            'duration': 20,
-                            'distance': 80,
-                            'name': '',
-                            'maneuver': {
-                              'type': type,
-                              'modifier': modifier,
-                              'exit': 6,
-                              'bearing_before': before,
-                              'bearing_after': after,
-                              'location': [
-                                waypoints.first.longitude,
-                                waypoints.first.latitude,
-                              ],
-                            },
-                          },
-                      ],
-                    },
-                  ],
+                  'type': type,
+                  'modifier': modifier,
+                  'exit': 6,
+                  'bearing_before': before,
+                  'bearing_after': after,
                 },
-              ],
-            }),
+            ]),
             200,
           ),
         ),

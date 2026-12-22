@@ -621,6 +621,128 @@ void main() {
     map.dispose();
   });
 
+  group('recalcul en cours de tour', () {
+    const step = 0.002; // ~220 m entre deux rues
+    late DateTime now;
+    late List<List<LatLng>> routed;
+    late ParkingMapController map;
+
+    LatLng north(int rank) =>
+        LatLng(firstPoint.latitude + rank * step, firstPoint.longitude);
+
+    Future<void> startTour() async {
+      now = DateTime(2026, 7, 15, 12);
+      routed = [];
+      map = controller(
+        segments: (_) async => [
+          for (var rank = 0; rank < 4; rank++) candidate(rank + 1, north(rank)),
+        ],
+        spots: (_) async => [
+          for (var rank = 0; rank < 4; rank++) eligibleSpot(north(rank)),
+        ],
+        route: (waypoints) async {
+          routed.add(List.of(waypoints));
+          return DrivingRoute(
+            points: waypoints,
+            durationSeconds: 180,
+            distanceMeters: 900,
+          );
+        },
+        clock: () => now,
+      );
+      await map.selectDestination(
+        GeocodingResult(displayName: 'Rue test, Paris', location: firstPoint),
+      );
+      expect(
+        await map.startGuidance(
+          LatLng(firstPoint.latitude, firstPoint.longitude - step),
+        ),
+        isTrue,
+      );
+      expect(map.state.loop!.orderedSegments.length, greaterThan(2));
+    }
+
+    /// Trois mesures GPS à [position], [after] le dernier itinéraire.
+    Future<void> strayTo(LatLng position, {Duration? after}) async {
+      now = now.add(after ?? const Duration(seconds: 11));
+      for (var sample = 0; sample < 3; sample++) {
+        map.updateUserPosition(position);
+      }
+      await Future<void>.delayed(Duration.zero);
+    }
+
+    tearDown(() => map.dispose());
+
+    test('ne renvoie pas aux rues déjà faites', () async {
+      await startTour();
+      final stops = [
+        for (final stop in map.state.loop!.orderedSegments)
+          stop.segment.midpoint,
+      ];
+      expect(routed.single, containsAllInOrder(stops));
+      expect(map.state.routeFirstStop, 0);
+
+      // Les deux premières rues sont faites ; le conducteur dévie tout près de
+      // la première.
+      map.searchedStops = 2;
+      final astray = LatLng(
+        stops.first.latitude,
+        stops.first.longitude + 0.0012,
+      );
+      await strayTo(astray);
+
+      expect(routed, hasLength(2));
+      expect(routed.last.first, astray);
+      expect(routed.last, isNot(contains(stops[0])));
+      expect(routed.last, isNot(contains(stops[1])));
+      expect(map.state.routeFirstStop, greaterThanOrEqualTo(2));
+      expect(routed.last.last, firstPoint);
+    });
+
+    test('toutes les rues faites, il ne reste que la destination', () async {
+      await startTour();
+      map.searchedStops = map.state.loop!.orderedSegments.length;
+      await strayTo(LatLng(firstPoint.latitude, firstPoint.longitude + 0.004));
+
+      expect(routed.last, hasLength(2));
+      expect(routed.last.last, firstPoint);
+    });
+
+    test('un nouveau tour repart de la première rue', () async {
+      await startTour();
+      map.searchedStops = 3;
+      await map.startGuidance(north(0));
+
+      expect(map.searchedStops, 0);
+      expect(map.state.routeFirstStop, 0);
+      expect(routed.last, hasLength(routed.first.length));
+    });
+
+    test('vient vite, puis s’espace loin de toute route', () async {
+      await startTour();
+      // L'itinéraire part de la position, mais le conducteur s'en éloigne à
+      // chaque fois : une grande cour, par exemple.
+      var away = 0.004;
+      LatLng further() =>
+          LatLng(firstPoint.latitude, firstPoint.longitude + (away += 0.004));
+
+      await strayTo(further(), after: const Duration(seconds: 9));
+      expect(routed, hasLength(1), reason: 'pas avant dix secondes');
+      await strayTo(further(), after: const Duration(seconds: 2));
+      expect(routed, hasLength(2));
+
+      await strayTo(further(), after: const Duration(seconds: 11));
+      expect(routed, hasLength(2), reason: 'l’attente a doublé');
+      await strayTo(further(), after: const Duration(seconds: 10));
+      expect(routed, hasLength(3));
+
+      // De retour sur la route, le recalcul redevient rapide.
+      map.updateUserPosition(routed.last[1]);
+      await strayTo(further(), after: const Duration(seconds: 11));
+      expect(routed, hasLength(4));
+    });
+  });
+
   test(
     'un retour sur l itinéraire remet le compteur d écarts à zéro',
     () async {

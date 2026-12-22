@@ -21,7 +21,6 @@ import 'package:parking_app/services/parking_session_store.dart';
 import 'package:parking_app/services/parking_timer_store.dart';
 import 'package:parking_app/services/routing_service.dart';
 import 'package:parking_app/services/saved_places_store.dart';
-import 'package:parking_app/services/voice_guidance_service.dart';
 import 'package:parking_app/widgets/park_curb_spots.dart';
 import 'package:parking_app/widgets/park_nav_banner.dart';
 import 'package:parking_app/widgets/park_nav_bottom_bar.dart';
@@ -29,19 +28,11 @@ import 'package:parking_app/widgets/park_place_rows.dart';
 import 'package:parking_app/widgets/widgets.dart';
 
 import 'support/osm.dart';
+import 'support/speech.dart';
 import 'support/world.dart';
 
 /// Gestes sur la carte, avec la vraie réponse enregistrée de Berlin.
 const _distance = Distance();
-
-class _Silent implements SpeechEngine {
-  @override
-  Future<void> speak(String text) async {}
-  @override
-  Future<void> stop() async {}
-  @override
-  Future<void> dispose() async {}
-}
 
 class _NoGps implements LocationService {
   @override
@@ -183,7 +174,7 @@ Future<void> _pump(
         controller: map,
         locationService: location ?? _NoGps(),
         parkingSessionStore: _Session(parked),
-        speechEngine: _Silent(),
+        speechEngine: RecordingSpeech(),
         timerStore: InMemoryParkingTimerStore(),
         reminderScheduler: const NoopParkingReminderScheduler(),
         settingsStore: InMemoryAppSettingsStore(

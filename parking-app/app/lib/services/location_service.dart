@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -85,6 +86,29 @@ abstract interface class QuietLocation {
   Future<LatLng?> lastKnown();
 }
 
+/// Réglages du GPS pendant le guidage : une mesure par seconde, même à
+/// l'arrêt.
+///
+/// Android n'en livre sinon qu'une toutes les cinq secondes, soit 70 m à
+/// 50 km/h : un virage serait annoncé trop tard. Et sans mesure à l'arrêt, le
+/// compteur garderait la vitesse d'avant le feu rouge.
+@visibleForTesting
+LocationSettings drivingLocationSettings(TargetPlatform platform) {
+  return switch (platform) {
+    TargetPlatform.android => AndroidSettings(
+      accuracy: LocationAccuracy.high,
+      intervalDuration: const Duration(seconds: 1),
+    ),
+    TargetPlatform.iOS || TargetPlatform.macOS => AppleSettings(
+      accuracy: LocationAccuracy.bestForNavigation,
+      activityType: ActivityType.automotiveNavigation,
+      // La position n'est lue que l'app à l'écran.
+      allowBackgroundLocationUpdates: false,
+    ),
+    _ => const LocationSettings(accuracy: LocationAccuracy.high),
+  };
+}
+
 class DeviceLocationService implements LocationService, QuietLocation {
   const DeviceLocationService();
 
@@ -162,10 +186,10 @@ class DeviceLocationService implements LocationService, QuietLocation {
   @override
   Stream<LocationSample> watch() {
     return Geolocator.getPositionStream(
-      locationSettings: const LocationSettings(
-        accuracy: LocationAccuracy.high,
-        distanceFilter: 8,
-      ),
+      // Un navigateur donne déjà ses mesures dès qu'il les a.
+      locationSettings: kIsWeb
+          ? const LocationSettings(accuracy: LocationAccuracy.high)
+          : drivingLocationSettings(defaultTargetPlatform),
     ).map(
       (position) => LocationSample(
         position: LatLng(position.latitude, position.longitude),

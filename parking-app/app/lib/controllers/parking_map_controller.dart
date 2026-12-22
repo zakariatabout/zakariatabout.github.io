@@ -77,6 +77,7 @@ class ParkingMapState {
     this.loop,
     this.isTourPending = false,
     this.route,
+    this.routeFirstStop = 0,
     this.place,
     this.curbSpots = const [],
     this.coverage = StreetRulesCoverage.none,
@@ -120,6 +121,10 @@ class ParkingMapState {
   /// Vrai tant que [loop] ignore les temps de conduite réels : il va changer.
   final bool isTourPending;
   final DrivingRoute? route;
+
+  /// Rang, dans [loop], de la première rue que [route] dessert : un recalcul
+  /// en cours de tour ne repasse pas par les rues déjà faites.
+  final int routeFirstStop;
 
   /// Ville de la destination : son heure, et la source de ses règles.
   final PlaceContext? place;
@@ -249,6 +254,7 @@ class ParkingMapState {
     Object? loop = _unset,
     bool? isTourPending,
     Object? route = _unset,
+    int? routeFirstStop,
     List<ParkingSpot>? curbSpots,
     StreetRulesCoverage? coverage,
     Object? legalDataAsOf = _unset,
@@ -294,6 +300,7 @@ class ParkingMapState {
       eligibility: eligibility ?? this.eligibility,
       loop: loop == _unset ? this.loop : loop as SearchLoop?,
       route: route == _unset ? this.route : route as DrivingRoute?,
+      routeFirstStop: routeFirstStop ?? this.routeFirstStop,
       place: place,
       curbSpots: curbSpots ?? this.curbSpots,
       coverage: coverage ?? this.coverage,
@@ -1084,6 +1091,7 @@ class ParkingMapController extends ChangeNotifier {
   }
 
   Future<bool> startGuidance(LatLng origin) {
+    searchedStops = 0;
     return _loadRoute(origin: origin, targetPhase: ParkingMapPhase.guiding);
   }
 
@@ -1126,6 +1134,7 @@ class ParkingMapController extends ChangeNotifier {
 
   void stopGuidance() {
     _routeGeneration++;
+    _rerouteDelay = _shortestRerouteDelay;
     _emit(
       _state.copyWith(
         phase: _state.destination == null
@@ -1139,10 +1148,14 @@ class ParkingMapController extends ChangeNotifier {
     );
   }
 
+  /// Nombre de rues du tour où le conducteur a déjà cherché : un recalcul ne
+  /// l'y renvoie pas.
+  int searchedStops = 0;
+
   Future<bool> _loadRoute({
     required LatLng? origin,
     required ParkingMapPhase targetPhase,
-    bool resumeFromNearestSegment = false,
+    bool resume = false,
   }) async {
     final loop = _state.loop;
     final destination = _state.destination;
@@ -1159,22 +1172,24 @@ class ParkingMapController extends ChangeNotifier {
     final generation = ++_routeGeneration;
     _emit(_state.copyWith(routing: true, notice: null));
     final planGeneration = _planGeneration;
-    var orderedSegments = loop.orderedSegments;
-    if (resumeFromNearestSegment && orderedSegments.length > 1) {
-      var nearestIndex = 0;
-      var nearestDistance = double.infinity;
-      for (var index = 0; index < orderedSegments.length; index++) {
-        final distance = orderedSegments[index].segment.distanceTo(origin);
-        if (distance < nearestDistance) {
-          nearestDistance = distance;
-          nearestIndex = index;
+    final stops = loop.orderedSegments;
+    var firstStop = 0;
+    if (resume) {
+      // Reprise à la plus proche des rues qui restent : dévier du tour, c'est
+      // souvent en avoir sauté une.
+      firstStop = searchedStops.clamp(0, stops.length);
+      var nearest = double.infinity;
+      for (var index = firstStop; index < stops.length; index++) {
+        final distance = stops[index].segment.distanceTo(origin);
+        if (distance < nearest) {
+          nearest = distance;
+          firstStop = index;
         }
       }
-      orderedSegments = orderedSegments.sublist(nearestIndex);
     }
     final waypoints = <LatLng>[
       origin,
-      for (final segment in orderedSegments) segment.segment.midpoint,
+      for (final stop in stops.skip(firstStop)) stop.segment.midpoint,
       destination,
     ];
     final result = await _capture(() => _fetchRoute(waypoints));
@@ -1202,6 +1217,7 @@ class ParkingMapController extends ChangeNotifier {
       _state.copyWith(
         phase: targetPhase,
         route: result.value,
+        routeFirstStop: firstStop,
         routing: false,
         directTarget: null,
         directTargetLabel: null,
@@ -1215,14 +1231,18 @@ class ParkingMapController extends ChangeNotifier {
   static const _offRouteSamplesRequired = 3;
   int _consecutiveOffRouteSamples = 0;
 
+  /// Attente entre deux recalculs. Elle s'allonge tant que le conducteur reste
+  /// loin de toute route (parking, cour) : répéter la demande n'y changerait
+  /// rien.
+  static const _shortestRerouteDelay = Duration(seconds: 10);
+  static const _longestRerouteDelay = Duration(minutes: 2);
+  Duration _rerouteDelay = _shortestRerouteDelay;
+
   void _maybeReroute(LatLng position, {double? accuracyMeters}) {
     final lastAt = _lastRouteAt;
     final route = _state.route;
     if (_state.routing || lastAt == null || route == null) return;
-    final elapsed = _clock().difference(lastAt);
-    if (elapsed < const Duration(seconds: 30) || route.points.length < 2) {
-      return;
-    }
+    if (route.points.length < 2) return;
     final routeGeometry = StreetSegment(
       id: -1,
       name: 'Itinéraire actif',
@@ -1237,11 +1257,19 @@ class ParkingMapController extends ChangeNotifier {
         : math.max(baseThreshold, accuracyMeters * 2.5);
     if (routeGeometry.distanceTo(position) < threshold) {
       _consecutiveOffRouteSamples = 0;
+      _rerouteDelay = _shortestRerouteDelay;
       return;
     }
     _consecutiveOffRouteSamples++;
-    if (_consecutiveOffRouteSamples < _offRouteSamplesRequired) return;
+    if (_consecutiveOffRouteSamples < _offRouteSamplesRequired ||
+        _clock().difference(lastAt) < _rerouteDelay) {
+      return;
+    }
     _consecutiveOffRouteSamples = 0;
+    _rerouteDelay *= 2;
+    if (_rerouteDelay > _longestRerouteDelay) {
+      _rerouteDelay = _longestRerouteDelay;
+    }
     final directTarget = _state.directTarget;
     if (directTarget != null) {
       unawaited(
@@ -1257,7 +1285,7 @@ class ParkingMapController extends ChangeNotifier {
       _loadRoute(
         origin: position,
         targetPhase: ParkingMapPhase.guiding,
-        resumeFromNearestSegment: true,
+        resume: true,
       ),
     );
   }

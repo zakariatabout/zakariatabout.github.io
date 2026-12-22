@@ -1,113 +1,303 @@
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:parking_app/services/route_progress_tracker.dart';
 import 'package:parking_app/services/routing_service.dart';
 import 'package:parking_app/services/voice_guidance_service.dart';
 
-class _RecordingEngine implements SpeechEngine {
-  final List<String> spoken = [];
-  int stops = 0;
+import 'support/speech.dart';
 
-  @override
-  Future<void> speak(String text) async => spoken.add(text);
+RouteProgressSnapshot snapshot(double toManeuver) => RouteProgressSnapshot(
+  alongRouteMeters: 100,
+  distanceToRouteMeters: 3,
+  stepIndex: 1,
+  distanceToNextManeuverMeters: toManeuver,
+  remainingRouteMeters: 500,
+  remainingDurationSeconds: 120,
+);
 
-  @override
-  Future<void> stop() async => stops++;
-
-  @override
-  Future<void> dispose() async {}
-}
-
-RouteProgressSnapshot snapshot(double toManeuver, {int stepIndex = 0}) =>
-    RouteProgressSnapshot(
-      alongRouteMeters: 100,
-      distanceToRouteMeters: 3,
-      stepIndex: stepIndex,
-      distanceToNextManeuverMeters: toManeuver,
-      remainingRouteMeters: 500,
-      remainingDurationSeconds: 120,
-    );
-
-RouteStep step(String instruction) => RouteStep(
+RouteStep step(
+  String instruction, {
+  String maneuver = 'turn:right',
+  double distance = 200,
+}) => RouteStep(
   instruction: instruction,
-  maneuver: 'turn:right',
+  maneuver: maneuver,
   location: const LatLng(48.8566, 2.3522),
   durationSeconds: 30,
-  distanceMeters: 200,
+  distanceMeters: distance,
 );
 
 void main() {
-  test('annonce chaque palier une seule fois, dans l ordre', () async {
-    final engine = _RecordingEngine();
-    final voice = VoiceGuidanceService(engine: engine);
-    final turn = step('Tournez à droite sur Rue Oberkampf');
+  late RecordingSpeech engine;
+  late VoiceGuidanceService voice;
 
-    await voice.onProgress(snapshot(600), turn); // trop loin : rien
-    await voice.onProgress(snapshot(390), turn); // palier 400
-    await voice.onProgress(snapshot(360), turn); // déjà annoncé
-    await voice.onProgress(snapshot(110), turn); // palier 120
-    await voice.onProgress(snapshot(20), turn); // palier 30 : ordre direct
-
-    expect(engine.spoken, [
-      'Dans 400 mètres, tournez à droite sur Rue Oberkampf',
-      'Dans 100 mètres, tournez à droite sur Rue Oberkampf',
-      'Tournez à droite sur Rue Oberkampf',
-    ]);
+  setUp(() {
+    engine = RecordingSpeech();
+    voice = VoiceGuidanceService(engine: engine);
   });
 
-  test(
-    'arriver directement sous un palier saute les paliers supérieurs',
-    () async {
-      final engine = _RecordingEngine();
-      final voice = VoiceGuidanceService(engine: engine);
+  group('paliers', () {
+    test('chaque palier une seule fois, dans l’ordre', () async {
+      final turn = step('Tournez à droite sur Rue Oberkampf');
+
+      await voice.onProgress(snapshot(600), turn); // trop loin : rien
+      await voice.onProgress(snapshot(390), turn); // palier 400
+      await voice.onProgress(snapshot(360), turn); // déjà annoncé
+      await voice.onProgress(snapshot(110), turn); // palier 120
+      await voice.onProgress(snapshot(20), turn); // palier 30 : ordre direct
+      await voice.onProgress(snapshot(5), turn);
+
+      expect(engine.spoken, [
+        'Dans 400 mètres, tournez à droite sur Rue Oberkampf',
+        'Dans 100 mètres, tournez à droite sur Rue Oberkampf',
+        'Tournez à droite sur Rue Oberkampf',
+      ]);
+    });
+
+    test('un palier franchi d’un coup emporte les précédents', () async {
       final turn = step('Tournez à gauche');
 
       await voice.onProgress(snapshot(25), turn);
       await voice.onProgress(snapshot(110), turn); // ne « rattrape » jamais
 
       expect(engine.spoken, ['Tournez à gauche']);
-    },
-  );
+    });
 
-  test('un changement d étape réarme les annonces', () async {
-    final engine = _RecordingEngine();
-    final voice = VoiceGuidanceService(engine: engine);
+    test('une manœuvre annoncée de près n’est pas rappelée', () async {
+      final turn = step('Tournez à gauche');
 
-    await voice.onProgress(snapshot(100, stepIndex: 0), step('Première'));
-    await voice.onProgress(snapshot(100, stepIndex: 1), step('Seconde'));
+      await voice.onProgress(snapshot(150), turn);
+      await voice.onProgress(snapshot(115), turn);
+      await voice.onProgress(snapshot(28), turn);
 
-    expect(engine.spoken, hasLength(2));
-    expect(engine.spoken.last, contains('seconde'.substring(1)));
+      expect(engine.spoken, [
+        'Dans 150 mètres, tournez à gauche',
+        'Tournez à gauche',
+      ]);
+    });
+
+    test('plus on roule vite, plus tôt part l’ordre', () async {
+      final turn = step('Tournez à droite');
+
+      await voice.onProgress(snapshot(50), turn, speedMetersPerSecond: 8);
+      expect(engine.spoken.last, startsWith('Dans 50 mètres'));
+      // 50 km/h : quatre secondes avant le virage.
+      await voice.onProgress(snapshot(50), turn, speedMetersPerSecond: 14);
+      expect(engine.spoken.last, 'Tournez à droite');
+    });
+
+    test('aller tout droit ne se dit qu’une fois', () async {
+      final ahead = step('Continuez tout droit', maneuver: 'turn:straight');
+
+      for (final meters in [390.0, 110.0, 20.0]) {
+        await voice.onProgress(snapshot(meters), ahead);
+      }
+
+      expect(engine.spoken, ['Dans 100 mètres, continuez tout droit']);
+    });
+
+    test('un petit rond-point : la sortie à prendre, puis l’ordre', () async {
+      final entry = step(
+        'Au rond-point, prenez la 2e sortie sur Rue Bichat',
+        maneuver: 'roundabout:right',
+        distance: 45,
+      );
+      final exit = step(
+        'Sortez du rond-point sur Rue Bichat',
+        maneuver: 'exit roundabout:right',
+      );
+
+      await voice.onProgress(snapshot(20), entry, nextStep: exit);
+      await voice.onProgress(snapshot(45), exit);
+      await voice.onProgress(snapshot(15), exit);
+
+      expect(engine.spoken, [
+        'Au rond-point, prenez la 2e sortie sur Rue Bichat',
+        'Sortez du rond-point sur Rue Bichat',
+      ]);
+    });
+
+    test('la fin du trajet ne s’annonce pas deux fois', () async {
+      final end = step(
+        'Vous êtes arrivé, sur votre droite',
+        maneuver: 'arrive:right',
+      );
+
+      await voice.onProgress(snapshot(110), end);
+      await voice.onProgress(snapshot(28), end);
+      await voice.announceArrival('Vous êtes arrivé : Indigo Bastille.');
+      await voice.onProgress(snapshot(3), end);
+
+      expect(engine.spoken, [
+        'Dans 100 mètres, vous arrivez à destination, sur votre droite',
+        'Vous êtes arrivé : Indigo Bastille.',
+      ]);
+    });
   });
 
-  test('muet : aucune annonce', () async {
-    final engine = _RecordingEngine();
-    final voice = VoiceGuidanceService(engine: engine)..muted = true;
+  group('départ et recalcul', () {
+    test('le départ s’annonce avec la première instruction', () async {
+      voice.startTrip();
+      await voice.onProgress(snapshot(200), step('Tournez à droite'));
 
-    await voice.announceStart();
-    await voice.onProgress(snapshot(20), step('Tournez'));
+      expect(engine.spoken, [
+        'Le guidage démarre. Dans 200 mètres, tournez à droite',
+      ]);
+    });
+
+    test('première manœuvre lointaine : le départ, et la distance', () async {
+      voice.startTrip();
+      await voice.onProgress(snapshot(1240), step('Tournez à droite'));
+      expect(engine.spoken, [
+        'Le guidage démarre. Continuez pendant 1,2 kilomètre.',
+      ]);
+
+      voice.startTrip();
+      await voice.onProgress(snapshot(500), step('Tournez à droite'));
+      expect(engine.spoken.last, 'Le guidage démarre.');
+    });
+
+    test('un itinéraire recalculé redit sa première manœuvre', () async {
+      await voice.onProgress(snapshot(100), step('Tournez à droite'));
+      await voice.announceRerouting();
+      // Même rang, même palier : seule l'étape est neuve.
+      await voice.onProgress(snapshot(100), step('Tournez à gauche'));
+
+      expect(engine.spoken, [
+        'Dans 100 mètres, tournez à droite',
+        'Recalcul de l’itinéraire.',
+        'Dans 100 mètres, tournez à gauche',
+      ]);
+    });
+
+    test('un second trajet redit tout, même arrivée comprise', () async {
+      for (var trip = 0; trip < 2; trip++) {
+        voice.startTrip();
+        await voice.onProgress(snapshot(100), step('Tournez à droite'));
+        await voice.announceSearchZone('Rue Sedaine', index: 0, total: 1);
+        await voice.announceArrival();
+      }
+
+      expect(engine.spoken, hasLength(6));
+      expect(engine.spoken.sublist(3), engine.spoken.sublist(0, 3));
+    });
+  });
+
+  group('une seule voix', () {
+    setUp(() {
+      engine = RecordingSpeech(lasting: true);
+      voice = VoiceGuidanceService(engine: engine);
+    });
+
+    /// Laisse la voix prendre la suite de la phrase qui vient de finir.
+    Future<void> finish() async {
+      engine.finish();
+      await pumpEventQueue();
+    }
+
+    test('l’ordre de tourner coupe la phrase en cours', () async {
+      final turn = step('Tournez à droite');
+      voice.announceSearchZone('Rue Sedaine', index: 0, total: 1);
+      voice.onProgress(snapshot(25), turn);
+
+      expect(engine.spoken, [
+        'Rue Sedaine. Roulez doucement et cherchez une place.',
+        'Tournez à droite',
+      ]);
+    });
+
+    test('un rappel attend, puis donne la distance du moment', () async {
+      final turn = step('Tournez à droite');
+      voice.announceSearchZone('Rue Sedaine', index: 0, total: 1);
+      voice.onProgress(snapshot(115), turn);
+      voice.onProgress(snapshot(90), turn);
+      expect(engine.spoken, hasLength(1));
+
+      await finish();
+      voice.onProgress(snapshot(68), turn);
+      expect(engine.spoken.last, 'Dans 70 mètres, tournez à droite');
+    });
+
+    test('l’ordre laisse finir la phrase qui parle du même virage', () async {
+      final turn = step('Tournez à droite');
+      voice.onProgress(snapshot(45), turn);
+      voice.onProgress(snapshot(28), turn);
+      expect(engine.spoken, ['Dans 50 mètres, tournez à droite']);
+
+      await finish();
+      voice.onProgress(snapshot(18), turn);
+      expect(engine.spoken.last, 'Tournez à droite');
+    });
+
+    test('la rue où chercher attend la fin de l’ordre', () async {
+      voice.onProgress(snapshot(25), step('Tournez à droite sur Rue Sedaine'));
+      voice.announceSearchZone('Rue Sedaine', index: 1, total: 4);
+      expect(engine.spoken, ['Tournez à droite sur Rue Sedaine']);
+
+      await finish();
+      expect(
+        engine.spoken.last,
+        'Étape 2 sur 4. Rue Sedaine. Roulez doucement et cherchez une place.',
+      );
+    });
+
+    test('l’arrivée passe devant ce qui attendait', () async {
+      voice.onProgress(snapshot(25), step('Tournez à droite'));
+      voice.announceSearchZone('Rue Sedaine', index: 3, total: 4);
+      voice.announceArrival('Fin de la boucle.');
+
+      await finish();
+      await finish();
+      expect(engine.spoken, ['Tournez à droite', 'Fin de la boucle.']);
+    });
+
+    test('un recalcul coupe tout et oublie ce qui attendait', () async {
+      voice.onProgress(snapshot(25), step('Tournez à droite'));
+      voice.announceSearchZone('Rue Sedaine', index: 0, total: 4);
+      voice.announceRerouting();
+      expect(engine.spoken.last, 'Recalcul de l’itinéraire.');
+
+      await finish();
+      expect(engine.spoken, hasLength(2));
+    });
+
+    test('une voix qui ne finit jamais ne bloque pas la suite', () {
+      fakeAsync((time) {
+        voice.announceSearchZone('Rue Sedaine', index: 0, total: 1);
+        voice.announceGpsLost();
+        time.elapse(const Duration(seconds: 3));
+        expect(engine.spoken, hasLength(1));
+        time.elapse(const Duration(seconds: 10));
+        expect(engine.spoken.last, startsWith('Signal GPS perdu'));
+      });
+    });
+
+    test('couper le son fait taire la voix et ce qui attendait', () async {
+      voice.onProgress(snapshot(25), step('Tournez à droite'));
+      voice.announceSearchZone('Rue Sedaine', index: 0, total: 1);
+      voice.muted = true;
+      await pumpEventQueue();
+      expect(engine.spoken, hasLength(1));
+    });
+  });
+
+  test('muet : aucune annonce, ni départ rattrapé plus tard', () async {
+    voice.muted = true;
+    final turn = step('Tournez');
+
+    voice.startTrip();
+    await voice.onProgress(snapshot(390), turn);
     await voice.announceRerouting();
     await voice.announceGpsLost();
-
     expect(engine.spoken, isEmpty);
-  });
 
-  test('annonces de service : départ, recalcul, GPS perdu', () async {
-    final engine = _RecordingEngine();
-    final voice = VoiceGuidanceService(engine: engine);
-
-    await voice.announceStart();
-    await voice.announceRerouting();
-    await voice.announceGpsLost();
-
-    expect(engine.spoken, hasLength(3));
-    expect(engine.spoken.first, contains('guidage'));
+    voice.muted = false;
+    await voice.onProgress(snapshot(110), turn);
+    expect(engine.spoken, ['Dans 100 mètres, tournez']);
   });
 
   test('une écriture que la voix ne lit pas n’est pas prononcée', () async {
-    final engine = _RecordingEngine();
-    final voice = VoiceGuidanceService(engine: engine);
-
     await voice.onProgress(snapshot(100), step('Tournez à droite sur 道玄坂'));
     await voice.announceSearchZone('道玄坂', index: 0, total: 3);
     await voice.announceSearchZone('Center Gai', index: 1, total: 3);

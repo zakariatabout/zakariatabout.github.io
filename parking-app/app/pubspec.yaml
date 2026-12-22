@@ -42,6 +42,8 @@ dependencies:
   url_launcher: ^6.3.2
   timezone: ^0.11.1
   flutter_tts: ^4.2.5
+  # Voix du navigateur (flutter_tts y perd des annonces).
+  web: ^1.1.1
   wakelock_plus: ^1.6.1
   vector_map_tiles: 10.0.0-beta.2
   vector_tile_renderer: 7.0.0-beta.1

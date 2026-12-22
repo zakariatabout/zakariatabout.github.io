@@ -12,18 +12,7 @@ import 'package:parking_app/widgets/park_nav_banner.dart';
 import 'package:parking_app/widgets/park_nav_bottom_bar.dart';
 import 'package:parking_app/widgets/park_speedometer.dart';
 
-class _RecordingEngine implements SpeechEngine {
-  final List<String> spoken = [];
-
-  @override
-  Future<void> speak(String text) async => spoken.add(text);
-
-  @override
-  Future<void> stop() async {}
-
-  @override
-  Future<void> dispose() async {}
-}
+import 'support/speech.dart';
 
 RouteProgressSnapshot _snapshot(double toManeuver, {int stepIndex = 0}) =>
     RouteProgressSnapshot(
@@ -88,7 +77,7 @@ DrivingRoute _lRoute() => DrivingRoute(
 void main() {
   group('guidage vocal enrichi', () {
     test('enchaîne deux manœuvres rapprochées avec « puis »', () async {
-      final engine = _RecordingEngine();
+      final engine = RecordingSpeech();
       final voice = VoiceGuidanceService(engine: engine);
       final first = _step(
         'Tournez à droite sur Rue Oberkampf',
@@ -109,7 +98,7 @@ void main() {
     });
 
     test('ne chaîne ni une étape longue ni une arrivée', () async {
-      final engine = _RecordingEngine();
+      final engine = RecordingSpeech();
       final voice = VoiceGuidanceService(engine: engine);
       final arrival = _step('Vous êtes arrivé', maneuver: 'arrive');
 
@@ -128,7 +117,7 @@ void main() {
     });
 
     test('annonce une longue ligne droite après une manœuvre', () async {
-      final engine = _RecordingEngine();
+      final engine = RecordingSpeech();
       final voice = VoiceGuidanceService(engine: engine);
 
       await voice.onProgress(_snapshot(20), _step('Tournez à droite'));
@@ -141,7 +130,7 @@ void main() {
     });
 
     test('annonce chaque rue de recherche une seule fois', () async {
-      final engine = _RecordingEngine();
+      final engine = RecordingSpeech();
       final voice = VoiceGuidanceService(engine: engine);
 
       await voice.announceSearchZone('Rue Oberkampf', index: 0, total: 4);
@@ -151,19 +140,6 @@ void main() {
       expect(engine.spoken, hasLength(2));
       expect(engine.spoken.first, startsWith('Étape 1 sur 4. Rue Oberkampf.'));
       expect(engine.spoken.first, contains('cherchez une place'));
-    });
-
-    test('l’arrivée n’est dite qu’une fois, puis réarmée au départ', () async {
-      final engine = _RecordingEngine();
-      final voice = VoiceGuidanceService(engine: engine);
-
-      await voice.announceArrival('Fin de la boucle.');
-      await voice.announceArrival('Fin de la boucle.');
-      expect(engine.spoken, ['Fin de la boucle.']);
-
-      await voice.announceStart();
-      await voice.announceArrival();
-      expect(engine.spoken.last, 'Vous êtes arrivé.');
     });
 
     test('prononce les distances comme on les lit', () {
@@ -520,6 +496,12 @@ void main() {
       );
       expect(find.text('30'), findsOneWidget);
       expect(find.text('km/h'), findsOneWidget);
+
+      await tester.pumpWidget(
+        host(const ParkSpeedometer(speedMetersPerSecond: null)),
+      );
+      expect(find.text('–'), findsOneWidget);
+      expect(find.bySemanticsLabel('Vitesse inconnue'), findsOneWidget);
 
       await tester.pumpWidget(
         host(const ParkSpeedometer(speedMetersPerSecond: double.nan)),

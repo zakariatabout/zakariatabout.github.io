@@ -156,7 +156,7 @@ String maneuverInstruction(
       return side == null
           ? 'Au bout de la rue, continuez$road'
           : 'Au bout de la rue, tournez à $side$road';
-    case 'continue' || 'new name' || 'notification':
+    case 'continue':
       if (modifier == 'slight left' || modifier == 'slight right') {
         return 'Serrez à $side$road';
       }

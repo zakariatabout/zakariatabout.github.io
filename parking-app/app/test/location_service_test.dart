@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:parking_app/services/location_service.dart';
 
@@ -11,6 +13,36 @@ void main() {
         timestamp: now.subtract(age),
         accuracyMeters: accuracy,
       );
+
+  test('au volant, une mesure par seconde, même à l’arrêt', () {
+    final android = drivingLocationSettings(TargetPlatform.android);
+    expect(
+      android,
+      isA<AndroidSettings>().having(
+        (settings) => settings.intervalDuration,
+        'intervalle',
+        const Duration(seconds: 1),
+      ),
+    );
+    final iphone = drivingLocationSettings(TargetPlatform.iOS);
+    expect(
+      iphone,
+      isA<AppleSettings>()
+          .having(
+            (settings) => settings.activityType,
+            'activité',
+            ActivityType.automotiveNavigation,
+          )
+          .having(
+            (settings) => settings.allowBackgroundLocationUpdates,
+            'en arrière-plan',
+            isFalse,
+          ),
+    );
+    expect(iphone.accuracy, LocationAccuracy.bestForNavigation);
+    expect(android.distanceFilter, 0);
+    expect(iphone.distanceFilter, 0);
+  });
 
   test('accepte seulement une mesure GPS fraîche et précise', () {
     expect(sample().isUsable(now), isTrue);

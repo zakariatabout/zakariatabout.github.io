@@ -44,6 +44,23 @@ class RouteStep {
 
   /// Classification utilisée par la flèche du HUD.
   ManeuverKind get kind => maneuverKindOf(maneuver);
+
+  /// Vrai pour la seconde moitié d'un rond-point : l'entrée a déjà dit quelle
+  /// sortie prendre.
+  bool get leavesRoundabout => maneuver.startsWith('exit ');
+
+  /// La même étape, prolongée de [next].
+  RouteStep _followedBy(RouteStep next) => RouteStep(
+    instruction: instruction,
+    maneuver: maneuver,
+    location: location,
+    durationSeconds: durationSeconds + next.durationSeconds,
+    distanceMeters: distanceMeters + next.distanceMeters,
+    streetName: streetName,
+    roundaboutExit: roundaboutExit,
+    roundaboutExitAngle: roundaboutExitAngle,
+    drivesOnLeft: drivesOnLeft,
+  );
 }
 
 class DrivingRoute {
@@ -81,8 +98,9 @@ class RoutingService {
     ttl: const Duration(hours: 1),
   );
 
-  /// Itinéraire passant par [waypoints], position de départ comprise. API
-  /// historique tolérante : `null` si le fournisseur est indisponible.
+  /// Itinéraire de la première à la dernière position, en passant par les
+  /// autres sans s'y arrêter. API historique tolérante : `null` si le
+  /// fournisseur est indisponible.
   Future<DrivingRoute?> route(List<LatLng> waypoints) async {
     try {
       return await routeOrThrow(waypoints);
@@ -95,10 +113,15 @@ class RoutingService {
   Future<DrivingRoute?> routeOrThrow(List<LatLng> waypoints) async {
     if (waypoints.length < 2) return null;
     final uri = _requestUri(_endpoint, waypoints).replace(
-      queryParameters: const {
+      queryParameters: {
         'overview': 'full',
         'geometries': 'geojson',
-        'continue_straight': 'false',
+        // On parcourt toute la rue : pas de demi-tour à mi-chemin, et celui
+        // d'une impasse devient une étape au lieu d'être passé sous silence.
+        'continue_straight': 'true',
+        // Sans quoi chaque rue du tour serait une arrivée, annoncée comme
+        // telle.
+        'waypoints': '0;${waypoints.length - 1}',
         'steps': 'true',
       },
     );
@@ -129,13 +152,16 @@ class RoutingService {
             if (rawStep is Map) rawStep.cast<String, dynamic>(),
         ];
         for (final (index, rawStep) in rawSteps.indexed) {
-          steps.add(
-            _parseStep(
-              rawStep,
-              next: rawSteps.elementAtOrNull(index + 1),
-              drivesOnLeft: drivesOnLeft,
-            ),
+          final step = _parseStep(
+            rawStep,
+            next: rawSteps.elementAtOrNull(index + 1),
+            drivesOnLeft: drivesOnLeft,
           );
+          if (steps.isNotEmpty && _asksNothing(rawStep)) {
+            steps.last = steps.last._followedBy(step);
+          } else {
+            steps.add(step);
+          }
         }
       }
       final points = [
@@ -225,6 +251,15 @@ class RoutingService {
         .join(';');
     return Uri.parse('$base/$coordinates');
   }
+
+  /// La rue change de nom ou de régime sans que l'on puisse tourner : rien à
+  /// faire au volant, même quand elle fait elle-même un coude (son `modifier`
+  /// le décrit).
+  static bool _asksNothing(Map<String, dynamic> rawStep) =>
+      switch ((rawStep['maneuver'] as Map)['type']) {
+        'new name' || 'notification' => true,
+        _ => false,
+      };
 
   RouteStep _parseStep(
     Map<String, dynamic> raw, {

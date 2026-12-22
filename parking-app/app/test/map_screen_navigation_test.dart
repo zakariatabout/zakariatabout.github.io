@@ -21,7 +21,6 @@ import 'package:parking_app/services/parking_session_store.dart';
 import 'package:parking_app/services/parking_timer_store.dart';
 import 'package:parking_app/services/routing_service.dart';
 import 'package:parking_app/services/saved_places_store.dart';
-import 'package:parking_app/services/voice_guidance_service.dart';
 import 'package:parking_app/widgets/park_curb_spots.dart';
 import 'package:parking_app/widgets/park_nav_banner.dart';
 import 'package:parking_app/widgets/park_nav_bottom_bar.dart';
@@ -29,21 +28,10 @@ import 'package:parking_app/widgets/park_place_rows.dart';
 import 'package:parking_app/widgets/park_speedometer.dart';
 import 'package:parking_app/widgets/park_vehicle_arrow.dart';
 
+import 'support/speech.dart';
+
 const _destination = LatLng(48.8566, 2.3522);
 const _garagePosition = LatLng(48.8580, 2.3540);
-
-class _SilentEngine implements SpeechEngine {
-  final List<String> spoken = [];
-
-  @override
-  Future<void> speak(String text) async => spoken.add(text);
-
-  @override
-  Future<void> stop() async {}
-
-  @override
-  Future<void> dispose() async {}
-}
 
 class _FixedLocation implements LocationService {
   int currentCalls = 0;
@@ -69,7 +57,7 @@ class _FixedLocation implements LocationService {
 
 /// GPS piloté par le test : les mesures sont poussées à la main.
 class _ScriptedLocation extends _FixedLocation {
-  final controller = StreamController<LocationSample>();
+  final controller = StreamController<LocationSample>.broadcast();
 
   @override
   Stream<LocationSample> watch() => controller.stream;
@@ -178,7 +166,34 @@ DrivingRoute _routeFor(List<LatLng> waypoints) {
   );
 }
 
+/// Itinéraire direct par tous les points demandés, sans virage annoncé.
+DrivingRoute _routeThrough(List<LatLng> waypoints) {
+  const distance = Distance();
+  var meters = 0.0;
+  for (var index = 1; index < waypoints.length; index++) {
+    meters += distance(waypoints[index - 1], waypoints[index]);
+  }
+  RouteStep step(String instruction, String maneuver, LatLng location) =>
+      RouteStep(
+        instruction: instruction,
+        maneuver: maneuver,
+        location: location,
+        durationSeconds: maneuver == 'depart' ? meters / 8 : 0,
+        distanceMeters: maneuver == 'depart' ? meters : 0,
+      );
+  return DrivingRoute(
+    points: waypoints,
+    durationSeconds: meters / 8,
+    distanceMeters: meters,
+    steps: [
+      step('Démarrez', 'depart', waypoints.first),
+      step('Vous êtes arrivé', 'arrive', waypoints.last),
+    ],
+  );
+}
+
 Future<ParkingMapController> _readyController({
+  DrivingRoute Function(List<LatLng>) route = _routeFor,
   InsightsFetcher? fetchInsights,
   int Function()? onReport,
   bool selectDestination = true,
@@ -208,7 +223,7 @@ Future<ParkingMapController> _readyController({
       ),
     ],
     fetchEvents: fetchEvents ?? (_) async => const [],
-    fetchRoute: (waypoints) async => _routeFor(waypoints),
+    fetchRoute: (waypoints) async => route(waypoints),
     fetchInsights: fetchInsights,
     reportEvent: (_, _) async {
       onReport?.call();
@@ -232,7 +247,7 @@ Future<void> _pump(
   required ParkingMapController controller,
   required _MemoryStore store,
   required _FixedLocation location,
-  _SilentEngine? engine,
+  RecordingSpeech? engine,
   ParkingTimerStore? timerStore,
   ParkingReminderScheduler? reminders,
   AppSettingsStore? settingsStore,
@@ -250,7 +265,7 @@ Future<void> _pump(
         controller: controller,
         locationService: location,
         parkingSessionStore: store,
-        speechEngine: engine ?? _SilentEngine(),
+        speechEngine: engine ?? RecordingSpeech(),
         timerStore: timerStore ?? InMemoryParkingTimerStore(),
         reminderScheduler: reminders ?? const NoopParkingReminderScheduler(),
         // Par défaut, l'écran de bienvenue a déjà été vu : il ne doit pas
@@ -339,6 +354,75 @@ void main() {
     await _dispose(tester, controller);
   });
 
+  testWidgets('un tunnel se voit, un feu rouge non', (tester) async {
+    final controller = await _readyController();
+    final location = _ScriptedLocation();
+    final engine = RecordingSpeech();
+    await _pump(
+      tester,
+      controller: controller,
+      store: _MemoryStore(),
+      location: location,
+      engine: engine,
+    );
+    await tester.tap(find.text('Y aller'));
+    await tester.pump();
+    await tester.pump();
+
+    var travelled = 0.0;
+    Future<void> measure({required double speed}) async {
+      travelled += speed;
+      location.controller.add(
+        LocationSample(
+          position: LatLng(
+            _destination.latitude + travelled / 111000,
+            _destination.longitude,
+          ),
+          timestamp: DateTime.now(),
+          accuracyMeters: 5,
+          speedMetersPerSecond: speed,
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+
+    final lost = find.textContaining('Signal GPS perdu');
+
+    // Au feu rouge, le téléphone peut se taire : rien n'a bougé.
+    await measure(speed: 9);
+    await measure(speed: 0);
+    await tester.pump(const Duration(minutes: 1));
+    expect(lost, findsNothing);
+    expect(find.text('0'), findsOneWidget);
+
+    // En roulant, dix secondes de silence : le signal est perdu.
+    await measure(speed: 9);
+    await tester.pump(const Duration(seconds: 9));
+    expect(lost, findsNothing);
+    await tester.pump(const Duration(seconds: 1));
+    expect(lost, findsOneWidget);
+    expect(find.text('–'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 40));
+    expect(
+      engine.spoken.where((line) => line.contains('GPS perdu')),
+      hasLength(1),
+    );
+
+    // À la sortie, tout reprend. (L'ancien flux se referme hors de l'horloge
+    // simulée.)
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pump();
+    await measure(speed: 9);
+    expect(lost, findsNothing);
+    expect(find.text('32'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Arrêter le guidage'));
+    await tester.pump();
+    unawaited(location.controller.close());
+    await _dispose(tester, controller);
+  });
+
   testWidgets('sans vitesse GPS, le compteur la déduit des positions', (
     tester,
   ) async {
@@ -420,7 +504,7 @@ void main() {
     final controller = await _readyController(onReport: () => ++reports);
     final location = _FixedLocation();
     final store = _MemoryStore();
-    final engine = _SilentEngine();
+    final engine = RecordingSpeech();
     await _pump(
       tester,
       controller: controller,
@@ -464,8 +548,8 @@ void main() {
   });
 
   testWidgets('la fin de boucle propose un nouveau tour', (tester) async {
-    final controller = await _readyController();
-    final engine = _SilentEngine();
+    final controller = await _readyController(route: _routeThrough);
+    final engine = RecordingSpeech();
     await _pump(
       tester,
       controller: controller,
@@ -478,7 +562,7 @@ void main() {
     await tester.pump();
     await tester.pump();
 
-    // ~445 m à vitesse de démo : largement parcourus en 60 s simulées.
+    // ~1 km à vitesse de démo : largement parcouru en 60 s simulées.
     for (var second = 0; second < 60; second++) {
       await tester.pump(const Duration(seconds: 1));
     }
@@ -489,6 +573,29 @@ void main() {
       engine.spoken.any((line) => line.startsWith('Fin de la boucle')),
       isTrue,
     );
+    expect(
+      engine.spoken.where((line) => line.contains('cherchez une place')),
+      hasLength(1),
+    );
+
+    // Un nouveau tour redit tout, et n'est pas un recalcul.
+    engine.spoken.clear();
+    await tester.tap(find.text('Refaire un tour'));
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await _settleAsync(tester);
+    expect(find.text('Fin de la boucle'), findsNothing);
+    for (var second = 0; second < 60; second++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+    expect(engine.spoken.first, startsWith('Le guidage démarre.'));
+    expect(engine.spoken.last, startsWith('Fin de la boucle'));
+    expect(
+      engine.spoken.where((line) => line.contains('cherchez une place')),
+      hasLength(1),
+    );
+    expect(engine.spoken, isNot(contains(startsWith('Recalcul'))));
+    // La voix du navigateur se débloque dans l'appui, avant tout trajet.
+    expect(engine.prepared, 2);
 
     await tester.tap(find.byTooltip('Arrêter le guidage'));
     await tester.pump();

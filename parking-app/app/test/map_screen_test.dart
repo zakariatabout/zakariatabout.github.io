@@ -22,6 +22,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:parking_app/widgets/park_curb_spots.dart';
 import 'package:parking_app/widgets/widgets.dart';
 
+import 'support/speech.dart';
+
 const position = LatLng(48.8566, 2.3522);
 
 class _FakeLocationService implements LocationService {
@@ -775,6 +777,7 @@ Future<void> _pumpMap(
           textScaler: TextScaler.linear(textScaleFactor),
         ),
         child: MapScreen(
+          speechEngine: RecordingSpeech(),
           controller: controller,
           locationService: locationService ?? _FakeLocationService(),
           parkingSessionStore: store,

@@ -1,96 +1,19 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
-import 'package:flutter_tts/flutter_tts.dart';
-
+import '../navigation/maneuver.dart';
 import 'readable_name.dart';
 import 'route_progress_tracker.dart';
 import 'routing_service.dart';
+import 'speech_engine.dart';
 
-/// Moteur de synthèse vocale abstrait : la logique d'annonce reste testable
-/// sans plugin natif, et la plateforme (flutter_tts) est un détail injecté.
-abstract class SpeechEngine {
-  Future<void> speak(String text);
-  Future<void> stop();
-  Future<void> dispose();
-}
-
-/// Implémentation réelle sur flutter_tts (fr-FR). Les moteurs TTS varient
-/// fortement entre iOS et Android : à valider sur appareil physique.
-class FlutterTtsSpeechEngine implements SpeechEngine {
-  FlutterTtsSpeechEngine() : _tts = FlutterTts() {
-    _configured = _configure();
-  }
-
-  final FlutterTts _tts;
-  late final Future<void> _configured;
-
-  Future<void> _configure() async {
-    try {
-      await _tts.setLanguage('fr-FR');
-      await _tts.setSpeechRate(0.5);
-      await _tts.awaitSpeakCompletion(false);
-    } catch (_) {
-      // Un moteur absent (web sans voix FR, simulateur muet) ne doit jamais
-      // casser le guidage visuel.
-    }
-    await _configureDrivingAudio();
-  }
-
-  /// Comportement audio d'un GPS de voiture. Sans ce réglage, iOS range la
-  /// voix dans la catégorie « ambiante » : elle se tait dès que l'interrupteur
-  /// de sonnerie est sur silencieux, et se mélange à la musique sans la
-  /// baisser — une instruction inaudible au moment de tourner.
-  Future<void> _configureDrivingAudio() async {
-    if (kIsWeb) return;
-    try {
-      if (defaultTargetPlatform == TargetPlatform.iOS) {
-        await _tts.setSharedInstance(true);
-        await _tts.setIosAudioCategory(
-          // « playback » : la voix passe même en mode silencieux.
-          IosTextToSpeechAudioCategory.playback,
-          [
-            // Baisse la musique le temps de l'annonce, met en pause un
-            // podcast ou un livre audio plutôt que de parler par-dessus.
-            IosTextToSpeechAudioCategoryOptions.duckOthers,
-            IosTextToSpeechAudioCategoryOptions
-                .interruptSpokenAudioAndMixWithOthers,
-          ],
-          IosTextToSpeechAudioMode.voicePrompt,
-        );
-      } else if (defaultTargetPlatform == TargetPlatform.android) {
-        await _tts.setAudioAttributesForNavigation();
-      }
-    } catch (_) {
-      // Réglage de confort : son échec laisse la voix par défaut.
-    }
-  }
-
-  @override
-  Future<void> speak(String text) async {
-    try {
-      await _configured;
-      await _tts.stop();
-      await _tts.speak(text);
-    } catch (_) {
-      // Silencieux par conception : la voix est un plus, pas un prérequis.
-    }
-  }
-
-  @override
-  Future<void> stop() async {
-    try {
-      await _tts.stop();
-    } catch (_) {}
-  }
-
-  @override
-  Future<void> dispose() => stop();
-}
+export 'speech_engine.dart';
 
 /// Décide quoi annoncer et quand, à la manière d'un GPS : pré-annonce à
 /// distance, rappel à l'approche, ordre au moment de tourner. Chaque palier
-/// n'est prononcé qu'une fois par étape, et un changement d'étape réarme tout.
+/// n'est prononcé qu'une fois par manœuvre.
+///
+/// Seuls l'ordre de tourner et un recalcul coupent une phrase en cours : le
+/// reste attend que la voix se libère, et donne la distance du moment.
 class VoiceGuidanceService {
   VoiceGuidanceService({required this.engine});
 
@@ -101,6 +24,16 @@ class VoiceGuidanceService {
   static const nearThresholdMeters = 120.0;
   static const nowThresholdMeters = 30.0;
 
+  /// L'ordre se dit en deux secondes : au-delà de 30 km/h, il part plus tôt.
+  static const _nowSeconds = 4.0;
+  static const _nowMaxMeters = 90.0;
+
+  /// Annoncée de moins loin, une manœuvre n'a pas besoin de rappel : il
+  /// suivrait de quelques secondes.
+  static const _reminderMinMeters = 180.0;
+
+  static const _smallRoundaboutMeters = 60.0;
+
   /// Deux manœuvres séparées de moins que cette distance sont enchaînées
   /// dans la même phrase (« …, puis tournez à droite »).
   static const chainThresholdMeters = 90.0;
@@ -108,53 +41,95 @@ class VoiceGuidanceService {
   /// Au-delà, une ligne droite est annoncée (« Continuez pendant… »).
   static const longStretchMeters = 600.0;
 
-  bool muted = false;
+  bool get muted => _muted;
+  bool _muted = false;
+  set muted(bool value) {
+    _muted = value;
+    if (value) unawaited(stop());
+  }
 
-  int? _announcedStepIndex;
-  final Set<double> _announcedThresholds = {};
-  final Set<String> _announcedZones = {};
+  /// Vrai du départ jusqu'à la première phrase, qui l'annonce.
+  bool _departing = false;
+
+  /// Manœuvre dont on approche, dernier palier dit pour elle, et ligne droite
+  /// à annoncer avant elle.
+  RouteStep? _step;
+  _Stage? _said;
+  bool _stretchDue = false;
+
+  final Set<int> _announcedZones = {};
   bool _arrivalAnnounced = false;
 
-  /// Annonce de départ du guidage.
-  Future<void> announceStart() async {
+  /// Phrase en cours, et la manœuvre dont elle parle ; `null` quand la voix est
+  /// libre.
+  ({RouteStep? step, int number})? _phrase;
+  int _phrases = 0;
+
+  /// Annonces qui attendent que la voix se libère.
+  final Map<_Notice, String> _waiting = {};
+
+  /// Nouveau trajet : tout est à redire. Le départ s'annonce avec la première
+  /// instruction, dans la même phrase.
+  void startTrip() {
+    _waiting.clear();
     _announcedZones.clear();
     _arrivalAnnounced = false;
-    if (muted) return;
-    await engine.speak('Le guidage démarre. Suivez les instructions.');
+    _step = null;
+    _departing = true;
   }
 
   /// À appeler sur chaque mise à jour de progression. [step] est l'étape dont
   /// on approche la manœuvre ; [nextStep] la suivante, pour l'enchaînement.
+  /// Se termine quand la phrase prononcée, s'il y en a une, est finie.
   Future<void> onProgress(
     RouteProgressSnapshot snapshot,
     RouteStep step, {
     RouteStep? nextStep,
+    double speedMetersPerSecond = 0,
   }) async {
-    if (muted) return;
-
-    final meters = snapshot.distanceToNextManeuverMeters;
-    if (_announcedStepIndex != snapshot.stepIndex) {
-      final firstStep = _announcedStepIndex == null;
-      _announcedStepIndex = snapshot.stepIndex;
-      _announcedThresholds.clear();
-      // Longue ligne droite : on rassure tout de suite, sans attendre le
-      // palier des 400 m (jamais au tout premier échantillon, déjà couvert
-      // par l'annonce de départ).
-      if (!firstStep && meters >= longStretchMeters) {
-        await engine.speak('Continuez pendant ${spokenDistance(meters)}.');
-        return;
-      }
+    final departing = _departing;
+    if (_muted) {
+      _departing = false;
+      return;
     }
 
-    final threshold = _dueThreshold(meters);
-    if (threshold == null || _announcedThresholds.contains(threshold)) return;
-    // Une arrivée directe sous un palier « saute » les paliers supérieurs :
-    // on ne rattrape jamais une annonce devenue obsolète.
-    _announcedThresholds
-      ..add(threshold)
-      ..addAll(_skippedAbove(threshold));
+    final meters = snapshot.distanceToNextManeuverMeters;
+    // Un itinéraire recalculé a ses propres étapes, même au même rang.
+    if (!identical(step, _step)) {
+      // La toute première manœuvre est déjà couverte par l'annonce de départ.
+      _stretchDue = departing || _step != null;
+      _step = step;
+      _said = null;
+    }
 
-    await engine.speak(_phrase(step, threshold, meters, nextStep));
+    final stage = _stageAt(meters, speedMetersPerSecond);
+    if (stage == null) {
+      if (_phrase != null) return;
+      if (_stretchDue && meters >= longStretchMeters) {
+        _stretchDue = false;
+        return _say('Continuez pendant ${spokenDistance(meters)}.');
+      }
+      if (departing) return _say('');
+      return;
+    }
+
+    _stretchDue = false;
+    // Un palier franchi d'un coup emporte les précédents : on ne rattrape
+    // jamais une annonce devenue obsolète.
+    if (_said != null && stage.index <= _said!.index) return;
+    if (!_isWorthSaying(step, stage, meters)) {
+      if (departing && _phrase == null) return _say('');
+      return;
+    }
+    if (_phrase case final current?) {
+      final urgent = stage == _Stage.now && step.kind != ManeuverKind.straight;
+      // Le conducteur est déjà en train d'entendre cette manœuvre.
+      if (!urgent || identical(current.step, step)) return;
+    }
+    _said = stage == _Stage.far && meters <= _reminderMinMeters
+        ? _Stage.near
+        : stage;
+    return _say(_instruction(step, stage, meters, nextStep), step: step);
   }
 
   /// Entrée dans une rue de la boucle de recherche : c'est LE moment où le
@@ -163,20 +138,24 @@ class VoiceGuidanceService {
     String streetName, {
     required int index,
     required int total,
-  }) async {
-    if (!_announcedZones.add('$index|$streetName') || muted) return;
+  }) {
+    if (!_announcedZones.add(index)) return Future.value();
     final rank = total > 1 ? 'Étape ${index + 1} sur $total. ' : '';
     final name = hasForeignScript(streetName) ? '' : '$streetName. ';
-    await engine.speak('$rank${name}Roulez doucement et cherchez une place.');
+    return _notify(
+      _Notice.searchZone,
+      '$rank${name}Roulez doucement et cherchez une place.',
+    );
   }
 
   /// Fin d'itinéraire. [message] précise la suite proposée à l'écran ; un nom
   /// que la voix ne sait pas lire laisse place à l'annonce simple.
-  Future<void> announceArrival([String? message]) async {
-    if (_arrivalAnnounced) return;
+  Future<void> announceArrival([String? message]) {
+    if (_arrivalAnnounced) return Future.value();
     _arrivalAnnounced = true;
-    if (muted) return;
-    await engine.speak(
+    _waiting.clear();
+    return _notify(
+      _Notice.arrival,
       message == null || hasForeignScript(message)
           ? 'Vous êtes arrivé.'
           : message,
@@ -184,18 +163,57 @@ class VoiceGuidanceService {
   }
 
   Future<void> announceRerouting() async {
-    if (muted) return;
-    await engine.speak('Recalcul de l’itinéraire.');
+    _waiting.clear();
+    _arrivalAnnounced = false;
+    if (!_muted) return _say('Recalcul de l’itinéraire.');
   }
 
-  Future<void> announceGpsLost() async {
-    if (muted) return;
-    await engine.speak('Signal GPS perdu. Recherche en cours.');
+  Future<void> announceGpsLost() =>
+      _notify(_Notice.gpsLost, 'Signal GPS perdu. Recherche en cours.');
+
+  Future<void> stop() {
+    _waiting.clear();
+    _phrase = null;
+    return engine.stop();
   }
 
-  Future<void> stop() => engine.stop();
+  Future<void> dispose() {
+    _waiting.clear();
+    _phrase = null;
+    return engine.dispose();
+  }
 
-  Future<void> dispose() => engine.dispose();
+  Future<void> _notify(_Notice notice, String text) async {
+    if (_muted) return;
+    _waiting[notice] = text;
+    if (_phrase == null) return _sayWaiting();
+  }
+
+  Future<void> _sayWaiting() async {
+    for (final notice in _Notice.values) {
+      if (_waiting.remove(notice) case final text?) return _say(text);
+    }
+  }
+
+  Future<void> _say(String text, {RouteStep? step}) async {
+    final sentence = [
+      if (_departing) 'Le guidage démarre.',
+      if (text.isNotEmpty) text,
+    ].join(' ');
+    _departing = false;
+    final phrase = _phrase = (step: step, number: ++_phrases);
+    // Une voix qui ne signale jamais sa fin ne doit pas bloquer la suite.
+    await engine
+        .speak(sentence)
+        .timeout(
+          Duration(milliseconds: 2000 + 90 * sentence.length),
+          onTimeout: () {},
+        );
+    // Coupée par une phrase plus urgente : la suite lui appartient.
+    if (_phrase != phrase) return;
+    _phrase = null;
+    return _sayWaiting();
+  }
 
   /// Distance telle qu'on la prononce : « 400 mètres », « 1,2 kilomètre ».
   static String spokenDistance(double meters) {
@@ -210,21 +228,32 @@ class VoiceGuidanceService {
     return '${_roundDistance(meters)} mètres';
   }
 
-  double? _dueThreshold(double meters) {
-    if (meters <= nowThresholdMeters) return nowThresholdMeters;
-    if (meters <= nearThresholdMeters) return nearThresholdMeters;
-    if (meters <= farThresholdMeters) return farThresholdMeters;
+  _Stage? _stageAt(double meters, double speed) {
+    final now = (speed * _nowSeconds).clamp(nowThresholdMeters, _nowMaxMeters);
+    if (meters <= now) return _Stage.now;
+    if (meters <= nearThresholdMeters) return _Stage.near;
+    if (meters <= farThresholdMeters) return _Stage.far;
     return null;
   }
 
-  Iterable<double> _skippedAbove(double threshold) sync* {
-    if (threshold <= nowThresholdMeters) yield nearThresholdMeters;
-    if (threshold <= nearThresholdMeters) yield farThresholdMeters;
+  bool _isWorthSaying(RouteStep step, _Stage stage, double meters) {
+    // Dans un petit rond-point, l'entrée vient de dire quelle sortie prendre.
+    if (step.leavesRoundabout) {
+      return stage == _Stage.now || meters > _smallRoundaboutMeters;
+    }
+    return switch (step.kind) {
+      // Aller tout droit ne se dit qu'une fois, à l'approche du carrefour.
+      ManeuverKind.straight =>
+        stage == _Stage.near || (stage == _Stage.now && _said == null),
+      // La fin du trajet a son annonce à elle (announceArrival).
+      final kind when kind.isArrival => stage != _Stage.now,
+      _ => true,
+    };
   }
 
-  String _phrase(
+  String _instruction(
     RouteStep step,
-    double threshold,
+    _Stage stage,
     double meters,
     RouteStep? nextStep,
   ) {
@@ -234,6 +263,7 @@ class VoiceGuidanceService {
         nextStep != null &&
             !step.kind.isArrival &&
             !nextStep.kind.isArrival &&
+            !nextStep.leavesRoundabout &&
             step.distanceMeters > 0 &&
             step.distanceMeters <= chainThresholdMeters
         ? ', puis ${_lowerFirst(_withoutStreet(nextStep))}'
@@ -243,9 +273,15 @@ class VoiceGuidanceService {
     final instruction = hasForeignScript(step.instruction)
         ? _withoutStreet(step)
         : step.instruction;
-    if (threshold == nowThresholdMeters) return '$instruction$chained';
+    if (stage == _Stage.now) return '$instruction$chained';
     final rounded = _roundDistance(meters);
-    return 'Dans $rounded mètres, ${_lowerFirst(instruction)}$chained';
+    final coming = step.kind.isArrival
+        ? instruction.replaceFirst(
+            'Vous êtes arrivé',
+            'vous arrivez à destination',
+          )
+        : _lowerFirst(instruction);
+    return 'Dans $rounded mètres, $coming$chained';
   }
 
   /// Version courte d'une instruction pour un enchaînement : sans le nom de
@@ -266,3 +302,9 @@ class VoiceGuidanceService {
   String _lowerFirst(String text) =>
       text.isEmpty ? text : text[0].toLowerCase() + text.substring(1);
 }
+
+/// Paliers d'une manœuvre, du plus lointain au plus proche.
+enum _Stage { far, near, now }
+
+/// Annonces qui attendent leur tour, de la plus à la moins importante.
+enum _Notice { arrival, searchZone, gpsLost }

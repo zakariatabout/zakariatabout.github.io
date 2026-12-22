@@ -10,16 +10,21 @@ import '../design_system/design_system.dart';
 class ParkSpeedometer extends StatelessWidget {
   const ParkSpeedometer({super.key, required this.speedMetersPerSecond});
 
-  final double speedMetersPerSecond;
+  /// `null` quand le signal GPS est perdu.
+  final double? speedMetersPerSecond;
 
   @override
   Widget build(BuildContext context) {
-    final speed = speedMetersPerSecond.isFinite && speedMetersPerSecond > 0
-        ? (speedMetersPerSecond * 3.6).round()
-        : 0;
+    final speed = switch (speedMetersPerSecond) {
+      null => null,
+      final value when value.isFinite && value > 0 => (value * 3.6).round(),
+      _ => 0,
+    };
     return Semantics(
       container: true,
-      label: 'Vitesse : $speed kilomètres par heure',
+      label: speed == null
+          ? 'Vitesse inconnue'
+          : 'Vitesse : $speed kilomètres par heure',
       child: ExcludeSemantics(
         child: Container(
           width: 64,
@@ -45,7 +50,7 @@ class ParkSpeedometer extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  '$speed',
+                  speed == null ? '–' : '$speed',
                   style: const TextStyle(
                     fontSize: 24,
                     height: 1.0,
