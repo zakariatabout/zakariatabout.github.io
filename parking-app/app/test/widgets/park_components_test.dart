@@ -32,43 +32,6 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('les indicateurs de confiance et de fraîcheur sont explicites', (
-    tester,
-  ) async {
-    final semantics = tester.ensureSemantics();
-    await _pumpAtSize(
-      tester,
-      size: const Size(390, 844),
-      child: const Wrap(
-        spacing: ParkRadarSpacing.xs,
-        runSpacing: ParkRadarSpacing.xs,
-        children: [
-          ParkConfidenceChip(
-            level: ParkConfidenceLevel.high,
-            detail: 'modèle calibré',
-          ),
-          ParkFreshnessChip(
-            level: ParkFreshnessLevel.delayed,
-            detail: 'mise à jour il y a 8 min',
-          ),
-        ],
-      ),
-    );
-
-    expect(
-      find.bySemanticsLabel('Confiance élevée, modèle calibré'),
-      findsOneWidget,
-    );
-    expect(
-      find.bySemanticsLabel('Données retardées, mise à jour il y a 8 min'),
-      findsOneWidget,
-    );
-    expect(find.textContaining('Confiance élevée'), findsOneWidget);
-    expect(find.textContaining('Données retardées'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-    semantics.dispose();
-  });
-
   testWidgets('la bannière reste utilisable avec le texte agrandi', (
     tester,
   ) async {

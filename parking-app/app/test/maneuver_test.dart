@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parking_app/navigation/maneuver.dart';
-import 'package:parking_app/navigation/maneuver_icon.dart';
 
 void main() {
   group('maneuverKindOf', () {
@@ -21,7 +20,25 @@ void main() {
       expect(maneuverKindOf('fork:slight left'), ManeuverKind.forkLeft);
       expect(maneuverKindOf('fork:slight right'), ManeuverKind.forkRight);
       expect(maneuverKindOf('off ramp:slight right'), ManeuverKind.rampRight);
-      expect(maneuverKindOf('merge:slight left'), ManeuverKind.merge);
+      expect(maneuverKindOf('merge:slight left'), ManeuverKind.mergeLeft);
+      expect(maneuverKindOf('merge:slight right'), ManeuverKind.mergeRight);
+    });
+
+    test('sans côté, ni fourche ni bretelle n’est à droite', () {
+      for (final maneuver in [
+        // Voie du milieu d'une fourche à trois branches.
+        'fork:straight',
+        'on ramp',
+        'off ramp:straight',
+        'merge:straight',
+      ]) {
+        expect(
+          maneuverKindOf(maneuver),
+          ManeuverKind.straight,
+          reason: maneuver,
+        );
+      }
+      expect(maneuverKindOf('end of road:uturn'), ManeuverKind.uTurn);
     });
 
     test('une manœuvre inconnue ou absente retombe sur tout droit', () {
@@ -93,6 +110,19 @@ void main() {
         'Restez à gauche',
       );
       expect(
+        maneuverInstruction('fork', 'straight', 'Quai B'),
+        'Continuez tout droit sur Quai B',
+      );
+      expect(
+        maneuverInstruction('merge', 'slight right', 'Quai B'),
+        'Insérez-vous à droite sur Quai B',
+      );
+      expect(maneuverInstruction('merge', null, null), 'Insérez-vous');
+      expect(
+        maneuverInstruction('end of road', 'uturn', null),
+        'Faites demi-tour',
+      );
+      expect(
         maneuverInstruction('off ramp', 'slight right', null),
         'Prenez la sortie à droite',
       );
@@ -108,12 +138,5 @@ void main() {
     expect(frenchOrdinal(3), '3e');
     expect(frenchSpokenOrdinal(1), 'première');
     expect(frenchSpokenOrdinal(4), 'quatrième');
-  });
-
-  test('maneuverExitAngle traduit le modificateur OSRM en angle', () {
-    expect(maneuverExitAngle('roundabout:left'), -90);
-    expect(maneuverExitAngle('roundabout:slight right'), 40);
-    expect(maneuverExitAngle('roundabout'), isNull);
-    expect(maneuverExitAngle(null), isNull);
   });
 }

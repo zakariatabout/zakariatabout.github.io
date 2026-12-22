@@ -121,6 +121,12 @@ class WorldCityIndex {
 
   int get length => _cities.length;
 
+  /// Ville la plus peuplée d'un pays, d'après son code ISO.
+  WorldCity? largestIn(String countryCode) {
+    final code = countryCode.toUpperCase();
+    return _cities.where((city) => city.countryCode == code).firstOrNull;
+  }
+
   /// Villes dont le nom est [query] ou commence par lui, les plus peuplées
   /// d'abord ; un nom exact passe toujours devant un nom commencé. Entre
   /// homonymes, [near] départage : de Paris, « Valence » est en Espagne avant

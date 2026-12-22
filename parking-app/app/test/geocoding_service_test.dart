@@ -178,6 +178,8 @@ void main() {
         'lang': 'fr',
         'lat': '48.8566',
         'lon': '2.3522',
+        'location_bias_scale': '0.6',
+        'zoom': '12',
       });
     });
 
@@ -257,6 +259,88 @@ void main() {
       expect(names(results), ['Times Square, Manhattan, New York, États-Unis']);
     });
 
+    group('un nom écrit autrement que le nôtre', () {
+      Map<String, Object?> mall(String name, String city, {int id = 7}) =>
+          photonPlace(
+            lat: 25.197,
+            lon: 55.279,
+            name: name,
+            city: city,
+            country: 'Émirats arabes unis',
+            countrycode: 'AE',
+            osmKey: 'shop',
+            osmValue: 'mall',
+            osmId: id,
+          );
+
+      test('est remplacé par le nom anglais du même lieu', () async {
+        final servers = FakeSearchServers(
+          photon: [mall('دبي مول', 'Dubaï')],
+          photonInEnglish: [
+            mall('Dubai Marina Mall', 'Dubai', id: 8),
+            mall('The Dubai Mall', 'Dubai'),
+          ],
+        );
+        final results = names(await serviceFor(servers).search('dubai mall'));
+        expect(results.first, 'The Dubai Mall, Dubaï, Émirats arabes unis');
+        expect(results.where((name) => name.contains('دبي')), isEmpty);
+        expect(servers.world.map((uri) => uri.queryParameters['lang']), [
+          'fr',
+          'en',
+        ]);
+      });
+
+      test('reste tel quel, en dernier, si l’anglais ne répond pas', () async {
+        final servers = FakeSearchServers(
+          photon: [
+            mall('دبي مول', 'Dubaï'),
+            mall('Dubai Outlet Mall', 'Dubaï', id: 9),
+          ],
+        );
+        final service = serviceFor(servers);
+        final results = names(await service.search('dubai mall'));
+        expect(results.first, 'Dubai Outlet Mall, Dubaï, Émirats arabes unis');
+        expect(
+          results,
+          containsAllInOrder([
+            'Dubai Outlet Mall, Dubaï, Émirats arabes unis',
+            'دبي مول, Dubaï, Émirats arabes unis',
+          ]),
+        );
+        expect(service.worldSearchUnavailable, isFalse);
+      });
+
+      test('convient à qui cherche dans cette écriture', () async {
+        final servers = FakeSearchServers(photon: [mall('دبي مول', 'Dubaï')]);
+        await serviceFor(servers).search('دبي مول');
+        expect(servers.world, hasLength(1));
+      });
+
+      test('perd sa moitié illisible s’il est bilingue', () async {
+        final servers = FakeSearchServers(
+          photon: [
+            photonPlace(
+              lat: 22.31,
+              lon: 114.17,
+              name: '彌敦道 Nathan Road',
+              district: '油尖旺區 Yau Tsim Mong District',
+              city: 'Hong Kong',
+              country: 'Chine',
+              countrycode: 'HK',
+              osmKey: 'highway',
+              osmValue: 'primary',
+            ),
+          ],
+        );
+        final results = await serviceFor(servers).search('nathan road');
+        expect(
+          results.first.displayName,
+          startsWith('Nathan Road, Yau Tsim Mong District, Hong Kong'),
+        );
+        expect(servers.world, hasLength(1));
+      });
+    });
+
     test('depuis Berlin, on cherche d’abord autour de Berlin', () async {
       final servers = FakeSearchServers(
         photon: [
@@ -278,6 +362,77 @@ void main() {
       expect(servers.ign, isEmpty);
       expect(servers.world.single.queryParameters['lat'], '52.5');
       expect(servers.world.single.queryParameters['lon'], '13.4');
+    });
+  });
+
+  group('vraies réponses du moteur mondial', () {
+    Future<List<GeocodingResult>> search(String query, {LatLng? near}) =>
+        serviceFor(
+          FakeSearchServers(photon: recordedPhoton(query)),
+        ).search(query, near: near);
+
+    test('les lieux célèbres, depuis Paris', () async {
+      for (final (query, expected) in [
+        ('times square', 'Times Square, Manhattan, New York, États-Unis'),
+        (
+          'trafalgar square london',
+          'Trafalgar Square, Covent Garden, Londres, Royaume-Uni',
+        ),
+        (
+          'big ben londres',
+          'Big Ben, Bridge Street, Millbank, Londres, Royaume-Uni',
+        ),
+        ('burj khalifa dubai', 'Burj Khalifa, Doubaï, Émirats arabes unis'),
+      ]) {
+        final results = await search(query);
+        expect(results.first.displayName, expected, reason: query);
+      }
+    });
+
+    test('Central Park est à New York avant d’être un bar', () async {
+      final results = names(await search('central park'));
+      expect(results.first, startsWith('Central Park, '));
+      expect(results.first, endsWith('New York, États-Unis'));
+    });
+
+    test('un immeuble n’apparaît qu’une fois, sans ses radios', () async {
+      final results = names(await search('350 5th avenue new york'));
+      expect(
+        results.first,
+        'Empire State Building, 350 5th Avenue, Manhattan, New York, '
+        'États-Unis',
+      );
+      expect(results.where((name) => name.contains('350 5th')), hasLength(1));
+      expect(results.where((name) => name.contains('FM')), isEmpty);
+    });
+
+    test('une rue découpée en tronçons n’apparaît qu’une fois', () async {
+      final berlin = await search(
+        'bahnhofstrasse',
+        near: const LatLng(52.52, 13.40),
+      );
+      expect(names(berlin).toSet(), hasLength(berlin.length));
+      final casablanca = names(await search('boulevard mohammed v casablanca'));
+      expect(
+        casablanca.where((name) => name.startsWith('Boulevard Mohammed V, ')),
+        hasLength(lessThan(3)),
+      );
+    });
+
+    test('une station de vélos passe après l’hôtel cherché', () async {
+      final results = names(await search('copacabana palace rio'));
+      expect(results.first, startsWith('Hotel Copacabana Palace, '));
+      final bikes = results.indexWhere(
+        (name) => name.startsWith('Copacabana Palace, Avenida Atlântica, '),
+      );
+      expect(bikes, anyOf(-1, greaterThan(1)));
+    });
+
+    test('un nom lisible n’est pas suivi d’une adresse illisible', () async {
+      final results = names(
+        await search('shibuya crossing', near: const LatLng(35.69, 139.69)),
+      );
+      expect(results.first, 'Shibuya Crossing, Shibuya, Tokyo, Japon');
     });
   });
 

@@ -8,11 +8,13 @@ import '../models/city_insights.dart';
 import '../services/paris_parking_rules.dart';
 import '../services/paris_time.dart';
 import '../services/parking_timer_store.dart';
+import '../services/relative_hour.dart';
 import '../services/street_names.dart';
 import 'park_insights.dart';
 
-/// Durées proposées pour la fin du ticket. Le stationnement visiteur est
-/// limité à 6 heures consécutives au même emplacement (Ville de Paris).
+/// Durées proposées pour la fin du ticket. À Paris, le stationnement visiteur
+/// est limité à 6 heures consécutives au même emplacement ; ailleurs, la
+/// limite est celle du panneau.
 const parkTimerDurations = <Duration>[
   if (AppConfig.debugShortTimer) Duration(minutes: 1),
   Duration(minutes: 30),
@@ -32,10 +34,6 @@ String formatStay(Duration duration) {
   final rest = minutes % 60;
   return rest == 0 ? '$hours h' : '$hours h ${rest.toString().padLeft(2, '0')}';
 }
-
-/// « 16 h 40 » (heure locale de l'appareil).
-String formatClock(DateTime moment) =>
-    '${moment.hour} h ${moment.minute.toString().padLeft(2, '0')}';
 
 /// Avertissement « marché » de la fiche voiture garée.
 @immutable
@@ -139,6 +137,7 @@ class ParkParkedCard extends StatefulWidget {
     required this.parkedAt,
     required this.timer,
     required this.onRelease,
+    this.isParis = true,
     this.tariff,
     this.vehicle = TariffVehicle.car,
     this.hasDisabledPermit = false,
@@ -158,6 +157,10 @@ class ParkParkedCard extends StatefulWidget {
   final DateTime? parkedAt;
   final ParkingTimer timer;
   final VoidCallback onRelease;
+
+  /// Vrai si la voiture est garée à Paris : les heures payantes y sont les
+  /// mêmes dans toute la ville. Ailleurs, seul le panneau les donne.
+  final bool isParis;
 
   /// Grille de la zone, si elle est connue (sinon seules les règles horaires
   /// sont affichées).
@@ -229,26 +232,17 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
     final theme = Theme.of(context);
     final colors = context.parkRadarColors;
     final parkedAt = widget.parkedAt;
-    final nowParis = atParis(_now);
-    final paid = ParisStreetParkingRules.isPaidAt(nowParis);
-    final change = ParisStreetParkingRules.nextChange(nowParis);
-    final tariff = widget.tariff;
-    final rates = tariff?.hourlyRates(
-      vehicle: widget.vehicle,
-      saturday: nowParis.weekday == DateTime.saturday,
-    );
-    final free = !paid || widget.hasDisabledPermit;
-    final ruleTone = free ? colors.success : colors.info;
-    final rate = paid && rates != null && rates.isNotEmpty
-        ? ' · ${formatEuros(rates.first)}/h (zone ${tariff!.zone})'
-        : '';
-    final ruleLabel = widget.hasDisabledPermit
-        ? (paid
-              ? 'Gratuit avec votre carte · Ticket HANDI sur place payante'
-              : 'Gratuit')
-        : paid
-        ? 'Payant jusqu’à ${formatRelativeHour(change, nowParis)}$rate'
-        : 'Gratuit jusqu’à ${formatRelativeHour(change, nowParis)}';
+    final (:tone, :icon, :label) = widget.isParis
+        ? _parisRule(colors)
+        : (
+            tone: colors.neutral,
+            icon: Icons.signpost_outlined,
+            label: widget.hasDisabledPermit
+                ? 'Lisez le panneau : les droits de votre carte changent d’un '
+                      'pays à l’autre'
+                : 'Lisez le panneau : heures payantes et durée maximale y '
+                      'sont affichées',
+          );
 
     final subtitle = [
       if (parkedAt != null) 'Garé ${_elapsedLabel(parkedAt)}',
@@ -278,12 +272,12 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
         const SizedBox(height: ParkRadarSpacing.sm),
         Semantics(
           container: true,
-          label: ruleLabel,
+          label: label,
           child: ExcludeSemantics(
             child: DecoratedBox(
               decoration: BoxDecoration(
-                color: ruleTone.background,
-                border: Border.all(color: ruleTone.border),
+                color: tone.background,
+                border: Border.all(color: tone.border),
                 borderRadius: ParkRadarRadii.control,
               ),
               child: Padding(
@@ -294,20 +288,16 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
                 child: Row(
                   children: [
                     Icon(
-                      widget.hasDisabledPermit
-                          ? Icons.accessible
-                          : free
-                          ? Icons.check_circle_outline
-                          : Icons.euro,
+                      icon,
                       size: ParkRadarSizes.compactIcon,
-                      color: ruleTone.foreground,
+                      color: tone.foreground,
                     ),
                     const SizedBox(width: ParkRadarSpacing.xs),
                     Expanded(
                       child: Text(
-                        ruleLabel,
+                        label,
                         style: theme.textTheme.bodyMedium?.copyWith(
-                          color: ruleTone.foreground,
+                          color: tone.foreground,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -390,6 +380,47 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
           label: const Text('Je libère ma place'),
         ),
       ],
+    );
+  }
+
+  /// Payant ou gratuit, et jusqu'à quand : la règle commune à tout Paris.
+  ({ParkRadarTone tone, IconData icon, String label}) _parisRule(
+    ParkRadarColors colors,
+  ) {
+    final nowParis = atParis(_now);
+    final paid = ParisStreetParkingRules.isPaidAt(nowParis);
+    if (widget.hasDisabledPermit) {
+      return (
+        tone: colors.success,
+        icon: Icons.accessible,
+        label: paid
+            ? 'Gratuit avec votre carte · Ticket HANDI sur place payante'
+            : 'Gratuit',
+      );
+    }
+    final change = formatRelativeHour(
+      ParisStreetParkingRules.nextChange(nowParis),
+      nowParis,
+    );
+    if (!paid) {
+      return (
+        tone: colors.success,
+        icon: Icons.check_circle_outline,
+        label: 'Gratuit jusqu’à $change',
+      );
+    }
+    final tariff = widget.tariff;
+    final rates = tariff?.hourlyRates(
+      vehicle: widget.vehicle,
+      saturday: nowParis.weekday == DateTime.saturday,
+    );
+    final rate = rates != null && rates.isNotEmpty
+        ? ' · ${formatEuros(rates.first)}/h (zone ${tariff!.zone})'
+        : '';
+    return (
+      tone: colors.info,
+      icon: Icons.euro,
+      label: 'Payant jusqu’à $change$rate',
     );
   }
 
@@ -618,6 +649,7 @@ class ParkTimerSheet extends StatelessWidget {
     required this.now,
     required this.hasTimer,
     required this.reminderSupported,
+    this.isParis = true,
     this.tariff,
     this.vehicle = TariffVehicle.car,
     this.hasDisabledPermit = false,
@@ -630,6 +662,10 @@ class ParkTimerSheet extends StatelessWidget {
   final DateTime now;
   final bool hasTimer;
   final bool reminderSupported;
+
+  /// Vrai si la voiture est garée à Paris : coûts estimés et durée maximale
+  /// y sont connus.
+  final bool isParis;
   final StreetParkingTariff? tariff;
   final TariffVehicle vehicle;
 
@@ -701,10 +737,13 @@ class ParkTimerSheet extends StatelessWidget {
               ),
             const SizedBox(height: ParkRadarSpacing.xs),
             Text(
-              'Les coûts sont des estimations au tarif visiteur ; ParkRadar '
-              'ne paie pas à votre place et ne sait pas ce que vous avez '
-              'réellement réglé. Durée maximale : 6 heures au même '
-              'emplacement.',
+              isParis
+                  ? 'Les coûts sont des estimations au tarif visiteur ; '
+                        'ParkRadar ne paie pas à votre place et ne sait pas '
+                        'ce que vous avez réellement réglé. Durée maximale : '
+                        '6 heures au même emplacement.'
+                  : 'ParkRadar ne paie pas à votre place. La durée maximale '
+                        'est celle du panneau.',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),

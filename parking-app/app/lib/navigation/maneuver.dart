@@ -16,7 +16,8 @@ enum ManeuverKind {
   roundabout,
   forkLeft,
   forkRight,
-  merge,
+  mergeLeft,
+  mergeRight,
   rampLeft,
   rampRight,
   arrive,
@@ -32,6 +33,7 @@ enum ManeuverKind {
       this == left ||
       this == sharpLeft ||
       this == forkLeft ||
+      this == mergeLeft ||
       this == rampLeft ||
       this == arriveLeft;
 }
@@ -42,24 +44,38 @@ ManeuverKind maneuverKindOf(String? maneuver) {
   final separator = maneuver.indexOf(':');
   final type = separator == -1 ? maneuver : maneuver.substring(0, separator);
   final modifier = separator == -1 ? null : maneuver.substring(separator + 1);
-  final toLeft = modifier != null && modifier.contains('left');
-  final toRight = modifier != null && modifier.contains('right');
+  ManeuverKind toward({
+    required ManeuverKind left,
+    required ManeuverKind right,
+    ManeuverKind ahead = ManeuverKind.straight,
+  }) {
+    if (modifier == null) return ahead;
+    if (modifier == 'uturn') return ManeuverKind.uTurn;
+    if (modifier.contains('left')) return left;
+    return modifier.contains('right') ? right : ahead;
+  }
 
   switch (type) {
     case 'depart':
       return ManeuverKind.depart;
     case 'arrive':
-      if (toLeft) return ManeuverKind.arriveLeft;
-      if (toRight) return ManeuverKind.arriveRight;
-      return ManeuverKind.arrive;
+      return toward(
+        left: ManeuverKind.arriveLeft,
+        right: ManeuverKind.arriveRight,
+        ahead: ManeuverKind.arrive,
+      );
     case 'roundabout' || 'rotary':
       return ManeuverKind.roundabout;
+    // La voie du milieu d'une fourche à trois branches va tout droit.
     case 'fork':
-      return toLeft ? ManeuverKind.forkLeft : ManeuverKind.forkRight;
+      return toward(left: ManeuverKind.forkLeft, right: ManeuverKind.forkRight);
     case 'merge':
-      return ManeuverKind.merge;
+      return toward(
+        left: ManeuverKind.mergeLeft,
+        right: ManeuverKind.mergeRight,
+      );
     case 'on ramp' || 'off ramp':
-      return toLeft ? ManeuverKind.rampLeft : ManeuverKind.rampRight;
+      return toward(left: ManeuverKind.rampLeft, right: ManeuverKind.rampRight);
   }
 
   return switch (modifier) {
@@ -120,10 +136,14 @@ String maneuverInstruction(
           : 'Au rond-point, prenez la ${frenchOrdinal(exit)} sortie$road';
     case 'exit roundabout' || 'exit rotary':
       return 'Sortez du rond-point$road';
+  }
+  if (modifier == 'uturn') return 'Faites demi-tour$road';
+
+  switch (type) {
     case 'merge':
-      return 'Insérez-vous$road';
+      return side == null ? 'Insérez-vous$road' : 'Insérez-vous à $side$road';
     case 'fork':
-      return side == 'gauche' ? 'Restez à gauche$road' : 'Restez à droite$road';
+      return side == null ? 'Continuez tout droit$road' : 'Restez à $side$road';
     case 'on ramp':
       return side == null
           ? 'Prenez la bretelle$road'
@@ -137,7 +157,6 @@ String maneuverInstruction(
           ? 'Au bout de la rue, continuez$road'
           : 'Au bout de la rue, tournez à $side$road';
     case 'continue' || 'new name' || 'notification':
-      if (modifier == 'uturn') return 'Faites demi-tour$road';
       if (modifier == 'slight left' || modifier == 'slight right') {
         return 'Serrez à $side$road';
       }
@@ -151,7 +170,6 @@ String maneuverInstruction(
     'slight left' || 'slight right' => 'Serrez à $side$road',
     'sharp left' || 'sharp right' => 'Tournez franchement à $side$road',
     'left' || 'right' => 'Tournez à $side$road',
-    'uturn' => 'Faites demi-tour$road',
     'straight' => 'Continuez tout droit$road',
     _ => 'Continuez$road',
   };

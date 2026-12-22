@@ -17,10 +17,11 @@ SUPABASE_URL="${SUPABASE_URL:-https://xkhsvwqzuzmrvdrghshv.supabase.co}"
 SUPABASE_ANON_KEY="${SUPABASE_ANON_KEY:-sb_publishable_KmxkQQjvFmvblhBX3WBwHw__of4oMsF}"
 PARIS_DATA_BASE_URL="${PARIS_DATA_BASE_URL:-https://opendata.paris.fr/api/explore/v2.1/catalog/datasets}"
 GEOCODING_SEARCH_URL="${GEOCODING_SEARCH_URL:-https://data.geopf.fr/geocodage/search}"
-OVERPASS_URL="${OVERPASS_URL:-https://overpass-api.de/api/interpreter}"
-# Aucun transfert automatique vers un second opérateur. Une instance de
-# secours contractuelle peut être injectée explicitement en production.
-OVERPASS_FALLBACK_URL="${OVERPASS_FALLBACK_URL:-}"
+PHOTON_SEARCH_URL="${PHOTON_SEARCH_URL:-https://photon.komoot.io/api/}"
+POSTPASS_URL="${POSTPASS_URL:-https://postpass.geofabrik.de/api/interpreter}"
+# Vide : rues, parkings et bornes viennent de Postpass. Une instance Overpass
+# contractuelle ou autohébergée, donnée ici, le remplace.
+OVERPASS_URL="${OVERPASS_URL:-}"
 OSRM_DRIVING_BASE_URL="${OSRM_DRIVING_BASE_URL:-https://router.project-osrm.org/route/v1/driving}"
 MAP_TILE_URL_TEMPLATE="${MAP_TILE_URL_TEMPLATE:-}"
 if [[ -z "$MAP_TILE_URL_TEMPLATE" ]]; then
@@ -68,8 +69,9 @@ dart_defines=(
   "--dart-define=SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY"
   "--dart-define=PARIS_DATA_BASE_URL=$PARIS_DATA_BASE_URL"
   "--dart-define=GEOCODING_SEARCH_URL=$GEOCODING_SEARCH_URL"
+  "--dart-define=PHOTON_SEARCH_URL=$PHOTON_SEARCH_URL"
+  "--dart-define=POSTPASS_URL=$POSTPASS_URL"
   "--dart-define=OVERPASS_URL=$OVERPASS_URL"
-  "--dart-define=OVERPASS_FALLBACK_URL=$OVERPASS_FALLBACK_URL"
   "--dart-define=OSRM_DRIVING_BASE_URL=$OSRM_DRIVING_BASE_URL"
   "--dart-define=MAP_TILE_URL_TEMPLATE=$MAP_TILE_URL_TEMPLATE"
   "--dart-define=MAP_TILE_ATTRIBUTION=$MAP_TILE_ATTRIBUTION"

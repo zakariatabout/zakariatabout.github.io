@@ -1,12 +1,32 @@
 # ParkRadar
 
-ParkRadar est une application Flutter d'aide à la recherche de stationnement en
-voirie à Paris. L'utilisateur saisit une destination, consulte les rues
-candidates et peut lancer une boucle de recherche guidée.
+ParkRadar est une application Flutter d'aide au stationnement dans les grandes
+villes du monde. L'utilisateur saisit une destination, voit les rues où l'on
+peut se garer et à quelles conditions, les parkings et les bornes alentour, et
+peut lancer un tour de recherche guidé.
 
-Le produit manipule des **estimations**, pas des places garanties : le moteur
-actuel est un prior heuristique non calibré sur une vérité terrain
-représentative. Il expose l'incertitude, la fraîcheur et les versions du modèle,
+Ce que l'app sait dépend de la ville :
+
+| Ville | Règles de rue | Places libres en direct | Difficulté et durée de recherche |
+|---|---|---|---|
+| Paris | inventaire officiel de la Ville, place par place | bornes Belib' | estimation, non calibrée |
+| Los Angeles | parcmètres officiels du LADOT, place par place ; ailleurs OpenStreetMap | capteurs de rue | — |
+| Nantes, Strasbourg, Gand, Hong Kong, zone MobiData BW (Bade-Wurtemberg) | OpenStreetMap | parkings | — |
+| Partout ailleurs | OpenStreetMap, quand les contributeurs les ont relevées | — | — |
+
+La couverture d'OpenStreetMap varie beaucoup. Part des bordures de trottoir dont
+la règle est renseignée, à 450 m autour d'**un seul** point central par ville,
+relevé du 22/12/2026 : Berlin 100 %, Mexico 40 %, São Paulo 26 %, New York 17 %,
+Los Angeles 10 %, Sydney 10 %, Londres 3 %, Tokyo 1 %, Casablanca, Dubaï et
+Mumbai 0 %. Un autre quartier peut donner un autre chiffre. Un tour de rues
+n'est proposé qu'à partir de 35 % (ou avec un inventaire officiel) ; en
+dessous, l'app dit ce qui manque et montre d'abord les parkings.
+
+L'interface et la voix sont en français uniquement.
+
+Le produit manipule des **estimations**, pas des places garanties : à Paris, le
+moteur est un prior heuristique non calibré sur une vérité terrain
+représentative ; hors de Paris, aucune difficulté ni durée n'est affichée. Il expose l'incertitude, la fraîcheur et les versions du modèle,
 mais sa valeur ne doit pas être présentée comme un pourcentage fiable tant
 qu'une calibration supervisée locale n'a pas été validée.
 
@@ -22,12 +42,27 @@ stratégique et technique 2026 est dans
 
 ## Comportement actuellement implémenté
 
-- **Destinations** : recherche IGN Géoplateforme combinant adresses et lieux
-  d'intérêt, limitée à Paris.
-- **Réseau viaire** : géométrie contextuelle OpenStreetMap interrogée par
-  Overpass. Les décisions utilisent des unités dérivées de Paris Data ; un way
-  OSM contextuel ne peut pas étendre une autorisation à toute une rue.
-- **Réglementation** : inventaire Paris Data paginé, régime interprété comme
+- **Destinations** : le monde entier. Un annuaire embarqué de 7 239 villes
+  répond sans réseau dès la frappe ; l'IGN Géoplateforme trouve les adresses et
+  les lieux de France, Photon ceux du reste du monde. Si Photon ne répond pas,
+  les rues et lieux d'une ville citée sont cherchés dans OpenStreetMap. Un
+  appui long sur la carte choisit un point sans rien taper.
+- **Noms lisibles partout** : nom français ou anglais, sinon transcription,
+  suivi du nom local quand il aide à lire les panneaux. La voix ne prononce
+  jamais une écriture étrangère.
+- **Une seule lecture d'OpenStreetMap par destination** (Postpass, en SQL) :
+  rues et leurs règles, places dessinées, parkings et entrées, bornes.
+- **Règles de rue hors de Paris** (`services/osm_curb_parser.dart`) : gratuit,
+  payant, résident, interdit, limité dans le temps, par côté de rue, avec
+  horaires et tarif quand ils sont écrits. Les conditions que l'app ne sait pas
+  interpréter sont montrées telles quelles, « à vérifier sur place ». Une règle
+  absente reste inconnue ; elle n'est jamais lue comme une autorisation.
+- **Heure locale** : toutes les règles sont évaluées à l'heure de la ville
+  visée, changements d'heure compris. L'heure d'arrivée se choisit dans une
+  feuille dédiée.
+- **Réglementation à Paris** : les décisions utilisent des unités dérivées de
+  Paris Data ; un way OSM contextuel ne peut pas étendre une autorisation à
+  toute une rue. Inventaire paginé, régime interprété comme
   garde-fou conservateur et capacité déclarée utilisée lorsqu'elle existe. Un
   point est converti en court segment technique : ce n'est ni une emprise de
   bordure officielle ni un moteur complet de règles temporelles ou d'arrêtés.
@@ -58,9 +93,16 @@ stratégique et technique 2026 est dans
   confiance, fraîcheur et versions. Le calibrateur par défaut est l'identité et
   déclare zéro observation supervisée. Les heures sont évaluées dans le fuseau
   IANA `Europe/Paris`, changements été/hiver compris.
-- **Boucle de recherche** : sélection plafonnée de rues proches avec décote de
-  corrélation spatiale. Son score cumulé reste une estimation non calibrée, pas
-  une certitude d'obtenir une place.
+- **Tour de recherche** : sélection plafonnée de rues proches, choisies et
+  ordonnées avec les vrais temps de conduite entre elles (service `table`
+  d'OSRM). Sans réponse de ce service en 3 secondes, le tour s'affiche sans
+  durée. À Paris, son score cumulé reste une estimation non calibrée, pas une
+  certitude d'obtenir une place ; ailleurs, le tour enchaîne les rues où la
+  règle connue permet de se garer : d'abord celles où un capteur voit une place
+  libre, puis les rangées les plus fournies à courte distance de marche.
+- **Rues, parkings, bornes** : un seul de ces trois points de vue à la fois
+  sur la carte et dans la liste, avec les mêmes couleurs partout (vert
+  gratuit, bleu payant, violet prix inconnu).
 - **Itinéraire** : route OSRM, étapes de manœuvre structurées et reroutage
   seulement après un écart réel à la polyligne.
 - **Guidage façon GPS de voiture** : bandeau bleu (flèche de manœuvre
@@ -78,7 +120,7 @@ stratégique et technique 2026 est dans
   propose de refaire un tour ou de rejoindre le parking couvert le plus proche.
 - **Mode démonstration** : rejoue un trajet au simulateur pour voir le guidage
   sans rouler. Rien n'est mémorisé ni partagé pendant une démo.
-- **Données de quartier** (Paris Data, chargées en parallèle, jamais
+- **Données de quartier à Paris** (Paris Data, chargées en parallèle, jamais
   bloquantes) : tarif visiteur de la zone et coût estimé d'un séjour, parkings
   couverts (exploitant — Indigo, Saemes, SAGS, Q-Park… —, grille de 15 min à
   24 h, tarif moto, places PMR, hauteur, horaires, page de l'exploitant ;
@@ -89,7 +131,11 @@ stratégique et technique 2026 est dans
   secteurs Paris Respire, secteur résidentiel, horodateurs. Chaque rubrique
   s'ouvre depuis une pastille de la fiche de destination ou un marqueur de la
   carte.
-- **Communauté** : signalements `parked` / `freed` récupérés par polling,
+- **Places libres en direct** : seulement là où une source officielle, ouverte
+  et datée les publie (voir le tableau d'introduction). Un relevé de plus de
+  15 minutes n'est plus montré comme actuel ; l'écran relit la source toutes
+  les 2 minutes, pendant une heure au plus.
+- **Communauté** (Paris seulement) : signalements `parked` / `freed` récupérés par polling,
   agrégés par cellule de 70–110 m, effet maximal de 12 points et TTL. Le flux
   public tronque l'horodatage à la minute ; la ligne privée garde son heure
   technique jusqu'à sa purge après environ 24 h (moins d'une minute de
@@ -121,8 +167,9 @@ stratégique et technique 2026 est dans
 - **Lieux enregistrés** : Domicile, Travail, favoris (étoile de la fiche de
   destination) et destinations récentes, sur l'appareil uniquement.
 - **Minimisation des données** : les positions envoyées aux services tiers
-  sont arrondies à ce dont ils ont besoin (itinéraire : ~1 m ; rues et
-  données de Paris : ~11 m ; lecture communautaire : rectangle calé sur une
+  sont arrondies à ce dont ils ont besoin (itinéraire : ~1 m ; rues, règles et
+  données des villes : ~11 m ; voisinage d'une recherche : ~11 km ; lecture
+  communautaire : rectangle calé sur une
   grille de ~100 m, et arrêt des relances après trois échecs). Le partage
   communautaire n'est proposé que si le service répond. « Effacer mes
   données locales » (Réglages) supprime tout ce que l'app garde sur
@@ -169,13 +216,18 @@ parking-app/
 
 | Source | Usage | Limite à conserver dans le produit |
 |---|---|---|
-| IGN Géoplateforme | Recherche d'adresses et de lieux | Service distant soumis à quota ; l'UI doit conserver son debounce |
-| OpenStreetMap / Overpass | Rues, sens uniques, tags de stationnement | Données contributives et non exhaustives |
-| Paris Data | Inventaire de régimes et capacités déclarées | Garde-fou incomplet et évolutif ; absence de donnée ≠ stationnement autorisé |
-| OSRM | Itinéraire et manœuvres | Le serveur public n'est pas un SLA de production ; il ne fournit pas les limitations de vitesse |
+| IGN Géoplateforme | Adresses et lieux de France | Service distant soumis à quota ; l'UI doit conserver son debounce |
+| Photon (komoot) | Adresses et lieux du reste du monde | Serveur public pour des recherches occasionnelles ; instance propre exigée au-delà |
+| GeoNames, Wikidata | Annuaire embarqué des villes, noms français, fuseaux | Relevé figé dans l'app ; 15 villes de plus de 200 000 habitants sans heure locale sûre |
+| OpenStreetMap / Postpass | Rues, sens uniques, règles, places dessinées, parkings, bornes | Données contributives et non exhaustives ; serveur public réservé aux essais et au faible volume |
+| LADOT (Los Angeles) | Parcmètres, tarifs, durée maximale, capteurs de rue | Un capteur peut être muet : état daté, écarté s'il est trop vieux |
+| Nantes Métropole, Strasbourg, Gand, Hong Kong, MobiData BW | Places libres des parkings | Relevés datés ; au-delà de 15 minutes, l'état n'est plus montré |
+| Paris Data — inventaire | Inventaire de régimes et capacités déclarées | Garde-fou incomplet et évolutif ; absence de donnée ≠ stationnement autorisé |
+| Paris Data — dénominations des voies | Orthographe officielle des rues de Paris | Confort de lecture : une panne laisse le nom de l'inventaire |
+| OSRM | Itinéraire, manœuvres, temps de conduite entre rues | Le serveur public n'est pas un SLA de production ; il ne fournit pas les limitations de vitesse |
 | Paris Data — zones tarifaires | Prix marginal de chaque heure visiteur (voiture, deux-roues, véhicule lourd) | Les horaires payants (lundi–samedi 9 h–20 h, hors dimanches et fériés) viennent de paris.fr ; le prix affiché sur place fait foi |
 | Paris Data — stationnement en ouvrage | Parkings concédés : exploitant, places, grille tarifaire, horaires, hauteur, page de l'exploitant | Tarifs déclarés par les exploitants, datés ; le nombre de places libres n'est pas publié ; 41 parcs sur 125 sont réservés aux abonnés |
-| OpenStreetMap (Overpass) — parkings | Parkings souterrains ou à étages hors concession : nom, exploitant, capacité, accès | Données de contributeurs ; presque jamais de tarif (affiché « non publié ») ; une panne n'empêche pas les parkings de la Ville |
+| OpenStreetMap — parkings | Nom, exploitant, capacité, accès, entrées ; à Paris, ceux qui sont hors concession | Données de contributeurs ; presque jamais de tarif (affiché « non publié ») ; une panne n'empêche pas les parkings de la Ville |
 | Paris Data — Belib' temps réel | Bornes de recharge libres / occupées | Une borne libre peut être prise avant l'arrivée |
 | Paris Data — chantiers perturbants, marchés, ZTL, Paris Respire, secteurs résidentiels, horodateurs | Alertes et repères autour de la destination | Jeux parfois datés (horodateurs : 2024) ; l'itinéraire ne contourne pas les chantiers |
 | OpenFreeMap | Fond de carte vectoriel (iOS / Android) | L'URL des tuiles est versionnée : elle est lue dans le TileJSON au démarrage |
@@ -188,10 +240,11 @@ ci-dessous sont celles de `app/lib/config.dart`.
 
 | `dart-define` | Valeur par défaut | Rôle |
 |---|---|---|
-| `GEOCODING_SEARCH_URL` | `https://data.geopf.fr/geocodage/search` | Recherche IGN adresse + lieu |
+| `GEOCODING_SEARCH_URL` | `https://data.geopf.fr/geocodage/search` | Recherche IGN adresse + lieu, en France |
+| `PHOTON_SEARCH_URL` | `https://photon.komoot.io/api/` | Recherche dans le reste du monde |
+| `POSTPASS_URL` | `https://postpass.geofabrik.de/api/interpreter` | OpenStreetMap : rues, règles, parkings, bornes, recherche de secours |
 | `PARIS_DATA_BASE_URL` | `https://opendata.paris.fr/api/explore/v2.1/catalog/datasets` | Réglementation Paris |
-| `OVERPASS_URL` | `https://overpass-api.de/api/interpreter` | Réseau viaire OSM |
-| `OVERPASS_FALLBACK_URL` | vide | Secours désactivé ; n'injecter qu'un service contractuel ou autohébergé |
+| `OVERPASS_URL` | vide | Une instance Overpass contractuelle ou autohébergée, à la place de Postpass pour les rues, parkings et bornes |
 | `OSRM_DRIVING_BASE_URL` | `https://router.project-osrm.org/route/v1/driving` | Routage voiture |
 | `MAP_RENDERER` | `vector` | `vector` = fond vectoriel GPU (iOS / Android) ; `raster` = tuiles image. Le web utilise toujours le raster |
 | `VECTOR_TILEJSON_URL` | `https://tiles.openfreemap.org/planet` | TileJSON lu au démarrage pour obtenir le gabarit versionné des tuiles |
@@ -206,7 +259,7 @@ ci-dessous sont celles de `app/lib/config.dart`.
 | `COMMUNITY_LEGACY_FALLBACK` | `false` | Repli temporaire vers l'ancienne table brute ; interdit en fonctionnement normal |
 | `COMMUNITY_REPORT_URL` | dérivé de `SUPABASE_URL` | Edge Function d'écriture communautaire |
 | `NETWORK_TIMEOUT_SECONDS` | `30` | Timeout des données publiques |
-| `OVERPASS_TIMEOUT_SECONDS` | `18` | Timeout par endpoint Overpass ; l'orchestrateur bascule sur Paris Data après son propre budget court |
+| `OVERPASS_TIMEOUT_SECONDS` | `18` | Timeout d'une lecture d'OpenStreetMap (Postpass ou Overpass) ; à Paris, l'orchestrateur bascule sur Paris Data après son propre budget court |
 | `COMMUNITY_TIMEOUT_SECONDS` | `12` | Timeout Supabase |
 | `COMMUNITY_EVENT_TTL_MINUTES` | `15` | Âge maximal lu par l'app |
 | `COMMUNITY_RETENTION_HOURS` | `24` | Rétention locale ; le serveur purge après 24 h avec un cron chaque minute |
@@ -309,7 +362,7 @@ Le workflow attendu est :
 2. Implémenter et vérifier localement `flutter analyze --fatal-infos`,
    `flutter test`, puis `./parking-app/build_web.sh` depuis la racine.
 3. Tester le dossier généré `/parking` sur la branche de travail, y compris la
-   recherche IGN, le fail-closed légal, l'attribution de carte et les RPC
+   recherche en France et à l'étranger, le fail-closed légal, l'attribution de carte et les RPC
    Supabase.
 4. Pour une publication, relancer le build avec
    `PARKRADAR_HEALTHCHECK_TOKEN='<secret-monitoring>' \
@@ -344,8 +397,13 @@ un keystore de production conservés hors dépôt. Le job iOS valide un build
 
 - déployer le schéma Supabase v4, le cron, l'Edge Function et ses secrets, puis
   obtenir un `verify_backend.sh` vert avec le secret de monitoring ;
-- choisir des fournisseurs cartographie/routage/Overpass contractuels ou
-  autohébergés : les endpoints publics par défaut n'offrent pas le SLA requis ;
+- choisir des fournisseurs contractuels ou autohébergés pour la carte, le
+  routage (OSRM), OpenStreetMap (Postpass ou Overpass) et la recherche (Photon).
+  Les adresses publiques par défaut conviennent aux essais et à un usage
+  personnel ; leurs exploitants excluent ou déconseillent une app très
+  diffusée (`docs/FLUX_DE_DONNEES.md`, § 0.4) ;
+- faire traduire l'interface et la voix avant de proposer l'app à des
+  conducteurs qui ne lisent pas le français ;
 - publier une politique de confidentialité et des mentions légales avec le
   responsable, les finalités, destinataires, durées, droits et un contact réel,
   puis les rendre accessibles avant le partage et depuis l'application ;

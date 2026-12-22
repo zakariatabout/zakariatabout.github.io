@@ -2,6 +2,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../models/city_insights.dart';
 import '../models/osm_area.dart';
+import 'readable_name.dart';
 
 /// Parkings hors voirie relevés dans OpenStreetMap, prêts à afficher.
 ///
@@ -23,7 +24,14 @@ abstract final class OsmGarageParser {
   }) {
     final candidates = <_Candidate>[];
     for (final feature in area.carParks) {
-      final garage = ParkingGarage.fromOsm(feature, coveredOnly: coveredOnly);
+      final garage = ParkingGarage.fromOsm(
+        feature,
+        coveredOnly: coveredOnly,
+        street: switch (feature.name) {
+          final name? when !hasForeignScript(name) => null,
+          _ => area.streetNameNear(feature.center),
+        },
+      );
       if (garage == null) continue;
       final distance = garage.distanceTo(center);
       if (distance > radiusMeters) continue;
@@ -32,7 +40,7 @@ abstract final class OsmGarageParser {
           garage,
           distance: distance,
           isEntrance: feature.tags['amenity'] == 'parking_entrance',
-          isNamed: feature.tags['name'] != null,
+          isNamed: feature.name != null,
         ),
       );
     }

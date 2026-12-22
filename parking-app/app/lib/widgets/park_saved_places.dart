@@ -229,7 +229,7 @@ class _ShortcutChip extends StatelessWidget {
                         children: [
                           Text(
                             title,
-                            maxLines: 1,
+                            maxLines: ParkRadarBreakpoints.linesFor(context, 1),
                             overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.titleSmall?.copyWith(
                               color: tone.foreground,
@@ -238,7 +238,10 @@ class _ShortcutChip extends StatelessWidget {
                           if (subtitle.isNotEmpty)
                             Text(
                               subtitle,
-                              maxLines: 1,
+                              maxLines: ParkRadarBreakpoints.linesFor(
+                                context,
+                                1,
+                              ),
                               overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: tone.foreground,
@@ -288,6 +291,7 @@ class _PlaceRow extends StatelessWidget {
       'y aller',
     ].join(', ');
     final remove = onRemove;
+    final lines = ParkRadarBreakpoints.linesFor(context, 1);
 
     return Row(
       children: [
@@ -333,14 +337,14 @@ class _PlaceRow extends StatelessWidget {
                             children: [
                               Text(
                                 place.label,
-                                maxLines: 1,
+                                maxLines: lines,
                                 overflow: TextOverflow.ellipsis,
                                 style: theme.textTheme.titleSmall,
                               ),
                               if (secondary != null)
                                 Text(
                                   secondary,
-                                  maxLines: 1,
+                                  maxLines: lines,
                                   overflow: TextOverflow.ellipsis,
                                   style: theme.textTheme.bodySmall,
                                 ),

@@ -122,6 +122,26 @@ void main() {
       );
     });
 
+    test('l’occupation glisse d’une heure à l’autre, sans saut', () {
+      for (final highway in ['residential', 'tertiary']) {
+        final street = segment(highway: highway);
+        double at(DateTime when) => engine.estimateOccupancy(street, when);
+        // Une semaine entière : le vendredi soir et le passage au dimanche
+        // ont leurs propres règles.
+        for (var hour = 0; hour < 7 * 24; hour++) {
+          final start = DateTime(2026, 7, 13, hour);
+          final end = DateTime(2026, 7, 13, hour + 1);
+          final middle = at(start.add(const Duration(minutes: 30)));
+          expect(middle, closeTo((at(start) + at(end)) / 2, 1e-9));
+          expect(
+            at(end.subtract(const Duration(seconds: 1))),
+            closeTo(at(end), 1e-3),
+            reason: '$highway, $end',
+          );
+        }
+      }
+    });
+
     test('occupation toujours dans [0, 1]', () {
       for (final hw in ['residential', 'secondary', 'tertiary']) {
         for (var h = 0; h < 24; h++) {

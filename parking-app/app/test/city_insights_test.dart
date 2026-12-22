@@ -315,7 +315,7 @@ void main() {
       final garage = ParkingGarage.fromRecord(garageRecord())!;
 
       expect(garage.id, '75104-P-010');
-      expect(garage.name, 'NOTRE DAME ILE DE LA CITE');
+      expect(garage.name, 'Parking Notre Dame Île de la Cité');
       expect(garage.address, '1 ter boulevard du palais, 75004, Paris');
       expect(garage.position.latitude, closeTo(48.855434, 1e-6));
       expect(garage.position.longitude, closeTo(2.346125, 1e-6));
@@ -831,7 +831,7 @@ void main() {
       expect(garage.phone, '+33 1 85 39 09 09');
       expect(garage.address, '33 Rue de la Roquette, 75011 Paris');
       // Le tarif saisi par un contributeur reste un texte brut.
-      expect(garage.notes, ['Tarif indiqué par OpenStreetMap : 2.50 EUR/hour']);
+      expect(garage.chargeLabel, '2.50 EUR/hour');
       expect(garage.costFor(const Duration(hours: 1)), isNull);
     });
 
@@ -885,7 +885,7 @@ void main() {
       );
       expect(
         entrance({'access': 'customers', 'operator': 'Paris Parkings'})!.name,
-        'Parking Paris Parkings',
+        'Paris Parkings',
       );
       // La plupart des entrées cartographiées sont des portes d'immeubles.
       expect(entrance({'name': 'Baudoyer'}), isNull);
@@ -925,12 +925,10 @@ void main() {
       )!;
 
       expect(garage.name, 'Parking souterrain');
-      // « fee=no » d'un contributeur : une remarque, jamais un prix de 0 €.
+      // « fee=no » d'un contributeur : une déclaration, jamais un prix de 0 €.
       expect(garage.isFree, isFalse);
       expect(garage.costFor(const Duration(hours: 2)), isNull);
-      expect(garage.notes, [
-        'Gratuit d’après OpenStreetMap, à vérifier sur place',
-      ]);
+      expect(garage.hasFee, isFalse);
       expect(garage.hoursLabel, '24h / 24');
       expect(garage.totalSpaces, isNull);
       expect(garage.pmrSpaces, isNull);
@@ -1248,7 +1246,7 @@ void main() {
 
       expect(stations, hasLength(2));
       final lobau = stations.first;
-      expect(lobau.address, '4 Rue de Lobau 75004 Paris');
+      expect(lobau.address, '4 Rue de Lobau');
       expect(lobau.totalPoints, 4);
       expect(lobau.availablePoints, 2);
       expect(lobau.occupiedPoints, 1);

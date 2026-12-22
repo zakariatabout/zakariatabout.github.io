@@ -9,9 +9,13 @@ import 'package:parking_app/controllers/parking_map_controller.dart';
 import 'package:parking_app/models/street_segment.dart';
 import 'package:parking_app/services/community_service.dart';
 import 'package:parking_app/services/geocoding_service.dart';
+import 'package:parking_app/services/los_angeles_meters_service.dart';
 import 'package:parking_app/services/osm_area_service.dart';
+import 'package:parking_app/services/osm_place_search.dart';
 import 'package:parking_app/services/paris_parking_service.dart';
 import 'package:parking_app/services/routing_service.dart';
+
+import 'support/geo.dart';
 
 /// Position au décimètre, telle que la donne un GPS.
 const _precise = LatLng(48.856613579, 2.352221987);
@@ -38,6 +42,108 @@ void main() {
     },
   );
 
+  test('temps de conduite : les mêmes coordonnées au mètre', () async {
+    late Uri requested;
+    final service = RoutingService(
+      endpoint: 'https://routing.example.test/route/v1/driving',
+      client: MockClient((request) async {
+        requested = request.url;
+        return http.Response(jsonEncode({'code': 'NoTable'}), 200);
+      }),
+    );
+
+    await service.drivingTimes(const [_precise, LatLng(48.860000001, 2.36)]);
+
+    expect(
+      requested.path,
+      '/table/v1/driving/2.35222,48.85661;2.36000,48.86000',
+    );
+    expect(requested.queryParameters, {'skip_waypoints': 'true'});
+  });
+
+  group('recherche d’adresse', () {
+    GeocodingService serviceFor(FakeSearchServers servers) => GeocodingService(
+      client: servers.client,
+      endpoint: 'https://data.geopf.fr/geocodage/search',
+      worldEndpoint: 'https://photon.example.test/api/',
+      placeSearch: OsmPlaceSearch(
+        client: servers.client,
+        postpassUrl: 'https://postpass.geofabrik.de/api/interpreter',
+      ),
+    );
+
+    // Deux personnes à Tokyo, à trois kilomètres l'une de l'autre.
+    const shibuya = LatLng(35.659512, 139.700567);
+    const shinjuku = LatLng(35.689634, 139.700599);
+
+    test('à l’étranger : la région, jamais le quartier', () async {
+      Future<List<Uri>> ask(LatLng near) async {
+        // Un nom que nous ne savons pas lire : le moteur mondial est demandé
+        // en français, puis en anglais.
+        final place = photonPlace(
+          lat: 35.6605,
+          lon: 139.7003,
+          name: '渋谷',
+          city: 'Tokyo',
+          country: 'Japon',
+          countrycode: 'JP',
+          osmId: 7,
+        );
+        final servers = FakeSearchServers(
+          photon: [place],
+          photonInEnglish: [place],
+        );
+        await serviceFor(servers).search('nowhere crossing', near: near);
+        return servers.requests;
+      }
+
+      final requests = await ask(shibuya);
+      expect(requests.map((uri) => uri.queryParameters['lang']), ['fr', 'en']);
+      for (final uri in requests) {
+        expect(uri.queryParameters['lat'], '35.7');
+        expect(uri.queryParameters['lon'], '139.7');
+      }
+      expect(await ask(shinjuku), requests);
+    });
+
+    test(
+      'recherche de secours : autour du centre-ville, pas de vous',
+      () async {
+        Future<List<String>> ask(LatLng near) async {
+          // Le moteur mondial refuse la connexion.
+          final servers = FakeSearchServers();
+          try {
+            await serviceFor(servers).search('nowhere crossing', near: near);
+          } on Object catch (_) {
+            // Personne ne répond : seule la demande compte ici.
+          }
+          return servers.placeQueries;
+        }
+
+        final queries = await ask(shibuya);
+        expect(queries, isNotEmpty);
+        expect(await ask(shinjuku), queries);
+      },
+    );
+  });
+
+  test('parcmètres de Los Angeles : centre arrondi à ~11 m', () async {
+    final requested = <Uri>[];
+    final service = LosAngelesMetersService(
+      client: MockClient((request) async {
+        requested.add(request.url);
+        return http.Response('[]', 200);
+      }),
+    );
+
+    await service.fetchSpots(const LatLng(34.048123456, -118.252987654));
+
+    expect(
+      requested.single.queryParameters[r'$where'],
+      startsWith('within_circle(latlng,34.0481,-118.2530,'),
+    );
+  });
+
   test('OpenStreetMap : centre arrondi à ~11 m', () async {
     late String body;
     final service = OsmAreaService(
@@ -60,12 +166,12 @@ void main() {
     );
   });
 
-  test('inventaire Paris Data : centre arrondi à ~11 m', () async {
-    late Uri requested;
+  test('Paris Data, places et noms de rue : centre arrondi à ~11 m', () async {
+    final requested = <Uri>[];
     final service = ParisParkingService(
       baseUrl: 'https://paris.example.test/datasets',
       client: MockClient((request) async {
-        requested = request.url;
+        requested.add(request.url);
         return http.Response(
           jsonEncode({'total_count': 0, 'results': <Object>[]}),
           200,
@@ -75,9 +181,12 @@ void main() {
 
     await service.fetchSpotsOrThrow(_precise);
 
-    final where = requested.queryParameters['where']!;
-    expect(where, contains("POINT(2.3522 48.8566)"));
-    expect(where, isNot(contains('48.85661')));
+    expect(requested, hasLength(2));
+    for (final uri in requested) {
+      final where = uri.queryParameters['where']!;
+      expect(where, contains("POINT(2.3522 48.8566)"));
+      expect(where, isNot(contains('48.85661')));
+    }
   });
 
   test(

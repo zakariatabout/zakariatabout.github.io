@@ -103,4 +103,21 @@ void main() {
     expect(engine.spoken, hasLength(3));
     expect(engine.spoken.first, contains('guidage'));
   });
+
+  test('une écriture que la voix ne lit pas n’est pas prononcée', () async {
+    final engine = _RecordingEngine();
+    final voice = VoiceGuidanceService(engine: engine);
+
+    await voice.onProgress(snapshot(100), step('Tournez à droite sur 道玄坂'));
+    await voice.announceSearchZone('道玄坂', index: 0, total: 3);
+    await voice.announceSearchZone('Center Gai', index: 1, total: 3);
+    await voice.announceArrival('Vous êtes arrivé : 道玄坂駐車場.');
+
+    expect(engine.spoken, [
+      'Dans 100 mètres, tournez à droite',
+      'Étape 1 sur 3. Roulez doucement et cherchez une place.',
+      'Étape 2 sur 3. Center Gai. Roulez doucement et cherchez une place.',
+      'Vous êtes arrivé.',
+    ]);
+  });
 }

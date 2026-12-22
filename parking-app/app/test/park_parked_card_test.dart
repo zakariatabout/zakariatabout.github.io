@@ -25,11 +25,10 @@ void main() {
   // Vendredi 13 novembre 2026, 15 h 05 : plage payante.
   final friday = DateTime(2026, 11, 13, 15, 5);
 
-  test('formatStay et formatClock', () {
+  test('formatStay', () {
     expect(formatStay(const Duration(minutes: 30)), '30 min');
     expect(formatStay(const Duration(hours: 1)), '1 h');
     expect(formatStay(const Duration(minutes: 90)), '1 h 30');
-    expect(formatClock(DateTime(2026, 11, 13, 9, 5)), '9 h 05');
   });
 
   testWidgets('fiche complète : durée, distance, tarif, actions', (
@@ -66,6 +65,43 @@ void main() {
     await tester.tap(find.text('Payer'));
     await tester.tap(find.text('Je libère ma place'));
     expect(taps, ['timer', 'note', 'walk', 'pay', 'release']);
+  });
+
+  testWidgets('hors de Paris : le panneau, jamais les heures de Paris', (
+    tester,
+  ) async {
+    Future<void> show({bool hasDisabledPermit = false}) => tester.pumpWidget(
+      _host(
+        ParkParkedCard(
+          parkedAt: friday,
+          timer: ParkingTimer.empty,
+          isParis: false,
+          // Une grille restée en mémoire ne s'applique pas ici.
+          tariff: _zone1,
+          hasDisabledPermit: hasDisabledPermit,
+          clock: () => friday,
+          onRelease: () {},
+          onSetTimer: () {},
+        ),
+      ),
+    );
+
+    await show();
+    expect(
+      find.text(
+        'Lisez le panneau : heures payantes et durée maximale y sont '
+        'affichées',
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining('20 h'), findsNothing);
+    expect(find.textContaining('€'), findsNothing);
+    expect(find.textContaining('zone 1'), findsNothing);
+
+    // La gratuité de la carte de stationnement est une règle française.
+    await show(hasDisabledPermit: true);
+    expect(find.textContaining('changent d’un pays à l’autre'), findsOneWidget);
+    expect(find.textContaining('ratuit'), findsNothing);
   });
 
   testWidgets('hors plage payante : gratuit, sans tarif horaire', (

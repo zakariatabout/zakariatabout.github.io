@@ -5,7 +5,7 @@
     "display": "standalone",
     "background_color": "#0D47A1",
     "theme_color": "#0D47A1",
-    "description": "Aide à la recherche d'une rue de stationnement compatible, avec boucle guidée et estimation explicable.",
+    "description": "Où se garer dans les grandes villes du monde : rues et leurs règles, parkings, bornes de recharge, et guidage à la voix.",
     "prefer_related_applications": false,
     "icons": [
         {

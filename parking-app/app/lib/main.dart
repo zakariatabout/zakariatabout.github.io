@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/material.dart';
 
@@ -42,6 +43,10 @@ class ParkingApp extends StatelessWidget {
       themeMode: ThemeMode.system,
       themeAnimationDuration: ParkRadarMotion.standard,
       themeAnimationCurve: ParkRadarMotion.enter,
+      // Sur ordinateur aussi, les listes se tirent à la souris.
+      scrollBehavior: const MaterialScrollBehavior().copyWith(
+        dragDevices: PointerDeviceKind.values.toSet(),
+      ),
       home: MapScreen(calibrator: calibrator),
     );
   }

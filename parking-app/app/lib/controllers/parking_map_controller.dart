@@ -10,9 +10,11 @@ import 'package:latlong2/latlong.dart';
 import '../models/parking_spot.dart';
 import '../models/availability_estimate.dart';
 import '../models/city_insights.dart';
+import '../models/driving_times.dart';
 import '../models/street_segment.dart';
 import '../services/community_adjuster.dart';
 import '../services/community_service.dart';
+import '../services/curb_spot_rules.dart';
 import '../services/geocoding_service.dart';
 import '../services/osm_curb_parser.dart';
 import '../services/paris_time.dart';
@@ -51,6 +53,8 @@ typedef SegmentFetcher = Future<List<StreetSegment>> Function(LatLng center);
 typedef SpotFetcher = Future<List<ParkingSpot>> Function(LatLng center);
 typedef EventFetcher = Future<List<ParkingEvent>> Function(LatLng center);
 typedef RouteFetcher = Future<DrivingRoute?> Function(List<LatLng> waypoints);
+typedef DrivingTimesFetcher =
+    Future<DrivingTimes?> Function(List<LatLng> points);
 typedef EventReporter = Future<bool> Function(String type, LatLng position);
 typedef InsightsFetcher = Future<CityInsights> Function(LatLng center);
 
@@ -71,6 +75,7 @@ class ParkingMapState {
     this.availabilityEstimates = const {},
     this.eligibility = const {},
     this.loop,
+    this.isTourPending = false,
     this.route,
     this.place,
     this.curbSpots = const [],
@@ -111,6 +116,9 @@ class ParkingMapState {
   final Map<int, AvailabilityEstimate> availabilityEstimates;
   final Map<int, SegmentEligibility> eligibility;
   final SearchLoop? loop;
+
+  /// Vrai tant que [loop] ignore les temps de conduite réels : il va changer.
+  final bool isTourPending;
   final DrivingRoute? route;
 
   /// Ville de la destination : son heure, et la source de ses règles.
@@ -239,6 +247,7 @@ class ParkingMapState {
     Map<int, AvailabilityEstimate>? availabilityEstimates,
     Map<int, SegmentEligibility>? eligibility,
     Object? loop = _unset,
+    bool? isTourPending,
     Object? route = _unset,
     List<ParkingSpot>? curbSpots,
     StreetRulesCoverage? coverage,
@@ -306,6 +315,7 @@ class ParkingMapState {
       showLegalLayer: showLegalLayer ?? this.showLegalLayer,
       reporting: reporting ?? this.reporting,
       routing: routing ?? this.routing,
+      isTourPending: isTourPending ?? this.isTourPending,
       directTarget: directTarget == _unset
           ? this.directTarget
           : directTarget as LatLng?,
@@ -323,6 +333,18 @@ const Object _unset = Object();
 class ParkingMapController extends ChangeNotifier {
   static const officialFallbackNotice =
       'Les zones sont dérivées de l’inventaire de stationnement de la Ville de Paris.';
+  static const streetsFailedNotice =
+      'Impossible de charger les rues. Réessayez.';
+  static const rulesFailedNotice =
+      'Inventaire des régimes indisponible : guidage désactivé.';
+
+  /// Messages que la fiche de destination dit déjà, avec quoi faire à la
+  /// place : inutile de les répéter en travers de la carte.
+  static const sheetNotices = {
+    officialFallbackNotice,
+    streetsFailedNotice,
+    rulesFailedNotice,
+  };
 
   ParkingMapController({
     required AddressSearch searchAddresses,
@@ -331,6 +353,7 @@ class ParkingMapController extends ChangeNotifier {
     required SpotFetcher fetchSpots,
     required EventFetcher fetchEvents,
     required RouteFetcher fetchRoute,
+    DrivingTimesFetcher? fetchDrivingTimes,
     required EventReporter reportEvent,
     InsightsFetcher? fetchInsights,
     ProbabilityEngine engine = const ProbabilityEngine(),
@@ -353,6 +376,7 @@ class ParkingMapController extends ChangeNotifier {
        _fetchSpots = fetchSpots,
        _fetchEvents = fetchEvents,
        _fetchRoute = fetchRoute,
+       _fetchDrivingTimes = fetchDrivingTimes,
        _reportEvent = reportEvent,
        _fetchInsights = fetchInsights,
        _engine = engine,
@@ -368,6 +392,7 @@ class ParkingMapController extends ChangeNotifier {
   final SpotFetcher _fetchSpots;
   final EventFetcher _fetchEvents;
   final RouteFetcher _fetchRoute;
+  final DrivingTimesFetcher? _fetchDrivingTimes;
   final EventReporter _reportEvent;
   final InsightsFetcher? _fetchInsights;
   final ProbabilityEngine _engine;
@@ -525,6 +550,8 @@ class ParkingMapController extends ChangeNotifier {
     _insightsRetryTimer?.cancel();
     _stopLiveRefresh();
     _streets = const [];
+    // La même adresse, choisie de nouveau après une panne, redemande tout.
+    _drivingTimesPoints = const [];
     final place = PlaceContext.of(result.location);
     final planned = _state.plannedArrival;
     _emit(
@@ -588,7 +615,7 @@ class ParkingMapController extends ChangeNotifier {
         _state.copyWith(
           phase: ParkingMapPhase.failure,
           streetStatus: DataLayerStatus.unavailable,
-          notice: 'Impossible de charger les rues. Réessayez.',
+          notice: streetsFailedNotice,
         ),
       );
       return;
@@ -800,7 +827,7 @@ class ParkingMapController extends ChangeNotifier {
       _emit(
         _state.copyWith(
           legalStatus: DataLayerStatus.unavailable,
-          notice: 'Inventaire des régimes indisponible : guidage désactivé.',
+          notice: rulesFailedNotice,
         ),
       );
       if (_state.rawSegments.isNotEmpty) _recompute();
@@ -812,8 +839,7 @@ class ParkingMapController extends ChangeNotifier {
       _emit(
         _state.copyWith(
           legalStatus: DataLayerStatus.unavailable,
-          notice:
-              'Géométries réglementaires indisponibles : guidage désactivé.',
+          notice: rulesFailedNotice,
         ),
       );
       return;
@@ -1131,8 +1157,8 @@ class ParkingMapController extends ChangeNotifier {
       return false;
     }
     final generation = ++_routeGeneration;
-    final planGeneration = _planGeneration;
     _emit(_state.copyWith(routing: true, notice: null));
+    final planGeneration = _planGeneration;
     var orderedSegments = loop.orderedSegments;
     if (resumeFromNearestSegment && orderedSegments.length > 1) {
       var nearestIndex = 0;
@@ -1258,9 +1284,50 @@ class ParkingMapController extends ChangeNotifier {
             ? _planner.planByPlaces(
                 _loopCandidates(place, spots, coverage),
                 destination,
+                times: _drivingTimes,
+                current: _settledLoop,
               )
             : null,
       ),
+    );
+    _shortenLoop();
+  }
+
+  /// Temps de conduite entre les rues en lice, et celles qu'on a demandées.
+  DrivingTimes? _drivingTimes;
+  List<LatLng> _drivingTimesPoints = const [];
+
+  /// Dernier tour montré, calculé sur des temps de conduite réels.
+  SearchLoop? _settledLoop;
+
+  /// Au-delà, le tour s'affiche sans les temps de conduite.
+  static const _drivingTimesPatience = Duration(seconds: 3);
+
+  /// Demande les temps de conduite entre les rues en lice, puis refait le
+  /// tour avec eux. À vol d'oiseau, deux rues voisines paraissent proches
+  /// quand un sens unique en éloigne une de plusieurs minutes.
+  void _shortenLoop() {
+    final fetch = _fetchDrivingTimes;
+    final destination = _state.destination;
+    final loop = _state.loop;
+    if (fetch == null || destination == null || loop == null) return;
+    if (loop.tourDuration != null) _settledLoop = loop;
+    if (loop.tourDuration != null || loop.contenders.isEmpty) return;
+    final points = [destination, ...loop.contenders];
+    // Déjà demandés, ou refusés : on n'insiste pas.
+    if (listEquals(points, _drivingTimesPoints)) return;
+    _drivingTimesPoints = points;
+    _emit(_state.copyWith(isTourPending: true));
+    unawaited(
+      _capture(() => fetch(points).timeout(_drivingTimesPatience)).then((
+        result,
+      ) {
+        if (_disposed || !identical(points, _drivingTimesPoints)) return;
+        _emit(_state.copyWith(isTourPending: false));
+        if (result.value == null) return;
+        _drivingTimes = result.value;
+        if (!_keepsActivePlan) _recompute();
+      }),
     );
   }
 
@@ -1271,7 +1338,8 @@ class ParkingMapController extends ChangeNotifier {
     List<ParkingSpot> spots,
     StreetRulesCoverage coverage,
   ) {
-    final arrival = _state.plannedArrival ?? place.localTime(_clock());
+    final now = _clock();
+    final arrival = _state.plannedArrival ?? place.localTime(now);
     final groups = <String, List<ParkingSpot>>{};
     for (final (index, spot) in spots.indexed) {
       // Un inventaire officiel se suffit ; les étiquettes de contributeurs
@@ -1285,32 +1353,35 @@ class ParkingMapController extends ChangeNotifier {
           .canRecommend) {
         continue;
       }
-      groups
-          .putIfAbsent(spot.block?.id ?? spot.sourceId ?? '$index', () => [])
-          .add(spot);
+      groups.putIfAbsent(spot.stretchKey ?? '$index', () => []).add(spot);
     }
-    return [
-      for (final (index, group) in groups.values.indexed)
-        LoopCandidate(
-          segment: StreetSegment(
-            id: -1 - index,
-            name: group.first.streetName ?? StreetSegment.unnamed,
-            highwayType: 'residential',
-            points: group.first.block?.points ?? group.first.points,
-            isOneWay: group.first.block?.isOneWay ?? false,
-          ),
-          places: group.fold(0, (sum, spot) => sum + (spot.capacity ?? 1)),
-          // Un capteur ne dit rien d'une arrivée plus tard dans la journée.
-          vacantPlaces: _state.isNow
-              ? group.fold(0, (sum, spot) => sum + spot.vacantSpaces)
-              : 0,
-          occupiedPlaces: _state.isNow
-              ? group.fold(
-                  0,
-                  (sum, spot) => sum + spot.monitoredSpaces - spot.vacantSpaces,
-                )
-              : 0,
+    LoopCandidate candidate(int index, String key, List<ParkingSpot> group) {
+      // Un capteur ne dit rien d'une arrivée plus tard dans la journée.
+      final live = [
+        if (_state.isNow)
+          for (final spot in group) ?curbOccupancy(spot, now),
+      ];
+      final vacant = live.fold(0, (sum, row) => sum + row.vacant);
+      final monitored = live.fold(0, (sum, row) => sum + row.monitored);
+      return LoopCandidate(
+        segment: StreetSegment(
+          id: -1 - index,
+          name: group.first.streetName ?? StreetSegment.unnamed,
+          highwayType: 'residential',
+          points: group.first.block?.points ?? group.first.points,
+          isOneWay: group.first.block?.isOneWay ?? false,
+          parkingSourceKey: key,
         ),
+        places: group.fold(0, (sum, spot) => sum + (spot.capacity ?? 1)),
+        vacantPlaces: vacant,
+        occupiedPlaces: monitored - vacant,
+      );
+    }
+
+    return [
+      for (final (index, MapEntry(:key, value: group))
+          in groups.entries.indexed)
+        candidate(index, key, group),
     ];
   }
 
@@ -1390,7 +1461,12 @@ class ParkingMapController extends ChangeNotifier {
         ),
     };
     final recomputedLoop = scores.any((score) => score.probabilityFree > 0.01)
-        ? _planner.plan(scores, destination)
+        ? _planner.plan(
+            scores,
+            destination,
+            times: _drivingTimes,
+            current: _settledLoop,
+          )
         : null;
     final keepActivePlan = _keepsActivePlan;
     final loop = keepActivePlan ? _state.loop : recomputedLoop;
@@ -1406,6 +1482,7 @@ class ParkingMapController extends ChangeNotifier {
             : _state.phase,
       ),
     );
+    if (!keepActivePlan) _shortenLoop();
   }
 
   void _startCommunityPolling(int generation) {

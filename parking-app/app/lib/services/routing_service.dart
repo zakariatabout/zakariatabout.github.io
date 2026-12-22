@@ -2,8 +2,12 @@ import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 
 import '../config.dart';
+import '../models/driving_times.dart';
+import '../navigation/driving_side.dart';
 import '../navigation/maneuver.dart';
 import 'network_client.dart';
+import 'readable_name.dart';
+import 'ttl_cache.dart';
 
 class RouteStep {
   RouteStep({
@@ -14,6 +18,8 @@ class RouteStep {
     required this.distanceMeters,
     this.streetName,
     this.roundaboutExit,
+    this.roundaboutExitAngle,
+    this.drivesOnLeft = false,
   });
 
   /// Formulation courte, affichée par le HUD et prononcée par la voix.
@@ -28,6 +34,13 @@ class RouteStep {
 
   /// Rang de la sortie à prendre dans un rond-point, quand OSRM le fournit.
   final int? roundaboutExit;
+
+  /// Direction dans laquelle on quitte un rond-point, en degrés par rapport à
+  /// « tout droit » (négatif = gauche).
+  final double? roundaboutExitAngle;
+
+  /// Vrai dans un pays où l'on roule à gauche.
+  final bool drivesOnLeft;
 
   /// Classification utilisée par la flèche du HUD.
   ManeuverKind get kind => maneuverKindOf(maneuver);
@@ -47,8 +60,7 @@ class DrivingRoute {
   final List<RouteStep> steps;
 }
 
-/// Itinéraire voiture via le serveur public OSRM, en passant par une série
-/// de points (position de départ puis tronçons de la boucle de recherche).
+/// Itinéraires et temps de conduite, via le serveur public OSRM.
 class RoutingService {
   RoutingService({http.Client? client, String? endpoint, Duration? timeout})
     : _endpoint = parseHttpEndpoint(
@@ -63,7 +75,14 @@ class RoutingService {
   final Uri _endpoint;
   final NetworkClient _network;
 
-  /// API historique tolérante : `null` si le fournisseur est indisponible.
+  /// Les rues ne bougent pas : revenir à la même heure d'arrivée, ou au même
+  /// véhicule, ne redemande rien.
+  final TtlCache<String, DrivingTimes> _times = TtlCache(
+    ttl: const Duration(hours: 1),
+  );
+
+  /// Itinéraire passant par [waypoints], position de départ comprise. API
+  /// historique tolérante : `null` si le fournisseur est indisponible.
   Future<DrivingRoute?> route(List<LatLng> waypoints) async {
     try {
       return await routeOrThrow(waypoints);
@@ -75,17 +94,7 @@ class RoutingService {
   /// Variante diagnostique : les erreurs réseau/décodage restent typées.
   Future<DrivingRoute?> routeOrThrow(List<LatLng> waypoints) async {
     if (waypoints.length < 2) return null;
-    final coords = waypoints
-        .map(
-          (p) =>
-              // 5 décimales ≈ 1 m : assez pour l'itinéraire, sans envoyer
-              // la position au décimètre à un service tiers.
-              '${p.longitude.toStringAsFixed(5)},'
-              '${p.latitude.toStringAsFixed(5)}',
-        )
-        .join(';');
-    final base = _endpoint.toString().replaceFirst(RegExp(r'/$'), '');
-    final uri = Uri.parse('$base/$coords').replace(
+    final uri = _requestUri(_endpoint, waypoints).replace(
       queryParameters: const {
         'overview': 'full',
         'geometries': 'geojson',
@@ -110,12 +119,23 @@ class RoutingService {
           'La géométrie OSRM doit contenir au moins deux points',
         );
       }
+      // Un trajet en ville ne change pas de côté de la route.
+      final drivesOnLeft = drivesOnLeftAt(waypoints.first);
       final steps = <RouteStep>[];
       for (final rawLeg in (route['legs'] as List?) ?? const []) {
         if (rawLeg is! Map) continue;
-        for (final rawStep in (rawLeg['steps'] as List?) ?? const []) {
-          if (rawStep is! Map) continue;
-          steps.add(_parseStep(rawStep.cast<String, dynamic>()));
+        final rawSteps = [
+          for (final rawStep in (rawLeg['steps'] as List?) ?? const [])
+            if (rawStep is Map) rawStep.cast<String, dynamic>(),
+        ];
+        for (final (index, rawStep) in rawSteps.indexed) {
+          steps.add(
+            _parseStep(
+              rawStep,
+              next: rawSteps.elementAtOrNull(index + 1),
+              drivesOnLeft: drivesOnLeft,
+            ),
+          );
         }
       }
       final points = [
@@ -156,13 +176,68 @@ class RoutingService {
     }
   }
 
-  RouteStep _parseStep(Map<String, dynamic> raw) {
+  /// Temps de conduite entre tous les [points], dans chaque sens ; `null` si
+  /// le fournisseur ne les donne pas.
+  Future<DrivingTimes?> drivingTimes(List<LatLng> points) async {
+    // Service « table », voisin du service « route » sur un serveur OSRM.
+    const service = '/route/';
+    if (points.length < 2 || !_endpoint.path.contains(service)) return null;
+    final uri = _requestUri(
+      _endpoint.replace(path: _endpoint.path.replaceFirst(service, '/table/')),
+      points,
+    ).replace(queryParameters: const {'skip_waypoints': 'true'});
+    if (_times.get('$uri') case final known?) return known;
+    try {
+      final resp = await _network.get(
+        uri,
+        headers: const {'User-Agent': kUserAgent},
+      );
+      _network.requireSuccess(resp, uri, acceptedStatusCodes: const {200});
+      final rows = _network.decodeObject(resp, uri)['durations'];
+      if (rows is! List || rows.length != points.length) return null;
+      final seconds = [
+        for (final row in rows)
+          if (row is List && row.length == points.length)
+            [
+              for (final value in row)
+                value is num && value >= 0 ? value.toDouble() : double.infinity,
+            ],
+      ];
+      if (seconds.length != points.length) return null;
+      final times = DrivingTimes(points, seconds);
+      _times.set('$uri', times);
+      return times;
+    } on NetworkException {
+      return null;
+    }
+  }
+
+  static Uri _requestUri(Uri endpoint, List<LatLng> points) {
+    final base = endpoint.toString().replaceFirst(RegExp(r'/$'), '');
+    final coordinates = points
+        .map(
+          (p) =>
+              // 5 décimales ≈ 1 m : assez pour l'itinéraire, sans envoyer
+              // la position au décimètre à un service tiers.
+              '${p.longitude.toStringAsFixed(5)},'
+              '${p.latitude.toStringAsFixed(5)}',
+        )
+        .join(';');
+    return Uri.parse('$base/$coordinates');
+  }
+
+  RouteStep _parseStep(
+    Map<String, dynamic> raw, {
+    required Map<String, dynamic>? next,
+    required bool drivesOnLeft,
+  }) {
     final maneuver = (raw['maneuver'] as Map).cast<String, dynamic>();
     final type = (maneuver['type'] as String?) ?? 'turn';
     final modifier = maneuver['modifier'] as String?;
     final normalized = modifier == null ? type : '$type:$modifier';
     final location = maneuver['location'] as List;
-    final rawName = (raw['name'] as String?)?.trim();
+    final writtenName = (raw['name'] as String?)?.trim();
+    final rawName = latinPart(writtenName) ?? writtenName;
     final streetName = rawName == null || rawName.isEmpty ? null : rawName;
     final rawExit = maneuver['exit'];
     final exit = rawExit is num && rawExit >= 1 && rawExit <= 12
@@ -185,7 +260,31 @@ class RoutingService {
       distanceMeters: (raw['distance'] as num).toDouble(),
       streetName: streetName,
       roundaboutExit: isRoundabout ? exit : null,
+      roundaboutExitAngle: isRoundabout ? _exitAngle(raw, next) : null,
+      drivesOnLeft: drivesOnLeft,
     );
+  }
+
+  /// Angle entre l'arrivée au rond-point et la sortie, d'après les caps réels
+  /// des deux étapes ; `null` si le trajet se termine dans l'anneau.
+  ///
+  /// Le `modifier` d'OSRM ne convient pas : pour un rond-point, il décrit
+  /// l'entrée dans l'anneau (« à droite » à l'Étoile, même pour aller tout
+  /// droit).
+  static double? _exitAngle(
+    Map<String, dynamic> entry,
+    Map<String, dynamic>? exit,
+  ) {
+    final maneuver = exit?['maneuver'];
+    if (maneuver is! Map ||
+        (maneuver['type'] != 'exit roundabout' &&
+            maneuver['type'] != 'exit rotary')) {
+      return null;
+    }
+    final before = (entry['maneuver'] as Map)['bearing_before'];
+    final after = maneuver['bearing_after'];
+    if (before is! num || after is! num) return null;
+    return (after - before + 540) % 360 - 180;
   }
 
   void close() => _network.close();

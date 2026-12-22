@@ -97,7 +97,8 @@ class _ParkSettingsSheetState extends State<ParkSettingsSheet> {
                             'Tarif et emplacements deux-roues motorisés',
                           ),
                           VehicleProfile.heavy => const Text(
-                            'Tarif spécifique, mêmes emplacements qu’une voiture',
+                            'Mêmes emplacements qu’une voiture ; à Paris, '
+                            'tarif spécifique',
                           ),
                         },
                       ),
@@ -111,9 +112,9 @@ class _ParkSettingsSheetState extends State<ParkSettingsSheet> {
                     children: [
                       Expanded(
                         child: Text(
-                          'Le tarif « véhicule lourd » dépend du poids et de la '
-                          'motorisation : vérifiez votre cas auprès de la Ville '
-                          'de Paris.',
+                          'À Paris, le tarif « véhicule lourd » dépend du poids '
+                          'et de la motorisation : vérifiez votre cas auprès de '
+                          'la Ville.',
                           style: muted,
                         ),
                       ),
@@ -137,7 +138,7 @@ class _ParkSettingsSheetState extends State<ParkSettingsSheet> {
                 title: const Text('Carte mobilité inclusion'),
                 subtitle: const Text(
                   'Mention « stationnement » : emplacements réservés inclus, '
-                  'voirie gratuite',
+                  'voirie gratuite à Paris. Ailleurs, les droits varient',
                 ),
               ),
               SwitchListTile(

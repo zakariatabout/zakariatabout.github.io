@@ -39,8 +39,7 @@ class ParkRadarColors extends ThemeExtension<ParkRadarColors> {
     required this.routeGlow,
     required this.mapCasing,
     required this.availabilityHigh,
-    required this.availabilityMedium,
-    required this.availabilityLow,
+    required this.curbAllowed,
     required this.mapControlSurface,
     required this.mapControlForeground,
     required this.mapScrim,
@@ -64,8 +63,7 @@ class ParkRadarColors extends ThemeExtension<ParkRadarColors> {
     routeGlow: Color(0x2E2563EB),
     mapCasing: Color(0xF2FFFFFF),
     availabilityHigh: Color(0xFF15803D),
-    availabilityMedium: Color(0xFFB45309),
-    availabilityLow: Color(0xFFDC2626),
+    curbAllowed: Color(0xFF7C3AED),
     mapControlSurface: Color(0xF7FFFFFF),
     mapControlForeground: Color(0xFF101828),
     mapScrim: Color(0x73000000),
@@ -125,8 +123,7 @@ class ParkRadarColors extends ThemeExtension<ParkRadarColors> {
     routeGlow: Color(0x383B82F6),
     mapCasing: Color(0xE60D0E0F),
     availabilityHigh: Color(0xFF4ADE80),
-    availabilityMedium: Color(0xFFFBBF24),
-    availabilityLow: Color(0xFFF97066),
+    curbAllowed: Color(0xFFC4B5FD),
     mapControlSurface: Color(0xF21A2230),
     mapControlForeground: Color(0xFFF8FAFC),
     mapScrim: Color(0x99000000),
@@ -198,8 +195,10 @@ class ParkRadarColors extends ThemeExtension<ParkRadarColors> {
   /// Traits de disponibilité posés sur les tuiles (saturés et lumineux en
   /// sombre). Les tones confidence* restent réservés aux badges/panneaux.
   final Color availabilityHigh;
-  final Color availabilityMedium;
-  final Color availabilityLow;
+
+  /// Stationnement permis dont la source ne dit pas le prix. Volontairement
+  /// loin du vert : le confondre avec « gratuit » coûterait une amende.
+  final Color curbAllowed;
   final Color mapControlSurface;
   final Color mapControlForeground;
   final Color mapScrim;
@@ -223,8 +222,7 @@ class ParkRadarColors extends ThemeExtension<ParkRadarColors> {
     Color? routeGlow,
     Color? mapCasing,
     Color? availabilityHigh,
-    Color? availabilityMedium,
-    Color? availabilityLow,
+    Color? curbAllowed,
     Color? mapControlSurface,
     Color? mapControlForeground,
     Color? mapScrim,
@@ -247,8 +245,7 @@ class ParkRadarColors extends ThemeExtension<ParkRadarColors> {
       routeGlow: routeGlow ?? this.routeGlow,
       mapCasing: mapCasing ?? this.mapCasing,
       availabilityHigh: availabilityHigh ?? this.availabilityHigh,
-      availabilityMedium: availabilityMedium ?? this.availabilityMedium,
-      availabilityLow: availabilityLow ?? this.availabilityLow,
+      curbAllowed: curbAllowed ?? this.curbAllowed,
       mapControlSurface: mapControlSurface ?? this.mapControlSurface,
       mapControlForeground: mapControlForeground ?? this.mapControlForeground,
       mapScrim: mapScrim ?? this.mapScrim,
@@ -280,12 +277,7 @@ class ParkRadarColors extends ThemeExtension<ParkRadarColors> {
         other.availabilityHigh,
         t,
       )!,
-      availabilityMedium: Color.lerp(
-        availabilityMedium,
-        other.availabilityMedium,
-        t,
-      )!,
-      availabilityLow: Color.lerp(availabilityLow, other.availabilityLow, t)!,
+      curbAllowed: Color.lerp(curbAllowed, other.curbAllowed, t)!,
       mapControlSurface: Color.lerp(
         mapControlSurface,
         other.mapControlSurface,
@@ -544,4 +536,14 @@ abstract final class ParkRadarBreakpoints {
     return size.width >= sidePanel ||
         (size.width >= phone && size.width > size.height * 1.25);
   }
+
+  /// Texte agrandi par l'utilisateur au point que deux éléments ne tiennent
+  /// plus côte à côte sur un téléphone.
+  static bool usesLargeText(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(1) >= 1.4;
+
+  /// Lignes laissées à un texte avant de le couper : agrandi, il en faut
+  /// davantage pour dire la même chose.
+  static int linesFor(BuildContext context, int usual) =>
+      usesLargeText(context) ? usual + 2 : usual;
 }

@@ -1,9 +1,13 @@
+import 'dart:math' as math;
+
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 
 import '../config.dart';
 import '../models/parking_spot.dart';
 import 'network_client.dart';
+import 'street_names.dart';
+import 'text_fold.dart';
 import 'ttl_cache.dart';
 
 /// Récupère le référentiel officiel des emplacements de stationnement en
@@ -91,113 +95,191 @@ class ParisParkingService {
     final cacheKey = _cacheKey(center, radiusMeters, maxRecords);
     if (_cache.get(cacheKey) case final cached?) return cached;
 
-    final pageSize = limit.clamp(1, 100);
-    final recordsUri = _baseUri.replace(
-      path:
-          '${_baseUri.path.replaceFirst(RegExp(r'/$'), '')}/'
-          '$_dataset/records',
+    // Centre arrondi à ~11 m : le rayon fait 400 m, la précision du GPS
+    // n'apporte rien au fournisseur.
+    final point =
+        "geom'POINT(${center.longitude.toStringAsFixed(4)} "
+        "${center.latitude.toStringAsFixed(4)})'";
+    // L'orthographe des rues part en même temps que l'inventaire.
+    final officialNames = _officialStreetNames(point, radiusMeters);
+    final records = await _fetchRecords(
+      'within_distance(geo_shape, $point, ${radiusMeters}m)',
+      pageSize: limit.clamp(1, 100),
+      maxRecords: maxRecords,
     );
+    final names = await officialNames;
     final spots = <ParkingSpot>[];
-    var offset = 0;
-    var page = 0;
-    int? totalCount;
-
-    while (true) {
-      if (page >= AppConfig.parisDataMaxPages.clamp(1, 1000)) {
-        throw NetworkPayloadException(
-          'Pagination Paris Data anormalement longue',
-          uri: recordsUri,
-        );
-      }
-      final remaining = maxRecords == null ? pageSize : maxRecords - offset;
-      if (remaining <= 0) break;
-      final currentPageSize = remaining < pageSize ? remaining : pageSize;
-      final uri = recordsUri.replace(
-        queryParameters: {
-          'where':
-              // Centre arrondi à ~11 m : le rayon fait 400 m, la précision
-              // du GPS n'apporte rien au fournisseur.
-              "within_distance(geo_shape, "
-              "geom'POINT(${center.longitude.toStringAsFixed(4)} "
-              "${center.latitude.toStringAsFixed(4)})', ${radiusMeters}m)",
-          'limit': '$currentPageSize',
-          'offset': '$offset',
-        },
-      );
-
-      final resp = await _network.get(
-        uri,
-        headers: const {'User-Agent': kUserAgent},
-      );
-      _network.requireSuccess(resp, uri, acceptedStatusCodes: const {200});
-      final data = _network.decodeObject(resp, uri);
-      final rawResults = data['results'];
-      if (rawResults is! List) {
-        throw NetworkPayloadException(
-          'Le champ results de Paris Data est invalide',
-          uri: uri,
-        );
-      }
-      final countValue = data['total_count'];
-      if (countValue is num) totalCount = countValue.toInt();
-
-      try {
-        for (final raw in rawResults) {
-          if (raw is! Map) continue;
-          final record = raw.cast<String, dynamic>();
-          final geometry = _extractGeometry(record['geo_shape']);
-          if (geometry.isEmpty) continue;
-          final label = _extractLabel(record);
-          final streetName = _extractStreetName(record);
-          final capacity = _extractCapacity(record);
-          final capacitySource = _extractCapacitySource(record);
-          final sourceId = _extractSourceId(record);
-          final sourceUpdate = _extractSourceUpdate(record);
-          for (final line in geometry) {
-            if (line.length < 2) continue;
-            spots.add(
-              ParkingSpot(
-                regime: _classify(label, record),
-                points: line,
-                rawLabel: label,
-                streetName: streetName,
-                capacity: capacity,
-                capacitySource: capacitySource,
-                sourceId: sourceId,
-                sourceUpdatedAt: sourceUpdate.date,
-                sourceUpdatedField: sourceUpdate.field,
-                position: _extractPoint(record['geo_shape']),
-                primaryRegime: _cleanField(record['regpri']),
-                detailedRegime: _cleanField(record['regpar']),
-                layout: _cleanField(record['typsta']),
-                houseNumber: _extractHouseNumber(record),
-                arrondissement: _extractArrondissement(record),
-                residentialZone: _cleanField(record['zoneres']),
-                surveyedAt: _extractDay(record['datereleve']),
-              ),
-            );
-          }
+    try {
+      for (final raw in records) {
+        if (raw is! Map) continue;
+        final record = raw.cast<String, dynamic>();
+        final geometry = _extractGeometry(record['geo_shape']);
+        if (geometry.isEmpty) continue;
+        final label = _extractLabel(record);
+        final streetName = _extractStreetName(record);
+        final capacity = _extractCapacity(record);
+        final capacitySource = _extractCapacitySource(record);
+        final sourceId = _extractSourceId(record);
+        final sourceUpdate = _extractSourceUpdate(record);
+        for (final line in geometry) {
+          if (line.length < 2) continue;
+          spots.add(
+            ParkingSpot(
+              regime: _classify(label, record),
+              points: line,
+              rawLabel: label,
+              streetName: streetName == null
+                  ? null
+                  : names[_streetKey(streetName)] ?? streetName,
+              capacity: capacity,
+              capacitySource: capacitySource,
+              sourceId: sourceId,
+              sourceUpdatedAt: sourceUpdate.date,
+              sourceUpdatedField: sourceUpdate.field,
+              position: _extractPoint(record['geo_shape']),
+              primaryRegime: _cleanField(record['regpri']),
+              detailedRegime: _cleanField(record['regpar']),
+              layout: _cleanField(record['typsta']),
+              houseNumber: _extractHouseNumber(record),
+              arrondissement: _extractArrondissement(record),
+              residentialZone: _cleanField(record['zoneres']),
+              surveyedAt: _extractDay(record['datereleve']),
+            ),
+          );
         }
-      } catch (error) {
-        throw NetworkPayloadException(
-          'Enregistrement Paris Data invalide',
-          uri: uri,
-          cause: error,
-        );
       }
-
-      final received = rawResults.length;
-      offset += received;
-      page++;
-      if (received == 0 || received < currentPageSize) break;
-      if (totalCount != null && offset >= totalCount) break;
-      if (maxRecords != null && offset >= maxRecords) break;
+    } catch (error) {
+      throw NetworkPayloadException(
+        'Enregistrement Paris Data invalide',
+        uri: _datasetUri(_dataset, 'records'),
+        cause: error,
+      );
     }
     // Seules les réponses complètes et valides sont mémorisées : une erreur
     // relance toujours un vrai téléchargement (fail-closed inchangé).
     _cache.set(cacheKey, List.unmodifiable(spots));
     return spots;
   }
+
+  Uri _datasetUri(String dataset, String endpoint) => _baseUri.replace(
+    path:
+        '${_baseUri.path.replaceFirst(RegExp(r'/$'), '')}/'
+        '$dataset/$endpoint',
+  );
+
+  /// Toutes les lignes de l'inventaire qui vérifient [where]. Dès que la
+  /// première page a dit combien il y en a, les autres partent ensemble.
+  Future<List<Object?>> _fetchRecords(
+    String where, {
+    required int pageSize,
+    required int? maxRecords,
+  }) async {
+    final uri = _datasetUri(_dataset, 'records');
+    int sizeAt(int offset) =>
+        maxRecords == null ? pageSize : math.min(pageSize, maxRecords - offset);
+    Future<({List<Object?> rows, int? total})> page(int offset) async {
+      final pageUri = uri.replace(
+        queryParameters: {
+          'where': where,
+          'limit': '${sizeAt(offset)}',
+          'offset': '$offset',
+        },
+      );
+      final response = await _network.get(
+        pageUri,
+        headers: const {'User-Agent': kUserAgent},
+      );
+      _network.requireSuccess(
+        response,
+        pageUri,
+        acceptedStatusCodes: const {200},
+      );
+      final data = _network.decodeObject(response, pageUri);
+      final rows = data['results'];
+      if (rows is! List) {
+        throw NetworkPayloadException(
+          'Le champ results de Paris Data est invalide',
+          uri: pageUri,
+        );
+      }
+      final total = data['total_count'];
+      return (rows: rows, total: total is num ? total.toInt() : null);
+    }
+
+    void checkPageCount(int pages) {
+      if (pages <= AppConfig.parisDataMaxPages.clamp(1, 1000)) return;
+      throw NetworkPayloadException(
+        'Pagination Paris Data anormalement longue',
+        uri: uri,
+      );
+    }
+
+    final first = await page(0);
+    final rows = [...first.rows];
+    if (first.total case final published?) {
+      final total = math.min(published, maxRecords ?? published);
+      final offsets = [
+        for (var offset = pageSize; offset < total; offset += pageSize) offset,
+      ];
+      checkPageCount(offsets.length + 1);
+      for (final next in await Future.wait(offsets.map(page))) {
+        rows.addAll(next.rows);
+      }
+      return rows;
+    }
+    // Total non publié : page après page, jusqu'à la première incomplète.
+    var received = first.rows.length;
+    for (var pages = 1; received == sizeAt(rows.length - received); pages++) {
+      if (sizeAt(rows.length) <= 0) break;
+      checkPageCount(pages + 1);
+      final next = await page(rows.length);
+      received = next.rows.length;
+      if (received == 0) break;
+      rows.addAll(next.rows);
+    }
+    return rows;
+  }
+
+  // ── Orthographe des rues ────────────────────────────────────────────────
+
+  static const _namesDataset = 'denominations-emprises-voies-actuelles';
+
+  /// Au-delà, les rues gardent le nom de l'inventaire.
+  static const _namesPatience = Duration(seconds: 3);
+
+  /// Nom officiel des rues autour de [point], par nom sans accents ni casse.
+  ///
+  /// L'inventaire écrit « BD DE LA REPUBLIQUE » ; la nomenclature de la Ville
+  /// publie « boulevard de la République ». C'est un confort de lecture : une
+  /// panne rend une table vide.
+  Future<Map<String, String>> _officialStreetNames(
+    String point,
+    int radiusMeters,
+  ) async {
+    final uri = _datasetUri(_namesDataset, 'exports/json').replace(
+      queryParameters: {
+        // Le bord d'une place peut dépasser le tracé de sa rue.
+        'where': 'within_distance(geo_shape, $point, ${radiusMeters + 60}m)',
+        'select': 'typo_min',
+      },
+    );
+    try {
+      final response = await _network
+          .get(uri, headers: const {'User-Agent': kUserAgent})
+          .timeout(_namesPatience);
+      _network.requireSuccess(response, uri, acceptedStatusCodes: const {200});
+      return {
+        for (final row in _network.decodeList(response, uri))
+          if (row is Map)
+            if (_cleanField(row['typo_min']) case final name?)
+              _streetKey(name): '${name[0].toUpperCase()}${name.substring(1)}',
+      };
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  static String _streetKey(String name) => foldText(prettyStreetName(name));
 
   void close() => _network.close();
 

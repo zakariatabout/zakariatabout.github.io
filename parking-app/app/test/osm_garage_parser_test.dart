@@ -412,7 +412,7 @@ void main() {
         'Faubourg Saint-Antoine',
         'Parking Ledru Rollin',
         'Hector Malot',
-        'Parking Paris Parkings',
+        'Paris Parkings',
         'Pont Marie',
       ]);
       expect(parkings.map((g) => g.id), [
@@ -446,7 +446,7 @@ void main() {
         'Parking Zenpark Paris - Bastille - Thiéré',
         'Parking Zenpark Bastille',
         'Hector Malot',
-        'Parking Paris Parkings',
+        'Paris Parkings',
       ]);
       expect(parkings.any((g) => g.isSubscribersOnly), isFalse);
 
@@ -493,18 +493,18 @@ void main() {
         'Q-Park Bastille Saint Antoine',
         'Parking Zenpark Paris - Bastille - Thiéré',
         'Parking Zenpark Bastille',
-        'BASTILLE',
-        'FAUBOURG SAINT ANTOINE',
+        'Parking Bastille',
+        'Parking Faubourg Saint Antoine',
         'Parking Ledru Rollin',
-        'HECTOR MALOT',
-        'Parking Paris Parkings',
+        'Parking Hector Malot',
+        'Paris Parkings',
         'Pont Marie',
-        'VAN GOGH',
-        'LYON DIDEROT',
-        'MEDITERRANEE',
-        'VELOSTATION VAN GOGH',
-        'BAUDOYER',
-        'MARAIS - LOBAU',
+        'Parking Van Gogh',
+        'Parking Lyon Diderot',
+        'Parking Méditerranée',
+        'Vélostation Van Gogh',
+        'Parking Baudoyer',
+        'Parking Marais - Lobau',
       ]);
       // Trois fiches OpenStreetMap doublonnaient la Ville : « Parking
       // Bastille », « Faubourg Saint-Antoine » et « Hector Malot ». C'est la
@@ -515,27 +515,30 @@ void main() {
         merged.where((g) => g.source == GarageSource.parisData),
         unorderedEquals(city),
       );
-      expect(merged.singleWhere((g) => g.name == 'BASTILLE').price1h, 4.8);
+      expect(
+        merged.singleWhere((g) => g.name == 'Parking Bastille').price1h,
+        4.8,
+      );
       // Seuls les parkings de la Ville publient un tarif.
       expect(
         merged
             .where((g) => g.costFor(const Duration(hours: 1)) != null)
             .map((g) => g.name),
         [
-          'BASTILLE',
-          'FAUBOURG SAINT ANTOINE',
-          'LYON DIDEROT',
-          'MEDITERRANEE',
-          'BAUDOYER',
-          'MARAIS - LOBAU',
+          'Parking Bastille',
+          'Parking Faubourg Saint Antoine',
+          'Parking Lyon Diderot',
+          'Parking Méditerranée',
+          'Parking Baudoyer',
+          'Parking Marais - Lobau',
         ],
       );
       // Ouverts au public de passage : six de la Ville, trois privés.
       expect(merged.where((g) => g.isPublic), hasLength(9));
       expect(merged.where((g) => g.isSubscribersOnly).map((g) => g.name), [
-        'HECTOR MALOT',
-        'VAN GOGH',
-        'VELOSTATION VAN GOGH',
+        'Parking Hector Malot',
+        'Parking Van Gogh',
+        'Vélostation Van Gogh',
       ]);
       expect(merged.where((g) => g.isCustomersOnly), hasLength(3));
     });
@@ -691,7 +694,7 @@ void main() {
       expect(parkings.single.name, 'Parking valide');
     });
 
-    test('gratuité déclarée et tarif saisi : de simples remarques', () {
+    test('gratuité déclarée et tarif saisi : de simples déclarations', () {
       final parkings = parse([
         parking(
           1,
@@ -707,17 +710,12 @@ void main() {
         ),
       ], precise);
 
-      // Ni la gratuité ni le tarif d'un contributeur ne deviennent un prix :
-      // ce sont des remarques, attribuées à OpenStreetMap.
+      // Ni la gratuité ni le tarif d'un contributeur ne deviennent un prix.
       expect(parkings.first.isCustomersOnly, isTrue);
       expect(parkings.first.isFree, isFalse);
       expect(parkings.first.costFor(const Duration(hours: 1)), isNull);
-      expect(parkings.first.notes, [
-        'Gratuit d’après OpenStreetMap, à vérifier sur place',
-      ]);
-      expect(parkings.last.notes, [
-        'Tarif indiqué par OpenStreetMap : 3 EUR/hour',
-      ]);
+      expect(parkings.first.hasFee, isFalse);
+      expect(parkings.last.chargeLabel, '3 EUR/hour');
       expect(parkings.last.costFor(const Duration(hours: 1)), isNull);
     });
   });
@@ -783,6 +781,79 @@ void main() {
       expect(
         parkings.every((g) => g.costFor(const Duration(hours: 1)) == null),
         isTrue,
+      );
+    });
+
+    test('sans nom lisible : l’exploitant et la rue situent le parking', () {
+      OsmFeature street(int id, String name, double north) => OsmFeature(
+        type: 'way',
+        id: id,
+        tags: {'highway': 'residential', 'name': name},
+        lines: [
+          [
+            LatLng(35.6595 + north, 139.7000),
+            LatLng(35.6595 + north, 139.7020),
+          ],
+        ],
+      );
+      OsmFeature park(int id, Map<String, String> tags, {double north = 0}) =>
+          OsmFeature(
+            type: 'node',
+            id: id,
+            tags: {'amenity': 'parking', 'fee': 'yes', ...tags},
+            lines: [
+              [LatLng(35.6595 + north, 139.7010)],
+            ],
+          );
+      const center = LatLng(35.6595, 139.7010);
+      List<ParkingGarage> read(List<OsmFeature> features) =>
+          OsmGarageParser.parse(
+            OsmArea(center: center, features: features),
+            center,
+          );
+      final streets = [
+        street(1, 'Cat Street', 0.0002),
+        street(2, 'Far Street', 0.0010),
+      ];
+
+      // La rue la plus proche, à moins de 60 m.
+      final anonymous = read([...streets, park(10, const {})]).single;
+      expect(anonymous.name, 'Parking · Cat Street');
+      expect(anonymous.isNameGenerated, isTrue);
+      expect(anonymous.localName, isNull);
+
+      // Une enseigne illisible pour nous reste donnée : elle est sur place.
+      final local = read([
+        ...streets,
+        park(11, const {'name': '渋谷駐車場', 'operator': 'Times'}),
+      ]).single;
+      expect(local.name, 'Parking Times · Cat Street');
+      final chain = read([
+        ...streets,
+        park(12, const {'operator': 'NCP Car Park London Portman Square'}),
+      ]).single;
+      expect(chain.name, 'NCP Car Park London Portman Square · Cat Street');
+      expect(local.localName, '渋谷駐車場');
+
+      // Un vrai nom passe toujours devant.
+      final named = read([
+        ...streets,
+        park(12, const {'name': 'Shibuya Park', 'operator': 'Times'}),
+      ]).single;
+      expect(named.name, 'Shibuya Park');
+      expect(named.isNameGenerated, isFalse);
+
+      // Aucune rue assez proche : rien d'inventé.
+      expect(
+        read([...streets, park(13, const {}, north: -0.0010)]).single.name,
+        'Parking',
+      );
+      expect(
+        read([
+          ...streets,
+          park(14, const {'name': '渋谷駐車場'}, north: -0.0010),
+        ]).single.name,
+        '渋谷駐車場',
       );
     });
 

@@ -131,7 +131,7 @@ class OsmCurbParser {
         if (line.length > 1)
           StreetSegment(
             id: street.id,
-            name: street.tags['name'] ?? StreetSegment.unnamed,
+            name: street.name ?? StreetSegment.unnamed,
             highwayType: street.tags['highway']!,
             isOneWay: _isOneWay(street.tags),
             parkingForbidden:
@@ -297,7 +297,7 @@ class OsmCurbParser {
               block.points,
               side == 'right' ? offset : -offset,
             ),
-            streetName: street.tags['name'],
+            streetName: street.name,
             sideLabel: _sideLabel(
               plane.bearing(block.points) + (side == 'right' ? 90 : -90),
             ),
@@ -385,7 +385,7 @@ class OsmCurbParser {
       rules: rules,
       regime: _regime(rules),
       points: axis.points,
-      streetName: bay.tags['name'] ?? street?.name,
+      streetName: bay.name ?? street?.name,
       sideLabel: street == null ? null : _sideLabel(street.bearing),
       orientation: declaredOrientation,
       capacity: declared ?? math.max(1, orientation.placesOn(axis.length)),
@@ -446,7 +446,7 @@ class OsmCurbParser {
       rules: CurbRules.fromTags((attribute) => bay.tags[attribute]),
       regime: ParkingRegime.moto,
       points: _axis(bay).points,
-      streetName: bay.tags['name'] ?? street?.name,
+      streetName: bay.name ?? street?.name,
       sideLabel: street == null ? null : _sideLabel(street.bearing),
       orientation: null,
       capacity: declared,
@@ -536,7 +536,7 @@ class OsmCurbParser {
         block = candidate;
       }
     }
-    return (name: nearest.$1.tags['name'], bearing: bearing, block: block);
+    return (name: nearest.$1.name, bearing: bearing, block: block);
   }
 
   static const _sides = [

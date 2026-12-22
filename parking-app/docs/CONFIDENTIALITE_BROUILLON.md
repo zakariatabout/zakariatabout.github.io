@@ -1,9 +1,9 @@
 # Politique de confidentialité de ParkRadar — BROUILLON
 
 > **Brouillon à faire relire par un juriste avant publication.** Les faits
-> viennent du code de ParkRadar **1.3.0+4** (arbre de travail du 13 novembre
-> 2026, non commité) et de `FLUX_DE_DONNEES.md`. Les bases légales sont des
-> propositions. Rien de ce texte n'est encore publié.
+> viennent du code de ParkRadar **1.5.0** (22 décembre 2026) et de
+> `FLUX_DE_DONNEES.md`. Les bases légales sont des propositions. Rien de ce
+> texte n'est encore publié.
 
 ## À compléter avant publication
 
@@ -15,14 +15,15 @@
 6. `[À COMPLÉTER : société Supabase contractante et région d'hébergement du projet]`
 7. `[À COMPLÉTER : durée de conservation des journaux techniques chez Supabase]`
 8. `[À COMPLÉTER : pays d'hébergement et durée de conservation des journaux du serveur d'itinéraire (déclaration de confidentialité de FOSSGIS, non lue : page protégée)]`
-9. `[À COMPLÉTER : transferts hors de l'Union européenne, selon la région Supabase et le pays du serveur d'itinéraire]`
+9. `[À COMPLÉTER : transferts hors de l'Union européenne, selon la région Supabase et le pays du serveur d'itinéraire ; pour une destination à Los Angeles ou à Hong Kong, la requête part vers le serveur public de cette ville]`
 10. `[À COMPLÉTER : adresse web où cette politique sera publiée]`
 11. `[À COMPLÉTER : date d'entrée en vigueur]`
 12. `[À DÉCIDER : service communautaire activé ou non à la publication]` — les
     passages **[SI COMMUNAUTÉ ACTIVE]** n'ont de sens que si le serveur est
     déployé et vérifié (voir la fin du document). Le 13/11/2026, il ne l'est
     pas.
-13. `[À VALIDER PAR UN JURISTE : le réglage « carte mobilité inclusion » révèle un handicap ; il reste sur l'appareil et n'est jamais transmis — confirmer qu'aucune formalité n'en découle pour l'éditeur]`
+13. `[À COMPLÉTER : hébergement et conservation des journaux chez les services de recherche mondiale (Photon) et de lecture d'OpenStreetMap (Postpass) réellement utilisés en production — les serveurs publics actuels ne conviennent qu'à des essais]`
+14. `[À VALIDER PAR UN JURISTE : le réglage « carte mobilité inclusion » révèle un handicap ; il reste sur l'appareil et n'est jamais transmis — confirmer qu'aucune formalité n'en découle pour l'éditeur]`
 
 ---
 
@@ -46,8 +47,9 @@ Contact pour toute question sur vos données :
   vous profiler.
 - Votre **position** n'est lue que lorsque vous le demandez et seulement
   quand l'app est ouverte.
-- Pour répondre à vos demandes, l'app interroge des **services publics ou
-  associatifs** (adresses, données de la Ville de Paris, cartes, itinéraires).
+- Pour répondre à vos demandes, l'app interroge des **services publics,
+  associatifs ou gratuits** (adresses, données des villes, OpenStreetMap,
+  cartes, itinéraires).
   Ils reçoivent ce qui est nécessaire à leur réponse, arrondi quand c'est
   possible, et voient l'adresse IP de votre connexion.
 - Ce que l'app mémorise est enregistré **sur votre appareil**, et vous pouvez
@@ -62,10 +64,10 @@ Contact pour toute question sur vos données :
 | | |
 |---|---|
 | **Donnée** | le texte que vous tapez dans le champ de destination, y compris quand vous cherchez l'adresse de votre domicile ou de votre travail pour l'enregistrer |
-| **Finalité** | proposer des adresses et des lieux à Paris |
-| **Quand** | dès 3 caractères, après une courte pause de frappe |
-| **Destinataire** | service de géocodage de la Géoplateforme de l'IGN (`data.geopf.fr`) |
-| **Ce qui n'est pas envoyé** | votre position : la recherche est centrée sur un point fixe, le centre de Paris |
+| **Finalité** | proposer des adresses et des lieux, en France et dans le monde |
+| **Quand** | dès 3 caractères, après une courte pause de frappe. Le nom d'une grande ville est reconnu sur l'appareil. |
+| **Destinataires** | en France, service de géocodage de la Géoplateforme de l'IGN (`data.geopf.fr`) ; ailleurs, moteur de recherche Photon (`photon.komoot.io`) et, s'il ne répond pas, base OpenStreetMap Postpass (`postpass.geofabrik.de`) |
+| **Votre région, pas votre position** | pour proposer d'abord les lieux proches, un **point arrondi à environ 11 km** accompagne le texte : la destination affichée, sinon votre dernière position connue. À Paris, c'est toujours le centre de la ville. Votre position exacte n'est pas envoyée. |
 | **Base légale proposée** | exécution du service que vous demandez (article 6.1.b du RGPD) |
 | **Conservation par ParkRadar** | aucune sur un serveur |
 
@@ -74,15 +76,15 @@ Contact pour toute question sur vos données :
 | | |
 |---|---|
 | **Donnée** | les coordonnées de la destination choisie, **arrondies à une dizaine de mètres** |
-| **Finalité** | charger les rues voisines, les règles de stationnement et les informations du quartier (tarifs, parkings couverts, bornes de recharge, travaux, marchés, zones à circulation restreinte) |
-| **Quand** | au choix d'une destination, qu'elle vienne de la recherche ou de vos lieux enregistrés |
-| **Destinataires** | Paris Data (`opendata.paris.fr`, plateforme de la Ville de Paris hébergée par Opendatasoft) ; API Overpass (`overpass-api.de`) pour les rues d'OpenStreetMap |
+| **Finalité** | charger les rues voisines, les règles de stationnement, les parkings, les bornes de recharge et, à Paris, les informations du quartier (tarifs, travaux, marchés, zones à circulation restreinte) ; mesurer le temps de conduite entre ces rues |
+| **Quand** | au choix d'une destination, qu'elle vienne de la recherche ou de vos lieux enregistrés. Si l'écran montre des places libres en direct, la demande est refaite toutes les 2 minutes, pendant une heure au plus. |
+| **Destinataires** | partout : base OpenStreetMap Postpass (`postpass.geofabrik.de`) et serveur d'itinéraire OSRM (`router.project-osrm.org`). Selon la ville choisie : Paris Data (`opendata.paris.fr`, hébergé par Opendatasoft), Los Angeles (`data.lacity.org`), Nantes Métropole (`data.nantesmetropole.fr`), Strasbourg (`data.strasbourg.eu`), Gand (`data.stad.gent`), Hong Kong (`api.data.gov.hk`), MobiData BW (`api.mobidata-bw.de`) |
 | **Base légale proposée** | exécution du service que vous demandez (article 6.1.b) |
 | **Conservation par ParkRadar** | aucune sur un serveur ; les réponses sont gardées en mémoire dans l'app, 24 heures au plus, et perdues à sa fermeture |
 
-Pour afficher les signalements d'autres conducteurs, l'app interroge aussi le
-serveur communautaire de ParkRadar avec une **zone élargie** autour de votre
-destination, pas le point exact. Cette interrogation a lieu que vous partagiez
+Pour une destination à Paris, l'app interroge aussi le serveur communautaire de
+ParkRadar, afin d'afficher les signalements d'autres conducteurs, avec une
+**zone élargie** autour de votre destination, pas le point exact. Cette interrogation a lieu que vous partagiez
 ou non vos propres stationnements ; elle se répète toutes les 20 secondes tant
 que le service répond, et cesse après trois échecs.
 
@@ -92,7 +94,7 @@ que le service répond, et cesse après trois échecs.
 |---|---|
 | **Donnée** | la position GPS de l'appareil |
 | **Finalité** | vous situer sur la carte, calculer l'itinéraire, vous guider, mémoriser l'endroit où vous êtes garé |
-| **Quand** | quand vous touchez le bouton de localisation, quand vous lancez un guidage (puis en continu jusqu'à son arrêt), quand vous signalez que vous êtes garé. Jamais au lancement de l'app, jamais quand l'app est fermée. |
+| **Quand** | quand vous touchez le bouton de localisation, quand vous lancez un guidage (puis en continu jusqu'à son arrêt), quand vous signalez que vous êtes garé. Au lancement, si vous avez déjà autorisé la position, l'app relit la dernière position que le téléphone connaît, sans allumer le GPS, pour ouvrir la carte au bon endroit. Jamais quand l'app est fermée. |
 | **Ce qui quitte l'appareil** | le **point de départ** de l'itinéraire, et votre position du moment lors d'un recalcul, **arrondis au mètre** et envoyés avec la destination au service d'itinéraire |
 | **Ce qui ne quitte pas l'appareil** | le suivi continu de votre position pendant le guidage : la progression est calculée sur le téléphone |
 | **Destinataire** | serveur d'itinéraire OSRM (`router.project-osrm.org`), exploité par l'association FOSSGIS. Celle-ci indique que les demandes d'itinéraire sont enregistrées dans les journaux du serveur. `[À COMPLÉTER : pays et durée]` |
@@ -103,7 +105,7 @@ que le service répond, et cesse après trois échecs.
 
 | | |
 |---|---|
-| **Donnée** | la référence des portions de carte affichées |
+| **Donnée** | la référence des portions de carte affichées, y compris à l'ouverture de l'app : autour de votre voiture garée, de votre dernière position connue ou de votre dernier lieu enregistré |
 | **Finalité** | afficher le fond de carte |
 | **Destinataires** | OpenFreeMap (`tiles.openfreemap.org`, Hyperknot Software Kft., Hongrie, diffusé par le réseau Cloudflare) ; en secours et sur le web, les serveurs de tuiles de la fondation OpenStreetMap (`tile.openstreetmap.org`) |
 | **Base légale proposée** | exécution du service que vous demandez (article 6.1.b) |
@@ -186,10 +188,12 @@ services qui répondent aux demandes de l'app :
 
 | Service | Rôle | Ce qu'il reçoit |
 |---|---|---|
-| IGN — Géoplateforme (France) | recherche d'adresses | texte recherché, adresse IP |
+| IGN — Géoplateforme (France) | recherche d'adresses en France | texte recherché, région (environ 11 km), adresse IP |
+| Photon, serveur public de komoot | recherche dans le reste du monde | texte recherché, région (environ 11 km), adresse IP |
+| Postpass, serveur public de Geofabrik | rues, règles, parkings et bornes d'OpenStreetMap ; recherche de secours | coordonnées arrondies de la destination, adresse IP ; en secours, texte recherché et ville citée |
 | Ville de Paris — Paris Data, hébergée par Opendatasoft | règles de stationnement, informations du quartier | coordonnées arrondies de la destination, adresse IP |
-| API Overpass (`overpass-api.de`) | tracé des rues | coordonnées arrondies de la destination, adresse IP |
-| Serveur d'itinéraire OSRM, exploité par FOSSGIS | calcul de l'itinéraire | point de départ arrondi au mètre, points de passage, destination, adresse IP |
+| Villes de Los Angeles, Nantes, Strasbourg, Gand et Hong Kong ; MobiData BW | règles ou places libres en direct, seulement pour une destination chez elles | coordonnées arrondies de la destination, adresse IP |
+| Serveur d'itinéraire OSRM, exploité par FOSSGIS | calcul de l'itinéraire, temps de conduite entre rues | point de départ arrondi au mètre, points de passage, destination, adresse IP |
 | OpenFreeMap (Hyperknot Software Kft., Hongrie), via Cloudflare | fond de carte | portions de carte affichées, adresse IP |
 | Fondation OpenStreetMap | fond de carte de secours | portions de carte affichées, adresse IP |
 | Supabase `[À COMPLÉTER]` | serveur communautaire de ParkRadar | zone élargie autour de la destination, adresse IP ; **[SI COMMUNAUTÉ ACTIVE]** en cas de partage : zone arrondie, identifiant aléatoire |
@@ -203,7 +207,8 @@ officielles, sites d'exploitants de parkings, pages de licence) s'ouvrent dans
 votre navigateur.
 
 **Transferts hors de l'Union européenne.** `[À COMPLÉTER : selon la région
-Supabase retenue et le pays du serveur d'itinéraire ; la diffusion des cartes
+Supabase retenue, le pays du serveur d'itinéraire et les serveurs des villes
+situées hors de l'Union (Los Angeles, Hong Kong) ; la diffusion des cartes
 passe par des réseaux mondiaux (Cloudflare, Fastly)]`
 
 ## 6. Durées de conservation
@@ -260,13 +265,13 @@ Cette politique est mise à jour quand l'app change. La date d'entrée en
 vigueur figure ci-dessous ; la version précédente reste disponible sur
 demande.
 
-Date d'entrée en vigueur : `[À COMPLÉTER]` — version de l'app : 1.3.0.
+Date d'entrée en vigueur : `[À COMPLÉTER]` — version de l'app : 1.5.0.
 
 ---
 
 ## Écarts restants avant publication
 
-Ce que le code de la 1.3.0 tient déjà : coordonnées arrondies avant l'envoi,
+Ce que le code tient déjà : coordonnées arrondies avant l'envoi,
 partage proposé seulement si le service répond, voiture garée jamais envoyée
 d'office, bouton d'effacement, message d'autorisation iOS fidèle au code.
 Références dans `FLUX_DE_DONNEES.md`.
@@ -279,7 +284,8 @@ Ce qui reste :
 | 2 | Publier sans la communauté | Corrigé dans le code après le relevé : sans service distant configuré, aucun partage n'est proposé et la place n'est mémorisée que sur l'appareil. | Rien à faire. |
 | 3 | « Une zone élargie, pas le point exact » (§ 3.2) | Vrai. Corrigé dans le code après le relevé : le centre est calé sur une grille d'environ 100 m avant de construire le rectangle, le serveur ne peut donc situer la destination qu'à la cellule près. | Rien à faire. |
 | 4 | « Le point de départ est envoyé au service d'itinéraire » (§ 3.3) | Vrai, arrondi au mètre, vers un serveur associatif sans contrat qui enregistre les requêtes. Durée de conservation inconnue. | **Éditeur** : lire la déclaration de FOSSGIS et compléter ; prévoir un serveur sous contrat avant une diffusion large. |
-| 5 | Durées et hébergement chez les tiers (§ 5, § 6) | Non documentés pour Supabase, l'IGN, Opendatasoft et FOSSGIS. | **Éditeur** : compléter les `[À COMPLÉTER]`. |
+| 5 | Durées et hébergement chez les tiers (§ 5, § 6) | Non documentés pour Supabase, l'IGN, Opendatasoft, FOSSGIS, komoot (Photon), Geofabrik (Postpass) et les villes en direct. | **Éditeur** : compléter les `[À COMPLÉTER]`. |
+| 5 bis | Recherche mondiale et lecture d'OpenStreetMap | Photon et Postpass répondent depuis des serveurs publics réservés aux essais et à un usage occasionnel. | **Éditeur** : instances propres ou sous contrat avant une diffusion large, puis mettre à jour § 3.1, § 3.2 et § 5. |
 | 6 | Identifiant aléatoire « sans lien avec votre identité » (§ 3.5) | Vrai ; il n'expire pas tant que l'utilisateur n'efface pas ses données. | **Code**, facultatif : le renouveler périodiquement. |
 | 7 | Carte mobilité inclusion « transmise à aucun service » (§ 4) | Vrai dans le code. Donnée révélant un handicap. | **Éditeur** : faire valider par un juriste ; ne jamais l'ajouter à un envoi. |
 | 8 | Adresse publique de la politique | Apple exige une adresse de politique de confidentialité pour une app iOS. | **Éditeur** : publier ce texte et renseigner l'adresse. |

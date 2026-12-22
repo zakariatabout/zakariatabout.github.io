@@ -48,30 +48,36 @@ class ParkAboutSheet extends StatelessWidget {
   final ValueChanged<String>? onOpenLink;
 
   static const String summary =
-      'ParkRadar estime dans quelles rues vous avez le plus de chances de '
-      'trouver une place près de votre destination, puis vous y guide.';
+      'ParkRadar montre où se garer autour de votre destination, partout '
+      'dans le monde\u00A0: les rues et leurs règles, les parkings et leurs '
+      'prix, les bornes de recharge. Puis il vous y guide.';
 
   static const String disclaimer =
-      'Ce sont des estimations, pas des garanties\u00A0: aucune place n’est '
-      'réservée ni vérifiée en direct. La signalisation sur place prévaut '
-      'toujours.';
+      'Ce sont des indications, pas des garanties\u00A0: aucune place n’est '
+      'réservée, et une place annoncée libre peut être prise avant votre '
+      'arrivée. La signalisation sur place prévaut toujours.';
 
   /// Ce qui part de l'appareil et ce qui y reste.
   static const List<String> dataFacts = [
     'Pas de compte à créer, pas de publicité, pas d’outil de mesure '
         'd’audience ni de traceur publicitaire dans l’app.',
-    'Votre position n’est lue que lorsque vous le demandez (localisation, '
-        'guidage, mémorisation de votre stationnement) et seulement quand '
-        'l’app est ouverte. Elle sert à vous situer et à vous guider.',
-    'Pour calculer ou recalculer un itinéraire, votre position du moment, '
-        'arrondie au mètre, et votre destination sont envoyées au service '
-        'd’itinéraire OSRM, exploité par l’association FOSSGIS, qui indique '
-        'enregistrer les requêtes dans ses journaux.',
-    'Votre recherche part vers le service d’adresses de l’IGN\u00A0; les '
-        'coordonnées de votre destination, arrondies à une dizaine de '
-        'mètres, vers Paris Data et l’API Overpass\u00A0; les portions de '
-        'carte affichées vers OpenFreeMap ou OpenStreetMap. Comme tout site '
-        'web, ces services voient l’adresse IP de votre connexion.',
+    'Votre position n’est lue que quand l’app est ouverte\u00A0: quand vous '
+        'le demandez (localisation, guidage, mémorisation de votre '
+        'stationnement) et, si vous l’avez déjà autorisée, à l’ouverture, '
+        'pour placer la carte. Elle sert à vous situer et à vous guider.',
+    'Votre destination et les rues proposées, puis votre position du moment '
+        'quand vous demandez un itinéraire, arrondies au mètre, sont envoyées '
+        'au service d’itinéraire OSRM, exploité par l’association FOSSGIS, '
+        'qui indique enregistrer les requêtes dans ses journaux.',
+    'Votre recherche part vers le service d’adresses de l’IGN et, pour le '
+        'reste du monde, vers Photon et Postpass, avec votre région arrondie '
+        'à une dizaine de kilomètres pour classer les réponses.',
+    'Les coordonnées de votre destination, arrondies à une dizaine de '
+        'mètres, partent vers Postpass, vers Paris Data si elle est à Paris, '
+        'et vers la source de la ville quand elle publie ses places en '
+        'direct\u00A0; les portions de carte affichées, vers OpenFreeMap ou '
+        'OpenStreetMap. Comme tout site web, ces services voient l’adresse '
+        'IP de votre connexion.',
     'Sont enregistrés sur cet appareil, sans copie chez ParkRadar\u00A0: '
         'l’endroit où vous êtes garé, votre minuteur, vos réglages, vos '
         'lieux et destinations récentes, et un historique de vos guidages '
@@ -79,13 +85,13 @@ class ParkAboutSheet extends StatelessWidget {
         'dans Réglages. L’endroit exact où vous êtes garé n’est transmis à '
         'l’app de cartes de votre téléphone que si vous touchez '
         '«\u00A0Y aller à pied\u00A0».',
-    'Communauté\u00A0: pour afficher les signalements d’autres conducteurs, '
-        'l’app envoie au serveur de ParkRadar une zone large autour de votre '
-        'destination, pas le point exact. Partager votre stationnement est '
-        'facultatif et n’est proposé que si ce service répond\u00A0: l’app '
-        'envoie alors une zone arrondie d’environ 70 à 110 m et un '
-        'identifiant aléatoire propre à cette installation, jamais votre '
-        'position exacte.',
+    'Communauté, à Paris seulement\u00A0: pour afficher les signalements '
+        'd’autres conducteurs, l’app envoie au serveur de ParkRadar une zone '
+        'large autour de votre destination, pas le point exact. Partager '
+        'votre stationnement est facultatif et n’est proposé que si ce '
+        'service répond\u00A0: l’app envoie alors une zone arrondie '
+        'd’environ 70 à 110 m et un identifiant aléatoire propre à cette '
+        'installation, jamais votre position exacte.',
   ];
 
   /// Une ligne par source, avec la mention qu'elle demande.
@@ -113,10 +119,10 @@ class ParkAboutSheet extends StatelessWidget {
       name: 'Ville de Paris · Paris Data',
       notice:
           'Stationnement sur voie publique (emplacements, zones tarifaires, '
-          'secteurs résidentiels), stationnement en ouvrage, horodateurs, '
-          'bornes Belib’, travaux perturbant la circulation, marchés '
-          'découverts, secteurs Paris Respire. Ville de Paris, données lues '
-          'en direct, sous licence ODbL.',
+          'secteurs résidentiels), noms des voies, stationnement en ouvrage, '
+          'horodateurs, bornes Belib’, travaux perturbant la circulation, '
+          'marchés découverts, secteurs Paris Respire. Ville de Paris, '
+          'données lues en direct, sous licence ODbL.',
       url: 'https://opendata.paris.fr/pages/lalicence/',
     ),
     ParkAboutSource(
@@ -157,11 +163,68 @@ class ParkAboutSheet extends StatelessWidget {
       url: 'https://routing.openstreetmap.de/about.html',
     ),
     ParkAboutSource(
-      name: 'API Overpass',
+      name: 'Postpass · Geofabrik',
       notice:
-          'Tracé des rues et parkings privés (souterrains ou à étages) lus '
-          'dans OpenStreetMap (ODbL) au moyen de l’API Overpass.',
-      url: 'https://overpass-api.de/',
+          'Rues, règles de stationnement, parkings et bornes du monde entier, '
+          'relevés par les contributeurs d’OpenStreetMap (ODbL) et lus par le '
+          'service Postpass.',
+      url: 'https://github.com/woodpeck/postpass',
+    ),
+    ParkAboutSource(
+      name: 'Photon · komoot',
+      notice:
+          'Recherche mondiale d’adresses et de lieux, à partir des données '
+          'OpenStreetMap (ODbL).',
+      url: 'https://photon.komoot.io/',
+    ),
+    ParkAboutSource(
+      name: 'Los Angeles · LADOT',
+      notice:
+          'Parcmètres de la ville et état de leurs capteurs, publiés par le '
+          'Los Angeles Department of Transportation.',
+      url: 'https://data.lacity.org/',
+    ),
+    ParkAboutSource(
+      name: 'Nantes Métropole',
+      notice:
+          'Places libres des parkings publics de Nantes, sous licence ODbL.',
+      url: 'https://data.nantesmetropole.fr/',
+    ),
+    ParkAboutSource(
+      name: 'Ville et Eurométropole de Strasbourg',
+      notice:
+          'Places libres des parkings de Strasbourg, sous Licence Ouverte '
+          '(Etalab).',
+      url: 'https://data.strasbourg.eu/',
+    ),
+    ParkAboutSource(
+      name: 'Stad Gent',
+      notice:
+          'Places libres des parkings de Gand, sous licence Gratis '
+          'Hergebruik.',
+      url: 'https://data.stad.gent/',
+    ),
+    ParkAboutSource(
+      name: 'Hong Kong · Transport Department',
+      notice:
+          'Places libres des parkings de Hong Kong, publiées sur '
+          'DATA.GOV.HK.',
+      url: 'https://data.gov.hk/',
+    ),
+    ParkAboutSource(
+      name: 'MobiData BW · ParkAPI',
+      notice:
+          'Places libres des parkings du Bade-Wurtemberg (Stuttgart, '
+          'Fribourg, Heidelberg, Karlsruhe…), avec les villes qui les '
+          'fournissent.',
+      url: 'https://www.mobidata-bw.de/',
+    ),
+    ParkAboutSource(
+      name: 'Annuaire des villes',
+      notice:
+          'Noms et populations des grandes villes tirés de Wikidata (CC0) et '
+          'd’OpenStreetMap (ODbL).',
+      url: 'https://www.wikidata.org/wiki/Wikidata:Licensing',
     ),
     ParkAboutSource(
       name: 'Une erreur sur la carte\u00A0?',
@@ -173,13 +236,19 @@ class ParkAboutSheet extends StatelessWidget {
   ];
 
   static const List<String> limits = [
-    'Estimations non calibrées\u00A0: les chances affichées viennent d’un '
-        'modèle qui n’a pas encore été vérifié par des relevés de terrain.',
+    'Les données changent d’une ville à l’autre. Hors de Paris et de Los '
+        'Angeles, les règles des rues viennent de contributeurs bénévoles et '
+        'manquent dans beaucoup de quartiers\u00A0: l’app le dit alors, et '
+        'propose les parkings.',
+    'Le temps de recherche n’est estimé qu’à Paris, par un modèle qui n’a '
+        'pas encore été vérifié par des relevés de terrain.',
+    'Les places libres en direct ne sont connues que dans les parkings et sur '
+        'les places équipées de capteurs des villes citées ci-dessus.',
     'Pas de trafic en direct ni de limitations de vitesse\u00A0; '
         'l’itinéraire ne contourne pas les travaux.',
     'Tarifs et horaires indicatifs\u00A0: le prix affiché sur place ou dans '
         'l’application de paiement fait foi.',
-    'Paris uniquement. Les données officielles peuvent être incomplètes ou '
+    'Même officielles, les données peuvent être incomplètes ou '
         'anciennes\u00A0: fiez-vous aux panneaux.',
     'Les signalements de la communauté sont des indices de courte durée, '
         'jamais la preuve qu’une place vous attend.',
@@ -187,7 +256,7 @@ class ParkAboutSheet extends StatelessWidget {
 
   static const String independenceNote =
       'ParkRadar est une application indépendante\u00A0: ce n’est pas un '
-      'service officiel de la Ville de Paris, de l’IGN ou d’OpenStreetMap.';
+      'service officiel des villes citées, de l’IGN ou d’OpenStreetMap.';
 
   @override
   Widget build(BuildContext context) {

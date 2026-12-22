@@ -24,6 +24,7 @@ class ParkSpeedometer extends StatelessWidget {
         child: Container(
           width: 64,
           height: 64,
+          padding: const EdgeInsets.all(5),
           decoration: BoxDecoration(
             color: ParkRadarNav.bar,
             shape: BoxShape.circle,
@@ -36,29 +37,34 @@ class ParkSpeedometer extends StatelessWidget {
               ),
             ],
           ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(
-                '$speed',
-                style: const TextStyle(
-                  fontSize: 24,
-                  height: 1.0,
-                  fontWeight: FontWeight.w800,
-                  color: ParkRadarNav.onBar,
-                  fontFeatures: [FontFeature.tabularFigures()],
+          // La pastille ne grandit pas : en grands caractères, la vitesse la
+          // remplit sans en sortir.
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '$speed',
+                  style: const TextStyle(
+                    fontSize: 24,
+                    height: 1.0,
+                    fontWeight: FontWeight.w800,
+                    color: ParkRadarNav.onBar,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
                 ),
-              ),
-              const Text(
-                'km/h',
-                style: TextStyle(
-                  fontSize: 11,
-                  height: 1.2,
-                  fontWeight: FontWeight.w600,
-                  color: ParkRadarNav.barMuted,
+                const Text(
+                  'km/h',
+                  style: TextStyle(
+                    fontSize: 11,
+                    height: 1.2,
+                    fontWeight: FontWeight.w600,
+                    color: ParkRadarNav.barMuted,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

@@ -7,6 +7,7 @@ import 'package:latlong2/latlong.dart';
 import '../config.dart';
 import '../models/geocoding_result.dart';
 import 'network_client.dart';
+import 'readable_name.dart';
 import 'text_fold.dart';
 import 'world_city_index.dart';
 
@@ -169,12 +170,15 @@ class OsmPlaceSearch {
       final isAddress = source == 'address';
       final title = isAddress
           ? null
-          : _readableName(text('name'), text('name_fr'), text('name_en'));
+          : text('name_fr') ??
+                latinPart(text('name')) ??
+                text('name_en') ??
+                text('name');
       if (!isAddress && title == null) continue;
       final displayName = GeocodingResult.compose(
         name: title,
         houseNumber: isAddress ? number : text('number'),
-        street: _readableName(text('street'), null, null, strict: true),
+        street: latinPart(text('street')),
         district: text('district'),
         city: city.name,
         country: city.countryName,
@@ -221,25 +225,6 @@ class OsmPlaceSearch {
     }
     return [for (final item in kept) item.result];
   }
-
-  /// Nom français, sinon nom local s'il s'écrit en lettres latines, sinon
-  /// nom anglais, sinon nom local tel quel.
-  /// [strict] : plutôt rien qu'un nom illisible.
-  static String? _readableName(
-    String? local,
-    String? french,
-    String? english, {
-    bool strict = false,
-  }) {
-    if (french != null) return french;
-    if (local != null && !_nonLatin.hasMatch(local)) return local;
-    return english ?? (strict ? null : local);
-  }
-
-  static final RegExp _nonLatin = RegExp(
-    r'[^\p{Script=Latin}\p{N}\p{P}\p{S}\s]',
-    unicode: true,
-  );
 
   static GeocodingKind _kindOf(String? kind) => switch (kind) {
     'station' || 'halt' || 'bus_station' => GeocodingKind.station,

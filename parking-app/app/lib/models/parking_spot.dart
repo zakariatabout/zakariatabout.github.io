@@ -1,6 +1,7 @@
 import 'package:latlong2/latlong.dart';
 
 import '../services/curb_rules.dart';
+import 'street_segment.dart';
 
 /// D'où viennent les règles de stationnement en voirie d'un lieu.
 enum StreetRulesOrigin {
@@ -152,17 +153,21 @@ class ParkingSpot {
   /// Portion de rue qui dessert l'emplacement, si elle est connue.
   final CurbBlock? block;
 
+  /// Clé de la portion de rue, commune aux deux trottoirs ; null si rien ne
+  /// l'identifie.
+  String? get stretchKey => block?.id ?? sourceId;
+
   /// Places que les capteurs disent libres, et places équipées.
   int get vacantSpaces =>
       spaces.where((space) => space.isVacant ?? false).length;
   int get monitoredSpaces =>
       spaces.where((space) => space.isVacant != null).length;
 
-  /// Où poser l'emplacement sur la carte : le point publié, sinon le
-  /// milieu du tracé.
-  LatLng get anchor =>
+  /// Où poser l'emplacement sur la carte, et où guider : le point publié,
+  /// sinon le milieu du tracé.
+  late final LatLng anchor =
       position ??
-      (points.length > 2 ? points[points.length ~/ 2] : points.first);
+      StreetSegment(id: 0, name: '', highwayType: '', points: points).midpoint;
 
   /// Libellé brut renvoyé par l'open data (pour affichage / debug).
   final String? rawLabel;

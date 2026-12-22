@@ -1,8 +1,9 @@
 # Fiche App Store de ParkRadar — BROUILLON
 
-> Brouillon pour la version **1.3.0+4** (arbre de travail du 13 novembre 2026,
-> non commité), rédigé à partir de `FLUX_DE_DONNEES.md`. Rien n'a été saisi
-> dans App Store Connect.
+> Brouillon rédigé pour la **1.3.0**, textes remis à jour pour la **1.5.0**
+> (22 décembre 2026) à partir de `FLUX_DE_DONNEES.md`. Rien n'a été saisi
+> dans App Store Connect. Les numéros de ligne cités sont ceux de la 1.3.0 ;
+> le nom du symbole prime.
 
 Règles suivies pour les textes de fiche :
 
@@ -10,8 +11,9 @@ Règles suivies pour les textes de fiche :
 - aucun chiffre de précision ou de réussite : l'app n'en mesure aucun
   (calibrateur « identité », zéro observation supervisée) ;
 - aucun nom de marque ou d'app tierce ;
-- chaque fonction citée existe dans le code de la 1.3.0 (tableau en fin de
-  section 1).
+- chaque fonction citée existe dans le code de la 1.5.0 (tableau en fin de
+  section 1) ;
+- ce qui ne vaut que pour certaines villes est dit comme tel.
 
 Limites de longueur relevées chez Apple le 13/11/2026 :
 
@@ -42,54 +44,59 @@ du 13/11/2026 fait apparaître une app coréenne intitulée « Park Radar - … 
 (identifiant 6744231809) ; l'unicité exacte du nom « ParkRadar » n'a pas été
 testée.
 
-### Sous-titre — 26 caractères sur 30
+### Sous-titre — 30 caractères sur 30
 
 ```
-Chercher une place à Paris
+Se garer en ville, rue par rue
 ```
 
-Variantes : « Se garer à Paris, rue par rue » (29) ; « Stationnement à Paris,
-guidé » (28).
+Variante : « Où se garer, dans le monde » (26).
 
-### Texte promotionnel — 155 caractères sur 170
-
-```
-Indiquez où vous allez à Paris. ParkRadar estime les rues où une place est la plus probable et vous y guide à la voix. Une estimation, jamais une garantie.
-```
-
-### Description — 2 624 caractères sur 4 000
+### Texte promotionnel — 147 caractères sur 170
 
 ```
-ParkRadar vous aide à chercher une place de stationnement dans la rue, à Paris.
+Indiquez où vous allez, à Paris ou ailleurs dans le monde. ParkRadar montre les rues où l’on peut se garer, à quel prix, et vous y guide à la voix.
+```
 
-Indiquez votre destination. L’app repère autour d’elle les rues où l’inventaire public de la ville recense des emplacements compatibles avec votre véhicule, estime celles où une place a le plus de chances d’être libre, puis vous guide de rue en rue.
+### Description — 3 127 caractères sur 4 000
+
+```
+ParkRadar vous aide à vous garer en ville, à Paris comme à l’étranger.
+
+Indiquez votre destination. L’app montre autour d’elle les rues où le stationnement est permis, gratuit ou payant à l’heure où vous arrivez, les parkings et les bornes de recharge, puis vous guide à la voix.
 
 CE QUE FAIT PARKRADAR
 
-• Une boucle de recherche : un parcours qui enchaîne les rues les plus prometteuses près de votre destination.
+• Une recherche mondiale : adresses, lieux et grandes villes, avec des noms lisibles même quand l’écriture locale ne l’est pas pour vous.
+• Les règles, rue par rue : gratuit, payant, réservé, interdit, durée limitée, à l’heure locale de la ville. Elles viennent de l’inventaire officiel à Paris et à Los Angeles, et des contributeurs d’OpenStreetMap ailleurs.
+• Un tour de recherche : un parcours qui enchaîne les rues où vous pouvez vous garer, ordonné selon les vrais temps de conduite entre elles.
 • Un guidage de type GPS : flèche de manœuvre, distance, nom de la voie, carte orientée dans le sens de la marche, voix en français, recalcul si vous quittez l’itinéraire.
-• Les règles sur la carte : emplacements payants, gratuits, réservés ou interdits, d’après l’inventaire public de la ville.
-• Les infos du quartier : tarif visiteur de la zone et coût estimé de votre stationnement, parkings couverts publics (places, tarifs, horaires, hauteur), bornes de recharge publiques libres ou occupées, travaux, marchés, zones à circulation restreinte.
-• Un plan B : le guidage direct vers un parking couvert proche.
-• Votre voiture en mémoire : l’app retient où vous êtes garé, depuis quand, si le stationnement est payant en ce moment, et ouvre l’itinéraire à pied pour la rejoindre.
+• Les parkings : adresse de l’entrée, tarif, hauteur et horaires quand ils sont publiés, et le guidage direct pour y aller.
+• Les places libres en direct là où la ville les publie : parkings de Nantes, Strasbourg, Gand, Hong Kong et de villes du Bade-Wurtemberg ; capteurs de rue à Los Angeles ; bornes de recharge à Paris.
+• Votre voiture en mémoire : où elle est, depuis quand, et l’itinéraire à pied pour la rejoindre.
 • La fin du ticket : un compte à rebours, un rappel dix minutes avant puis à l’échéance, et un repère libre pour l’étage ou le numéro de place.
 • Vos lieux : domicile, travail, favoris et destinations récentes.
 • Votre véhicule : voiture, deux-roues motorisé ou véhicule lourd, avec la prise en compte de la carte mobilité inclusion.
-• Une heure d’arrivée : demandez l’estimation pour l’heure à laquelle vous comptez arriver.
+
+À PARIS, EN PLUS
+
+• Chaque emplacement recensé par la ville a son repère sur la carte, avec le tarif de sa zone et ses horaires.
+• Une estimation de la difficulté à trouver une place, selon l’heure d’arrivée.
+• Travaux, marchés et zones à circulation restreinte autour de votre destination.
 
 CE QUE PARKRADAR NE FAIT PAS
 
-• Il ne garantit aucune place et ne sait pas si une place précise est libre. Les chances affichées sont des estimations, pas encore vérifiées par des relevés de terrain.
+• Il ne garantit aucune place. Hors des capteurs cités plus haut, il ne sait pas si une place précise est libre. La difficulté affichée à Paris est une estimation, pas encore vérifiée par des relevés de terrain.
+• Il ne connaît pas les règles de toutes les rues : dans certaines villes, elles sont peu renseignées. L’app le dit et propose alors les parkings.
 • Il ne connaît ni le trafic en direct ni les limitations de vitesse, et ne contourne pas les travaux.
-• Il ne couvre que Paris.
-• Il ne paie pas le stationnement à votre place et ne sait pas ce que vous avez payé. Les tarifs et les horaires sont indicatifs : le prix affiché sur place fait foi.
+• Il ne paie pas le stationnement à votre place. Les tarifs et les horaires sont indicatifs : ce qui est affiché sur place fait foi.
 
 La signalisation sur place prévaut toujours. Ne manipulez pas votre téléphone en conduisant.
 
 VOS DONNÉES
 
 • Pas de compte, pas de publicité, pas de traceur.
-• Votre position n’est utilisée que lorsque l’app est ouverte, pour vous situer, calculer l’itinéraire et vous guider.
+• Votre position n’est utilisée que lorsque l’app est ouverte, pour vous situer, chercher près de vous, calculer l’itinéraire et vous guider.
 • Ce que l’app mémorise reste sur votre téléphone et s’efface depuis les réglages.
 
 Les sources de données et leurs licences sont détaillées dans l’app, rubrique « À propos ».
@@ -105,11 +112,26 @@ est déployé et vérifié** (164 caractères) :
 ### Mots-clés — 95 caractères, 95 octets sur 100
 
 ```
-stationnement,parking,place,garer,rue,paris,voiture,guidage,gps,tarif,horodateur,borne,recharge
+stationnement,parking,place,garer,rue,ville,voiture,guidage,gps,tarif,horodateur,borne,recharge
 ```
 
 Treize mots, sans accent (un caractère accentué compte deux octets), sans le
 nom de l'app, sans nom d'app ou de société.
+
+### Nouveautés de la 1.5.0 — 820 caractères sur 4 000
+
+```
+• ParkRadar sort de Paris : cherchez une adresse, un lieu ou une grande ville partout dans le monde.
+• Règles de stationnement rue par rue, à l’heure locale : gratuit, payant, réservé, interdit, durée limitée.
+• Places libres en direct quand la ville les publie : parkings de Nantes, Strasbourg, Gand, Hong Kong et du Bade-Wurtemberg, capteurs de rue à Los Angeles.
+• Nouvelle fiche de destination : rues, parkings et bornes, un seul sujet à la fois, avec le meilleur choix en premier.
+• Tours de recherche ordonnés selon les vrais temps de conduite entre les rues.
+• Heure d’arrivée : choisissez-la, et toutes les règles s’affichent pour cette heure-là.
+• À Paris : noms de rue officiels, tarifs des deux zones et estimation plus régulière d’une heure à l’autre.
+• Grands caractères et mode sombre mieux pris en charge.
+```
+
+Chaque ligne correspond à une fonction présente dans le code de la 1.5.0.
 
 ### Nouveautés de la 1.4.0 — 698 caractères sur 4 000
 
@@ -136,9 +158,8 @@ elle ne dit pas si une place est libre, et l'écran le rappelle.
 • Vos données : les coordonnées envoyées pour charger les données et calculer l’itinéraire sont arrondies, un bouton efface vos données locales, et la rubrique « À propos » détaille les sources et leurs licences.
 ```
 
-Ce champ n'existe pas pour la première version publiée d'une app. Si la 1.3.0
-est la première sur l'App Store, il est sans objet ; si la 1.2.0 y a été
-publiée, c'est le texte ci-dessus qui s'applique.
+Ce champ n'existe pas pour la première version publiée d'une app : si la 1.5.0
+est la première sur l'App Store, ces textes sont sans objet.
 
 Pour mémoire, nouveautés de la 1.2.0 (755 caractères), tirées du message du
 commit `9093861` :
@@ -158,11 +179,16 @@ iOS de production (`lib/config.dart`, `simulationEnabled`).
 
 ### Correspondance entre la description et le code
 
-Chemins sous `parking-app/app/`, arbre de travail du 13/11/2026.
+Chemins sous `parking-app/app/`, code de la 1.5.0 ; les numéros de ligne
+viennent du relevé de la 1.3.0.
 
 | Affirmation | Preuve |
 |---|---|
-| boucle de recherche | `lib/services/search_loop_planner.dart` ; `lib/controllers/parking_map_controller.dart`, `_recompute` |
+| recherche mondiale, noms lisibles | `lib/services/geocoding_service.dart`, `world_city_index.dart`, `readable_name.dart` |
+| règles rue par rue, à l'heure locale | `lib/services/osm_curb_parser.dart`, `curb_rules.dart`, `place_context.dart` ; Los Angeles : `los_angeles_meters_service.dart` |
+| tour ordonné selon les temps de conduite | `lib/services/search_loop_planner.dart` ; `lib/services/routing_service.dart`, `drivingTimes` ; contrôleur, `_shortenLoop` |
+| places libres en direct | `lib/services/live_parking_service.dart`, `_feeds` ; `los_angeles_meters_service.dart` ; Belib' : `paris_city_data_service.dart` |
+| règles peu renseignées dans certaines villes | `README.md` (couverture mesurée par ville) ; `StreetRulesCoverage.isUsable`, `osm_curb_parser.dart` |
 | emplacements compatibles avec le véhicule, d'après l'inventaire public | `lib/services/parking_eligibility_service.dart` ; contrôleur, `setProfile` (l. 644) |
 | guidage, voix en français, recalcul | `lib/services/voice_guidance_service.dart`, l. 29 ; contrôleur, `_maybeReroute` (l. 938) |
 | règles sur la carte | couche réglementaire, `README.md` (« payant, gratuit, résident, réservé et interdit ») |
@@ -174,7 +200,7 @@ Chemins sous `parking-app/app/`, arbre de travail du 13/11/2026.
 | type de véhicule, carte mobilité inclusion | `lib/services/app_settings_store.dart` ; `lib/widgets/park_settings_sheet.dart` |
 | heure d'arrivée | `map_screen.dart`, `_pickArrivalHour` (l. 1431) |
 | estimations non vérifiées sur le terrain | `README.md` (« prior heuristique non calibré ») ; `lib/main.dart`, l. 21-23 |
-| Paris uniquement | `lib/services/paris_parking_service.dart`, `isInParis` ; `lib/services/geocoding_service.dart`, l. 70 |
+| estimation de la difficulté à Paris seulement | contrôleur, `_recompute` et `_recomputeFromRules` ; `lib/services/probability_engine.dart` |
 | ne paie pas, ne sait pas ce qui a été payé | `parking_timer_store.dart`, l. 8-12 ; `map_screen.dart`, `_openPayment` (l. 1276) |
 | pas de compte, de publicité, de traceur | `FLUX_DE_DONNEES.md`, § 6 |
 | position utilisée seulement app ouverte | `ios/Runner/Info.plist`, l. 35-36 (aucune autorisation permanente) |
@@ -222,8 +248,8 @@ Trois conséquences :
    l'origine de l'itinéraire **cinq** : pour Apple, ce sont deux **positions
    précises**. Pour une position approximative, il faudrait deux décimales
    (environ 1 km).
-2. Les services publics appelés par l'app (IGN, Paris Data, Overpass,
-   serveur d'itinéraire, cartes) ne sont pas des « partenaires tiers » au sens
+2. Les services publics appelés par l'app (IGN, Photon, Paris Data, Postpass,
+   villes en direct, serveur d'itinéraire, cartes) ne sont pas des « partenaires tiers » au sens
    strict : aucun de leurs codes n'est dans l'app, et l'éditeur n'a pas accès
    à leurs journaux. La déclaration ci-dessous va **au-delà du minimum** pour
    la position, parce que le serveur d'itinéraire annonce lui-même enregistrer
@@ -238,10 +264,10 @@ Trois conséquences :
 | Type de donnée | Collectée ? | Finalité | Liée à l'identité ? | Suivi ? | Justification par le code |
 |---|---|---|---|---|---|
 | **Position précise** | **Oui** | Fonctionnalité de l'app | Non | Non | Le point de départ GPS part à 5 décimales vers le serveur d'itinéraire (`lib/services/routing_service.dart`, `routeOrThrow`, l. 83-84 ; `lib/screens/map_screen.dart`, `_startGuidance`, l. 613-618), dont l'exploitant indique que les requêtes sont « saved in the server log file ». Si la communauté est active : zone à 3 décimales conservée environ 24 h sur le serveur de l'éditeur (`lib/services/community_service.dart`, `reportOrThrow`, l. 152-163 ; `supabase/schema.sql:123-124, 326`). Aucun compte ni nom n'accompagne ces données. |
-| Position approximative | Non | — | — | — | Aucune donnée de résolution inférieure à trois décimales n'est envoyée. |
+| **Position approximative** | **Oui**, par prudence (nouveau en 1.5.0) | Fonctionnalité de l'app | Non | Non | Pour chercher près de l'utilisateur, un point arrondi au dixième de degré (environ 11 km) accompagne le texte envoyé à l'IGN et à Photon : la destination affichée, sinon la dernière position connue (`GeocodingService.coarse`). La conservation des journaux de ces services n'est pas documentée. |
 | **Identifiant de l'appareil** | **Oui, seulement si la communauté est active** ; sinon Non | Fonctionnalité de l'app (prévention des abus) | Non | Non | Jeton aléatoire d'installation joint à chaque signalement partagé (`community_service.dart`, `_clientToken`, l. 408-421), conservé sous forme d'empreinte environ 24 h pour limiter le nombre de signalements (`schema.sql:118-121, 146-163`). Ce n'est pas un identifiant matériel ni publicitaire ; « Effacer mes données locales » le renouvelle. |
 | Identifiant de l'utilisateur | Non | — | — | — | Aucun compte (`FLUX_DE_DONNEES.md`, § 6). |
-| Historique des recherches | Non | — | — | — | Le texte saisi part vers l'IGN pour obtenir des suggestions (`lib/services/geocoding_service.dart`, `search`, l. 63-79) ; l'éditeur ne le reçoit ni ne le conserve, et aucun code de l'IGN n'est dans l'app. Voir 3.3. |
+| Historique des recherches | Non | — | — | — | Le texte saisi part vers l'IGN ou Photon pour obtenir des suggestions (`lib/services/geocoding_service.dart`, `search`) ; l'éditeur ne le reçoit ni ne le conserve, et aucun code de ces services n'est dans l'app. Voir 3.3. |
 | Informations sensibles | Non | — | — | — | Le réglage « carte mobilité inclusion » est écrit dans `app_settings_v1` (`lib/services/app_settings_store.dart`, l. 66-70) et lu seulement par le calcul local et l'affichage (`lib/services/parking_eligibility_service.dart`, l. 229) ; aucun service réseau ne le reçoit. |
 | Adresse physique et autres coordonnées (nom, e-mail, téléphone) | Non | — | — | — | L'app n'en demande aucune. Domicile et travail restent dans `saved_places_v1`, sur l'appareil (`lib/services/saved_places_store.dart`). |
 | Interactions avec le produit, autres données d'utilisation | Non | — | — | — | L'historique des guidages reste sur l'appareil (`lib/services/search_outcome_store.dart`, l. 87-103) ; aucun appel réseau ne le transmet. |
@@ -265,8 +291,8 @@ complété par « Identifiants » si la communauté est active.
    proposée est « Non ». Lecture plus prudente : « Oui », au motif qu'Apple
    vise aussi le lien « via their […] device ».
 2. **Historique des recherches.** Réponse proposée « Non » (définition stricte
-   de « collecter »). La durée de conservation des requêtes par l'IGN n'a pas
-   été trouvée à la source ; qui préfère sur-déclarer répondra « Oui,
+   de « collecter »). La durée de conservation des requêtes par l'IGN et par
+   Photon n'a pas été trouvée à la source ; qui préfère sur-déclarer répondra « Oui,
    Fonctionnalité de l'app, non liée, sans suivi ».
 3. **Domicile et travail.** La liste reste sur l'appareil. Quand
    l'utilisateur choisit l'un d'eux comme destination, ses coordonnées partent
@@ -293,8 +319,9 @@ complété par « Identifiants » si la communauté est active.
 | 1 | Adresse de la politique de confidentialité | `[À COMPLÉTER]` — « Required for iOS and macOS apps » (page d'Apple citée plus haut) ; texte dans `CONFIDENTIALITE_BROUILLON.md` |
 | 2 | Adresse d'assistance, adresse marketing, mention de copyright | `[À COMPLÉTER]` |
 | 3 | Disponibilité du nom « ParkRadar » | à vérifier dans App Store Connect ; une app « Park Radar - … » existe en Corée |
-| 4 | Service communautaire | non déployé le 13/11/2026 : décider avant de figer la description (ligne facultative) et le questionnaire (« Identifiant de l'appareil ») |
-| 5 | Services tiers sans contrat | serveur d'itinéraire public (« One request per second max », « no heavy usage »), tuiles de repli, instance publique Overpass : `FLUX_DE_DONNEES.md`, § 8.1 |
+| 4 | Service communautaire | non déployé le 13/11/2026, réservé à Paris : décider avant de figer la description (ligne facultative) et le questionnaire (« Identifiant de l'appareil ») |
+| 5 | Services tiers sans contrat | serveur d'itinéraire public (« One request per second max », « no heavy usage »), tuiles de repli, Photon et Postpass (essais et usage occasionnel seulement) : **à remplacer avant toute mise en vente**, `FLUX_DE_DONNEES.md`, § 0.4 et § 8.1 |
+| 5 bis | Langue | l'interface et la voix sont en français seulement : une vente hors des pays francophones demande une traduction |
 | 6 | Captures d'écran | à produire ; aucune marque tierce à l'image hormis les mentions d'attribution obligatoires de la carte |
 | 7 | Classification par âge, droits sur le contenu tiers | `[À COMPLÉTER]` dans App Store Connect |
 | 8 | Message de demande de notifications | l'app demande l'autorisation au premier réglage d'une fin de ticket ; à vérifier sur appareil |

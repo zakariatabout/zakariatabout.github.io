@@ -30,7 +30,7 @@ class ParkNavBanner extends StatelessWidget {
   final String? distanceLabel;
   final RouteStep? nextStep;
 
-  /// Repère de boucle (« Zone 2/6 · Rue Oberkampf »), ou null.
+  /// Repère de boucle (« Étape 2/6 · Rue Oberkampf »), ou null.
   final String? zoneLabel;
   final bool rerouting;
   final bool gpsLost;
@@ -127,9 +127,8 @@ class ParkNavBanner extends StatelessWidget {
                               kind: step?.kind ?? ManeuverKind.straight,
                               size: ParkRadarNav.arrowSize,
                               roundaboutExit: step?.roundaboutExit,
-                              exitAngleDegrees: maneuverExitAngle(
-                                step?.maneuver,
-                              ),
+                              exitAngleDegrees: step?.roundaboutExitAngle,
+                              drivesOnLeft: step?.drivesOnLeft ?? false,
                             ),
                     ),
                     const SizedBox(width: 12),
@@ -189,7 +188,8 @@ class ParkNavBanner extends StatelessWidget {
   }
 }
 
-/// « 350 m » : nombre énorme, unité rétrogradée.
+/// « 350 m » : nombre énorme, unité rétrogradée. En grands caractères, le tout
+/// rétrécit plutôt que de perdre son unité.
 class _DistanceText extends StatelessWidget {
   const _DistanceText({required this.label});
 
@@ -200,30 +200,33 @@ class _DistanceText extends StatelessWidget {
     final space = label.lastIndexOf(' ');
     final value = space == -1 ? label : label.substring(0, space);
     final unit = space == -1 ? '' : label.substring(space + 1);
-    return Text.rich(
-      TextSpan(
-        text: value,
-        style: const TextStyle(
-          fontSize: 38,
-          height: 1.0,
-          fontWeight: FontWeight.w800,
-          color: ParkRadarNav.onBanner,
-          letterSpacing: -0.8,
-          fontFeatures: [FontFeature.tabularFigures()],
-        ),
-        children: [
-          if (unit.isNotEmpty)
-            TextSpan(
-              text: ' $unit',
-              style: const TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0,
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Text.rich(
+        TextSpan(
+          text: value,
+          style: const TextStyle(
+            fontSize: 38,
+            height: 1.0,
+            fontWeight: FontWeight.w800,
+            color: ParkRadarNav.onBanner,
+            letterSpacing: -0.8,
+            fontFeatures: [FontFeature.tabularFigures()],
+          ),
+          children: [
+            if (unit.isNotEmpty)
+              TextSpan(
+                text: ' $unit',
+                style: const TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0,
+                ),
               ),
-            ),
-        ],
+          ],
+        ),
+        maxLines: 1,
       ),
-      maxLines: 1,
     );
   }
 }
@@ -259,7 +262,8 @@ class _ThenTab extends StatelessWidget {
               kind: step.kind,
               size: 22,
               roundaboutExit: step.roundaboutExit,
-              exitAngleDegrees: maneuverExitAngle(step.maneuver),
+              exitAngleDegrees: step.roundaboutExitAngle,
+              drivesOnLeft: step.drivesOnLeft,
             ),
           ],
         ),
@@ -268,7 +272,7 @@ class _ThenTab extends StatelessWidget {
   }
 }
 
-/// Repère de boucle de recherche (« Zone 2/6 »).
+/// Repère de boucle de recherche (« Étape 2/6 »).
 class _ZoneTab extends StatelessWidget {
   const _ZoneTab({required this.label});
 
@@ -284,7 +288,10 @@ class _ZoneTab extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 5, 12, 6),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 220),
+          // Tient à côté de « Puis » sur un téléphone.
+          constraints: BoxConstraints(
+            maxWidth: MediaQuery.textScalerOf(context).scale(250),
+          ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [

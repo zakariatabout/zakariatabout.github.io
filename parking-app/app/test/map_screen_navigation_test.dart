@@ -3,16 +3,18 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:parking_app/models/parking_spot.dart';
 import 'package:parking_app/controllers/parking_map_controller.dart';
 import 'package:parking_app/design_system/design_system.dart';
 import 'package:parking_app/models/city_insights.dart';
+import 'package:parking_app/models/parking_spot.dart';
 import 'package:parking_app/models/saved_place.dart';
 import 'package:parking_app/models/street_segment.dart';
 import 'package:parking_app/screens/map_screen.dart';
 import 'package:parking_app/services/app_settings_store.dart';
 import 'package:parking_app/services/geocoding_service.dart';
 import 'package:parking_app/services/location_service.dart';
+import 'package:parking_app/services/paris_parking_rules.dart';
+import 'package:parking_app/services/paris_time.dart';
 import 'package:parking_app/services/parking_eligibility_service.dart';
 import 'package:parking_app/services/parking_reminder_service.dart';
 import 'package:parking_app/services/parking_session_store.dart';
@@ -21,8 +23,9 @@ import 'package:parking_app/services/routing_service.dart';
 import 'package:parking_app/services/saved_places_store.dart';
 import 'package:parking_app/services/voice_guidance_service.dart';
 import 'package:parking_app/widgets/park_curb_spots.dart';
-import 'package:parking_app/widgets/park_insights.dart';
 import 'package:parking_app/widgets/park_nav_banner.dart';
+import 'package:parking_app/widgets/park_nav_bottom_bar.dart';
+import 'package:parking_app/widgets/park_place_rows.dart';
 import 'package:parking_app/widgets/park_speedometer.dart';
 import 'package:parking_app/widgets/park_vehicle_arrow.dart';
 
@@ -272,6 +275,17 @@ Future<void> _dispose(
   await tester.pump(const Duration(seconds: 3));
 }
 
+/// Ouvre la fiche du parking Bastille depuis l'onglet « Parkings ».
+Future<void> _openBastille(WidgetTester tester) async {
+  await tester.tap(find.byKey(const Key('lens-garages')));
+  await tester.pumpAndSettle();
+  expect(find.text('1 parking à proximité'), findsOneWidget);
+  // Le titre de la ligne ; le bouton du bas le nomme aussi.
+  await tester.tap(find.text('Parking Bastille'));
+  await tester.pumpAndSettle();
+  expect(find.byKey(const Key('garage-sheet')), findsOneWidget);
+}
+
 /// L'annulation d'un flux se résout hors de la zone d'horloge simulée :
 /// quelques tours de boucle laissent les `await` correspondants aboutir.
 Future<void> _settleAsync(WidgetTester tester) async {
@@ -292,15 +306,28 @@ void main() {
     );
 
     expect(find.text('Y aller'), findsOneWidget);
-    expect(find.text('Prévisualiser la boucle'), findsOneWidget);
+    expect(find.byTooltip('Prévisualiser la boucle'), findsOneWidget);
     // Nom de voie de l'inventaire remis en casse normale.
-    expect(find.textContaining('Visez Rue de Test'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(ParkStreetRow),
+        matching: find.text('Rue de Test'),
+      ),
+      findsOneWidget,
+    );
 
     await tester.tap(find.text('Y aller'));
     await tester.pump();
     await tester.pump();
 
     expect(controller.state.phase, ParkingMapPhase.guiding);
+    // La règle de la rue où l'on cherche, à portée de regard.
+    final caption = tester
+        .widget<ParkNavBottomBar>(find.byType(ParkNavBottomBar))
+        .caption;
+    final isPaid = ParisStreetParkingRules.isPaidAt(atParis(DateTime.now()));
+    expect(caption, startsWith(isPaid ? 'Payant' : 'Gratuit'));
+    expect(caption, endsWith(' · 1 min à pied'));
     expect(location.currentCalls, 1, reason: 'le guidage part d’un vrai GPS');
     expect(find.byType(ParkNavBanner), findsOneWidget);
     expect(find.byType(ParkVehicleArrow), findsOneWidget);
@@ -402,9 +429,7 @@ void main() {
       engine: engine,
     );
 
-    await tester.ensureVisible(find.text('Voir une démo du guidage'));
-    await tester.pump();
-    await tester.tap(find.text('Voir une démo du guidage'));
+    await tester.tap(find.byTooltip('Voir une démo du guidage'));
     await tester.pump();
     await tester.pump();
 
@@ -449,9 +474,7 @@ void main() {
       engine: engine,
     );
 
-    await tester.ensureVisible(find.text('Voir une démo du guidage'));
-    await tester.pump();
-    await tester.tap(find.text('Voir une démo du guidage'));
+    await tester.tap(find.byTooltip('Voir une démo du guidage'));
     await tester.pump();
     await tester.pump();
 
@@ -474,7 +497,7 @@ void main() {
     await _dispose(tester, controller);
   });
 
-  testWidgets('une pastille de quartier mène à un parking couvert', (
+  testWidgets('l’onglet « Parkings » mène à un parking couvert', (
     tester,
   ) async {
     final controller = await _readyController(
@@ -482,7 +505,7 @@ void main() {
         garages: [
           ParkingGarage(
             id: 'g1',
-            name: 'BASTILLE',
+            name: 'Parking Bastille',
             address: '53 boulevard de la Bastille',
             position: _garagePosition,
             isPublic: true,
@@ -506,18 +529,16 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.byType(ParkInsightChips), findsOneWidget);
-    // ~200 m au nord-est de la destination, 4,40 € l'heure.
-    final garageChip = find.textContaining('Parking couvert à');
-    expect(garageChip, findsOneWidget);
-    expect(find.textContaining('4,40 €/h'), findsOneWidget);
-
-    await tester.tap(garageChip);
-    await tester.pumpAndSettle();
-    expect(find.text('Parkings couverts à proximité'), findsOneWidget);
-    expect(find.text('BASTILLE'), findsOneWidget);
-    expect(find.textContaining('1 h : 4,40 €'), findsOneWidget);
-    expect(find.textContaining('250 places'), findsOneWidget);
+    await _openBastille(tester);
+    final sheet = find.byKey(const Key('garage-sheet'));
+    expect(
+      find.descendant(of: sheet, matching: find.text('1 h\n4,40 €')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: sheet, matching: find.textContaining('250 places')),
+      findsOneWidget,
+    );
 
     await tester.tap(find.text('Y aller').last);
     await tester.pumpAndSettle();
@@ -573,8 +594,8 @@ void main() {
     // La position n'est pas rangée dans les lieux récents.
     expect((await savedPlaces.load()).recents, isEmpty);
 
-    // « Estimations » revient à la carte de disponibilité.
-    await tester.tap(find.text('Estimations'));
+    // « Fermer » revient à la fiche de la destination.
+    await tester.tap(find.text('Fermer'));
     await tester.pump();
     // Laisse finir le fondu entre les deux fiches.
     await tester.pump(const Duration(milliseconds: 600));
@@ -629,7 +650,7 @@ void main() {
         garages: const [
           ParkingGarage(
             id: 'g1',
-            name: 'BASTILLE',
+            name: 'Parking Bastille',
             address: '53 boulevard de la Bastille',
             position: _garagePosition,
             isPublic: true,
@@ -658,8 +679,7 @@ void main() {
 
     // Guidage direct vers le parking, puis « Je suis garé » : la position
     // simulée est sur l'emprise du marché.
-    await tester.tap(find.textContaining('Parking couvert à'));
-    await tester.pumpAndSettle();
+    await _openBastille(tester);
     await tester.tap(find.text('Y aller').last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Je suis garé'));
@@ -925,6 +945,44 @@ void main() {
     await _dispose(tester, controller);
   });
 
+  testWidgets('clavier ouvert : les résultats prennent la place de la fiche', (
+    tester,
+  ) async {
+    final controller = await _readyController(selectDestination: false);
+    await _pump(
+      tester,
+      controller: controller,
+      store: _MemoryStore(),
+      location: _FixedLocation(),
+      savedPlacesStore: InMemorySavedPlacesStore(),
+    );
+    await tester.pump();
+    final sheet = find.text('Où voulez-vous vous garer ?');
+    expect(sheet, findsOneWidget);
+    expect(find.byTooltip('Réglages'), findsOneWidget);
+
+    // Champ vide : les raccourcis restent, les boutons de carte s'effacent.
+    addTearDown(tester.view.resetViewInsets);
+    tester.view.viewInsets = FakeViewPadding(
+      bottom: 336 * tester.view.devicePixelRatio,
+    );
+    await tester.pump();
+    expect(sheet, findsOneWidget);
+    expect(find.byTooltip('Réglages'), findsNothing);
+
+    await tester.enterText(find.byType(TextField), 'rue ober');
+    await tester.pump(const Duration(milliseconds: 80));
+    await tester.pump();
+    expect(find.text('12 Rue Oberkampf 75011 Paris'), findsOneWidget);
+    expect(sheet, findsNothing);
+
+    tester.view.resetViewInsets();
+    await tester.pump();
+    expect(sheet, findsOneWidget);
+
+    await _dispose(tester, controller);
+  });
+
   testWidgets('une destination choisie devient un récent ; l’étoile en fait '
       'un favori', (tester) async {
     final controller = await _readyController(selectDestination: false);
@@ -1127,7 +1185,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Bienvenue dans ParkRadar'), findsOneWidget);
-    expect(find.text('Des estimations, pas des garanties'), findsOneWidget);
+    expect(find.text('Des indications, pas des garanties'), findsOneWidget);
     expect(settingsStore.settings.onboardingSeen, isFalse);
 
     await tester.ensureVisible(find.text('Commencer'));
@@ -1138,7 +1196,7 @@ void main() {
     expect(find.text('Bienvenue dans ParkRadar'), findsNothing);
     expect(settingsStore.settings.onboardingSeen, isTrue);
     // L'accueil normal est là, prêt à servir.
-    expect(find.text('Trouvez une rue, pas une promesse'), findsOneWidget);
+    expect(find.text('Où voulez-vous vous garer ?'), findsOneWidget);
 
     await _dispose(tester, controller);
   });

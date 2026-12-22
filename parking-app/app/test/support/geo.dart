@@ -11,6 +11,17 @@ final Map<String, Object?> recordedIgn =
     (jsonDecode(utf8.decode(gunzip('test/fixtures/geo/ign.json.gz'))) as Map)
         .cast<String, Object?>();
 
+/// Vraies réponses de Photon, le moteur mondial, enregistrées le 22/12/2026
+/// (par saisie).
+final Map<String, Object?> _recordedPhoton =
+    (jsonDecode(utf8.decode(gunzip('test/fixtures/geo/photon.json.gz'))) as Map)
+        .cast<String, Object?>();
+
+List<Map<String, Object?>> recordedPhoton(String query) => [
+  for (final feature in (_recordedPhoton[query]! as Map)['features'] as List)
+    (feature as Map).cast<String, Object?>(),
+];
+
 /// Vraie réponse d'OpenStreetMap (Postpass) à la recherche de secours,
 /// enregistrée le 22/12/2026.
 List<int> recordedPlaces(String name) =>
@@ -20,6 +31,7 @@ List<int> recordedPlaces(String name) =>
 class FakeSearchServers {
   FakeSearchServers({
     this.photon,
+    this.photonInEnglish,
     this.places,
     this.ignDown = false,
     this.onIgn,
@@ -27,6 +39,9 @@ class FakeSearchServers {
 
   /// Réponse de Photon ; `null` = connexion refusée, comme le 22/12/2026.
   final List<Map<String, Object?>>? photon;
+
+  /// Sa réponse à la même recherche en anglais ; `null` = connexion refusée.
+  final List<Map<String, Object?>>? photonInEnglish;
 
   /// Réponse d'OpenStreetMap à la recherche de secours ; `null` = en panne.
   final List<int>? places;
@@ -57,7 +72,9 @@ class FakeSearchServers {
               {'type': 'FeatureCollection', 'features': <Object>[]},
         );
       case 'photon.example.test':
-        final features = photon;
+        final features = uri.queryParameters['lang'] == 'en'
+            ? photonInEnglish
+            : photon;
         if (features == null) {
           throw http.ClientException('Connection refused', uri);
         }
@@ -87,6 +104,7 @@ Map<String, Object?> photonPlace({
   required String countrycode,
   String osmKey = 'place',
   String osmValue = 'square',
+  int? osmId,
 }) => {
   'type': 'Feature',
   'geometry': {
@@ -105,5 +123,6 @@ Map<String, Object?> photonPlace({
     'countrycode': countrycode,
     'osm_key': osmKey,
     'osm_value': osmValue,
+    if (osmId != null) ...{'osm_type': 'W', 'osm_id': osmId},
   },
 };

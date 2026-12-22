@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:parking_app/models/driving_times.dart';
 import 'package:parking_app/models/street_segment.dart';
 import 'package:parking_app/services/search_loop_planner.dart';
 
@@ -9,14 +10,15 @@ ScoredSegment scored({
   required int id,
   required double pFree,
   double offsetDegrees = 0.001, // ~110 m
+  double east = 0,
 }) {
   final seg = StreetSegment(
     id: id,
     name: 'Rue $id',
     highwayType: 'residential',
     points: [
-      LatLng(dest.latitude + offsetDegrees, dest.longitude),
-      LatLng(dest.latitude + offsetDegrees, dest.longitude + 0.002),
+      LatLng(dest.latitude + offsetDegrees, dest.longitude + east),
+      LatLng(dest.latitude + offsetDegrees, dest.longitude + east + 0.002),
     ],
   );
   return ScoredSegment(
@@ -26,6 +28,30 @@ ScoredSegment scored({
     probabilityFree: pFree,
   );
 }
+
+/// Temps de conduite entre la destination (rang 0) et les rues, dans l'ordre
+/// de [streets] : [usual] secondes, sauf les trajets de [seconds].
+DrivingTimes drivingTimes(
+  List<ScoredSegment> streets, {
+  double usual = 60,
+  Map<(int from, int to), double> seconds = const {},
+}) {
+  final count = streets.length + 1;
+  return DrivingTimes(
+    [dest, for (final street in streets) street.segment.midpoint],
+    [
+      for (var from = 0; from < count; from++)
+        [
+          for (var to = 0; to < count; to++)
+            seconds[(from, to)] ?? (from == to ? 0 : usual),
+        ],
+    ],
+  );
+}
+
+List<int> ids(SearchLoop? loop) => [
+  for (final step in loop!.orderedSegments) step.segment.id,
+];
 
 void main() {
   const planner = SearchLoopPlanner();
@@ -66,31 +92,129 @@ void main() {
       scored(id: 1, pFree: 0.5),
       scored(id: 2, pFree: 0.5),
     ], dest);
-    expect(loop.cumulativeProbability, greaterThan(0.5));
-    expect(loop.cumulativeProbability, lessThan(0.75));
-  });
-
-  test('temps de recherche espéré positif et borné par la boucle', () {
-    final loop = planner.plan([
-      for (var i = 0; i < 5; i++) scored(id: i, pFree: 0.4),
-    ], dest);
-    expect(loop.expectedSearchMinutes, greaterThan(0));
-    expect(loop.expectedSearchMinutes, lessThan(30));
+    // Le modèle n'est pas étalonné : ses chances sont ramenées à 40 %, puis la
+    // rue voisine n'en garde qu'un quart. 1 - (1 - 0,20) × (1 - 0,05).
+    expect(loop.cumulativeProbability, closeTo(0.24, 1e-9));
   });
 
   test('la difficulté produit suit les seuils de temps de recherche', () {
     expect(SearchDifficulty.fromMinutes(0), SearchDifficulty.easy);
-    expect(SearchDifficulty.fromMinutes(2.9), SearchDifficulty.easy);
-    expect(SearchDifficulty.fromMinutes(3), SearchDifficulty.moderate);
-    expect(SearchDifficulty.fromMinutes(7.9), SearchDifficulty.moderate);
-    expect(SearchDifficulty.fromMinutes(8), SearchDifficulty.hard);
-    expect(SearchDifficulty.fromMinutes(14.9), SearchDifficulty.hard);
-    expect(SearchDifficulty.fromMinutes(15), SearchDifficulty.veryHard);
+    expect(SearchDifficulty.fromMinutes(4.9), SearchDifficulty.easy);
+    expect(SearchDifficulty.fromMinutes(5), SearchDifficulty.moderate);
+    expect(SearchDifficulty.fromMinutes(9.9), SearchDifficulty.moderate);
+    expect(SearchDifficulty.fromMinutes(10), SearchDifficulty.hard);
+    expect(SearchDifficulty.fromMinutes(19.9), SearchDifficulty.hard);
+    expect(SearchDifficulty.fromMinutes(20), SearchDifficulty.veryHard);
   });
 
-  test('une boucle facile expose une difficulté facile', () {
-    final loop = planner.plan([scored(id: 1, pFree: 0.9)], dest);
-    expect(loop.difficulty, SearchDifficulty.easy);
+  group('avec les temps de conduite', () {
+    test('sans eux, aucune durée n’est annoncée', () {
+      final loop = planner.plan([
+        for (var i = 0; i < 5; i++) scored(id: i, pFree: 0.4),
+      ], dest);
+      expect(loop.searchMinutes, isNull);
+      expect(loop.difficulty, isNull);
+      expect(loop.tourDuration, isNull);
+      // De quoi les demander.
+      expect(loop.contenders, hasLength(5));
+    });
+
+    test('une seule rue : la durée se vérifie à la main', () {
+      final street = [scored(id: 1, pFree: 0.9)];
+      final loop = planner.plan(street, dest, times: drivingTimes(street));
+      // Trouvé au premier passage, à 60 s, avec 36 % de chances. Sinon un
+      // tour de pâté de maisons, 120 s, autant de fois qu'il faut : la rue a
+      // alors retrouvé 39 % de ses chances, soit 16 % par passage.
+      // 60 + 0,64 × 120 / 0,161 = 537 s.
+      expect(loop.searchMinutes, closeTo(8.95, 0.01));
+      expect(loop.difficulty, SearchDifficulty.moderate);
+      expect(loop.tourDuration, const Duration(minutes: 2));
+    });
+
+    test('un quartier saturé demande bien plus qu’un tour', () {
+      List<ScoredSegment> streets(double pFree) => [
+        for (var i = 0; i < 6; i++)
+          scored(id: i, pFree: pFree, offsetDegrees: 0.0005 * i),
+      ];
+      double minutes(double pFree) => planner
+          .plan(streets(pFree), dest, times: drivingTimes(streets(pFree)))
+          .searchMinutes!;
+      expect(minutes(0.9), lessThan(minutes(0.4)));
+      expect(minutes(0.4), lessThan(minutes(0.1)));
+      expect(
+        SearchDifficulty.fromMinutes(minutes(0.05)),
+        SearchDifficulty.veryHard,
+      );
+    });
+
+    test('un sens unique renverse l’ordre du tour', () {
+      final streets = [
+        scored(id: 1, pFree: 0.5),
+        scored(id: 2, pFree: 0.5, offsetDegrees: 0.003),
+      ];
+      expect(ids(planner.plan(streets, dest)), [1, 2]);
+      // La rue 1 est la plus proche, mais il faut cinq minutes pour y entrer.
+      final times = drivingTimes(streets, seconds: {(0, 1): 300});
+      final loop = planner.plan(streets, dest, times: times);
+      expect(ids(loop), [2, 1]);
+      // Destination, rue 2, rue 1, destination.
+      expect(loop.tourDuration, const Duration(minutes: 3));
+    });
+
+    test('une rue qu’aucune route ne dessert est laissée de côté', () {
+      final streets = [
+        scored(id: 1, pFree: 0.9),
+        scored(id: 2, pFree: 0.3, offsetDegrees: 0.003),
+      ];
+      final loop = planner.plan(
+        streets,
+        dest,
+        times: drivingTimes(
+          streets,
+          seconds: {(0, 1): double.infinity, (2, 1): double.infinity},
+        ),
+      );
+      expect(ids(loop), [2]);
+    });
+
+    test('des temps qui ne couvrent pas les rues ne servent pas', () {
+      final loop = planner.plan(
+        [scored(id: 1, pFree: 0.5), scored(id: 2, pFree: 0.5, east: 0.004)],
+        dest,
+        times: drivingTimes([scored(id: 1, pFree: 0.5)]),
+      );
+      expect(loop.searchMinutes, isNull);
+      expect(loop.orderedSegments, hasLength(2));
+    });
+
+    test('un tour affiché ne change que pour gagner nettement', () {
+      final streets = [
+        scored(id: 1, pFree: 0.5),
+        scored(id: 2, pFree: 0.5, offsetDegrees: 0.003),
+      ];
+      SearchLoop plan(double toFirst, {SearchLoop? current}) => planner.plan(
+        streets,
+        dest,
+        times: drivingTimes(streets, seconds: {(0, 1): toFirst}),
+        current: current,
+      );
+      final shown = plan(30);
+      expect(ids(shown), [1, 2]);
+      // Un léger mieux dans l'autre sens : l'affichage ne bouge pas.
+      expect(ids(plan(170)), [2, 1]);
+      expect(ids(plan(170, current: shown)), [1, 2]);
+      // Sept minutes pour entrer dans la première : il change.
+      expect(ids(plan(420, current: shown)), [2, 1]);
+    });
+
+    test('seize rues au plus entrent en lice', () {
+      final loop = planner.plan([
+        for (var i = 0; i < 40; i++)
+          scored(id: i, pFree: 0.5, offsetDegrees: 0.0001 * i),
+      ], dest);
+      expect(loop.contenders, hasLength(16));
+      expect(loop.orderedSegments, hasLength(6));
+    });
   });
 
   group('tour sans modèle de disponibilité', () {
@@ -107,18 +231,37 @@ void main() {
       vacantPlaces: vacant,
     );
 
-    List<int> ids(SearchLoop? loop) => [
-      for (final segment in loop!.orderedSegments) segment.segment.id,
-    ];
-
     test('ni durée, ni difficulté, ni probabilité', () {
       final loop = planner.planByPlaces([street(1), street(2)], dest)!;
 
       expect(loop.isEstimated, isFalse);
-      expect(loop.expectedSearchMinutes, isNull);
+      expect(loop.searchMinutes, isNull);
       expect(loop.difficulty, isNull);
       expect(loop.cumulativeProbability, 0);
       expect(loop.places, 20);
+    });
+
+    test('les temps de conduite donnent sa durée, jamais celle de la '
+        'recherche', () {
+      final streets = [street(1), street(2, offsetDegrees: 0.003)];
+      final loop = planner.planByPlaces(
+        streets,
+        dest,
+        times: drivingTimes([
+          for (final candidate in streets)
+            scored(
+              id: candidate.segment.id,
+              pFree: 0,
+              offsetDegrees:
+                  candidate.segment.midpoint.latitude - dest.latitude,
+            ),
+        ], usual: 45),
+      )!;
+
+      expect(loop.tourDuration, const Duration(seconds: 135));
+      expect(loop.searchMinutes, isNull);
+      expect(loop.difficulty, isNull);
+      expect(loop.cumulativeProbability, 0);
     });
 
     test('six rues au plus, les plus fournies et les plus proches', () {

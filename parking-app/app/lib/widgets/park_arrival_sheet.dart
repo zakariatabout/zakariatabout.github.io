@@ -1,0 +1,93 @@
+import 'package:flutter/material.dart';
+
+import '../design_system/design_system.dart';
+import '../services/relative_hour.dart';
+
+/// Choix de l'heure d'arrivée : maintenant, ou l'une des prochaines heures
+/// pleines, à l'heure du lieu.
+class ParkArrivalSheet extends StatelessWidget {
+  const ParkArrivalSheet({
+    super.key,
+    required this.localNow,
+    required this.onSelected,
+    this.selectedHour,
+  });
+
+  /// Heure murale de la destination.
+  final DateTime localNow;
+
+  /// Heure planifiée ; null pour « maintenant ».
+  final int? selectedHour;
+
+  /// Reçoit l'heure choisie, ou null pour « maintenant ».
+  final ValueChanged<int?> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final today = [for (var h = localNow.hour + 1; h < 24; h++) h];
+    final tomorrow = [for (var h = 0; h <= localNow.hour; h++) h];
+    Widget hours(String title, List<int> hours) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: ParkRadarSpacing.md),
+        Text(title, style: theme.textTheme.labelLarge),
+        const SizedBox(height: ParkRadarSpacing.xs),
+        Wrap(
+          spacing: ParkRadarSpacing.xs,
+          runSpacing: ParkRadarSpacing.xs,
+          children: [
+            for (final hour in hours)
+              ChoiceChip(
+                key: Key('arrival-$hour'),
+                label: Text('$hour h'),
+                showCheckmark: false,
+                selected: hour == selectedHour,
+                onSelected: (_) => onSelected(hour),
+              ),
+          ],
+        ),
+      ],
+    );
+    return SafeArea(
+      child: SingleChildScrollView(
+        key: const Key('arrival-sheet'),
+        padding: const EdgeInsets.fromLTRB(
+          ParkRadarSpacing.md,
+          0,
+          ParkRadarSpacing.md,
+          ParkRadarSpacing.lg,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('Quand arrivez-vous ?', style: theme.textTheme.titleLarge),
+            const SizedBox(height: 2),
+            Text(
+              'À l’heure du lieu : il est ${formatClock(localNow)} là-bas. Les '
+              'règles de rue et les horaires sont lus pour cette heure.',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: ParkRadarSpacing.md),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: ChoiceChip(
+                key: const Key('arrival-now'),
+                avatar: const Icon(Icons.bolt, size: 18),
+                label: const Text('Maintenant'),
+                showCheckmark: false,
+                selected: selectedHour == null,
+                onSelected: (_) => onSelected(null),
+              ),
+            ),
+            if (today.isNotEmpty) hours('Aujourd’hui', today),
+            hours('Demain', tomorrow),
+          ],
+        ),
+      ),
+    );
+  }
+}

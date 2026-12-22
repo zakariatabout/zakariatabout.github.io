@@ -317,8 +317,12 @@ class FakeParisData {
       if (osmFailing) return http.Response('# 502 Gateway Timeout', 502);
       return jsonResponse(postpassPayload(osmElements));
     }
-    requests.add(request);
     final dataset = datasetOf(request.url);
+    if (request.url.queryParameters['where'] == 'zone is not null') {
+      // Les prix des autres zones : un complément, testé à part.
+      return jsonResponse({'results': payloads[dataset] ?? const []});
+    }
+    requests.add(request);
     if (failing.contains(dataset)) {
       return jsonResponse({'error_code': 'ODSQLError'}, 404);
     }
@@ -370,7 +374,7 @@ void main() {
       // Belib' agrégé par station.
       expect(insights.chargingStations, hasLength(2));
       final lobau = insights.chargingStations.first;
-      expect(lobau.address, '4 Rue de Lobau 75004 Paris');
+      expect(lobau.address, '4 Rue de Lobau');
       expect(lobau.totalPoints, 3);
       expect(lobau.availablePoints, 1);
       expect(lobau.occupiedPoints, 1);
@@ -1319,6 +1323,40 @@ void main() {
       expect(sector, '4E');
       expect(api.whereOf(tariff), 'intersects(geo_shape, $parisPoint)');
       expect(api.whereOf(residential), 'intersects(geo_shape, $parisPoint)');
+    });
+
+    test('à la limite de deux zones, le prix de l’autre est connu', () async {
+      final asked = <String>[];
+      final service = ParisCityDataService(
+        clock: () => now,
+        client: MockClient((request) async {
+          if (datasetOf(request.url) != tariff) return http.Response('', 503);
+          final where = request.url.queryParameters['where']!;
+          asked.add(where);
+          return jsonResponse({
+            'results': [
+              if (!where.contains('intersects'))
+                {...tariffZone1, 'zone': '2', 'vis_vl_h1_lv': 4.0},
+              tariffZone1,
+            ],
+          });
+        }),
+      );
+
+      final insights = await service.fetchInsights(paris);
+      expect(insights.tariff!.zone, '1');
+      expect(insights.otherTariffs.map((other) => other.zone), ['2']);
+      expect(insights.tariffs.map((grid) => grid.hourlyCarWeekday.first), [
+        6,
+        4,
+      ]);
+
+      // La demande de toutes les zones ne dit rien de la destination, et ne
+      // part qu'une fois.
+      await service.fetchInsights(const LatLng(48.8530, 2.3690));
+      expect(asked.where((where) => !where.contains('POINT')), [
+        'zone is not null',
+      ]);
     });
 
     test('erreur HTTP : NetworkHttpException typée', () async {

@@ -161,7 +161,7 @@ class OsmAreaService {
     return '''
 SELECT osm_type, osm_id,
   (SELECT jsonb_object_agg(key, value) FROM jsonb_each(tags)
-   WHERE key ~ '^(parking|highway\$|name\$|oneway\$|junction\$)') AS tags, geom
+   WHERE key ~ '^(parking|highway\$|name\$|name:(fr|en|[a-z]+[-_](Latn|rm))|int_name\$|oneway\$|junction\$)') AS tags, geom
 FROM postpass_line
 WHERE geom && $near AND (tags->>'highway') IN ($streets)
 UNION ALL

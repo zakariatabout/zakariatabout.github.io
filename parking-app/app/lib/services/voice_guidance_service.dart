@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 
+import 'readable_name.dart';
 import 'route_progress_tracker.dart';
 import 'routing_service.dart';
 
@@ -164,18 +165,22 @@ class VoiceGuidanceService {
     required int total,
   }) async {
     if (!_announcedZones.add('$index|$streetName') || muted) return;
-    final rank = total > 1 ? 'Zone ${index + 1} sur $total. ' : '';
-    await engine.speak(
-      '$rank$streetName. Roulez doucement et cherchez une place.',
-    );
+    final rank = total > 1 ? 'Étape ${index + 1} sur $total. ' : '';
+    final name = hasForeignScript(streetName) ? '' : '$streetName. ';
+    await engine.speak('$rank${name}Roulez doucement et cherchez une place.');
   }
 
-  /// Fin d'itinéraire. [message] précise la suite proposée à l'écran.
+  /// Fin d'itinéraire. [message] précise la suite proposée à l'écran ; un nom
+  /// que la voix ne sait pas lire laisse place à l'annonce simple.
   Future<void> announceArrival([String? message]) async {
     if (_arrivalAnnounced) return;
     _arrivalAnnounced = true;
     if (muted) return;
-    await engine.speak(message ?? 'Vous êtes arrivé.');
+    await engine.speak(
+      message == null || hasForeignScript(message)
+          ? 'Vous êtes arrivé.'
+          : message,
+    );
   }
 
   Future<void> announceRerouting() async {
@@ -233,9 +238,14 @@ class VoiceGuidanceService {
             step.distanceMeters <= chainThresholdMeters
         ? ', puis ${_lowerFirst(_withoutStreet(nextStep))}'
         : '';
-    if (threshold == nowThresholdMeters) return '${step.instruction}$chained';
+    // « 道玄坂 » : la voix se tairait ou l'épellerait. La manœuvre suffit, le
+    // nom reste à l'écran, comme sur la plaque.
+    final instruction = hasForeignScript(step.instruction)
+        ? _withoutStreet(step)
+        : step.instruction;
+    if (threshold == nowThresholdMeters) return '$instruction$chained';
     final rounded = _roundDistance(meters);
-    return 'Dans $rounded mètres, ${_lowerFirst(step.instruction)}$chained';
+    return 'Dans $rounded mètres, ${_lowerFirst(instruction)}$chained';
   }
 
   /// Version courte d'une instruction pour un enchaînement : sans le nom de

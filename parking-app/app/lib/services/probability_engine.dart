@@ -19,7 +19,7 @@ class ProbabilityEngine {
   /// explicitement qu'aucune calibration supervisée n'est disponible.
   final ProbabilityCalibrator calibrator;
 
-  static const String modelVersion = 'heuristic-paris-hourly-v3';
+  static const String modelVersion = 'heuristic-paris-hourly-v4';
   static const String defaultDataVersion = 'paris-inventory-hourly-prior-v3';
   static const Duration defaultValidity = Duration(minutes: 15);
 
@@ -87,8 +87,22 @@ class ProbabilityEngine {
     return math.max(0, spots);
   }
 
-  /// Taux d'occupation estimé d'un tronçon à une heure donnée.
+  /// Taux d'occupation estimé d'un tronçon à un instant donné.
+  ///
+  /// Les profils valent à l'heure pile ; entre deux, l'occupation passe de
+  /// l'une à l'autre sans à-coup. À 18 h 01 une rue n'est pas soudain plus
+  /// dure qu'à 17 h 59.
   double estimateOccupancy(StreetSegment s, DateTime when) {
+    final sinceHour = Duration(minutes: when.minute, seconds: when.second);
+    final hour = when.subtract(sinceHour);
+    final from = _occupancyAt(s, hour);
+    if (sinceHour == Duration.zero) return from;
+    final to = _occupancyAt(s, hour.add(const Duration(hours: 1)));
+    return from + (to - from) * sinceHour.inSeconds / Duration.secondsPerHour;
+  }
+
+  /// Taux d'occupation à l'heure pile [when].
+  double _occupancyAt(StreetSegment s, DateTime when) {
     final residential =
         s.highwayType == 'residential' || s.highwayType == 'living_street';
     final profile = residential ? _residentialProfile : _mixedProfile;

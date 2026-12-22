@@ -12,6 +12,7 @@ class ParkSearchShell extends StatefulWidget {
   const ParkSearchShell({
     super.key,
     required this.controller,
+    this.fieldKey,
     this.focusNode,
     this.onChanged,
     this.onSubmitted,
@@ -29,6 +30,9 @@ class ParkSearchShell extends StatefulWidget {
   });
 
   final TextEditingController controller;
+
+  /// Clé posée sur le champ seul, suggestions exclues, pour le mesurer.
+  final Key? fieldKey;
   final FocusNode? focusNode;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
@@ -138,6 +142,7 @@ class _ParkSearchShellState extends State<ParkSearchShell> {
             ),
           ),
           AnimatedContainer(
+            key: widget.fieldKey,
             duration: ParkRadarMotion.standard,
             curve: ParkRadarMotion.enter,
             decoration: BoxDecoration(

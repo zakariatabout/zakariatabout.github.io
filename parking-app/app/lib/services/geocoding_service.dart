@@ -8,8 +8,10 @@ import '../config.dart';
 import '../models/geocoding_result.dart';
 import 'network_client.dart';
 import 'osm_place_search.dart';
+import 'readable_name.dart';
 import 'text_fold.dart';
 import 'ttl_cache.dart';
+import 'world_cities.dart' show countryNames;
 import 'world_city_index.dart';
 
 export '../models/geocoding_result.dart';
@@ -481,13 +483,63 @@ class GeocodingService {
     List<String> words,
     LatLng near,
   ) async {
+    final features = await _askPhoton(query, near, language: 'fr');
+    // À Dubaï ou à Séoul, un lieu sans nom français revient dans l'écriture
+    // du pays : on demande alors son nom anglais, que l'on sait lire.
+    final english = <String, Map<Object?, Object?>>{};
+    if (!hasForeignScript(query) && features.take(5).any(_isUnreadable)) {
+      try {
+        for (final raw in await _askPhoton(query, near, language: 'en')) {
+          if (_objectId(raw) case final id?) {
+            english[id] = (raw as Map)['properties'] as Map;
+          }
+        }
+      } on NetworkException {
+        // Faute de mieux, l'écriture du pays.
+      }
+    }
+    final candidates = <_Candidate>[];
+    final addresses = <String, LatLng>{};
+    for (final raw in features) {
+      final candidate = _parseWorld(raw, words, english: english);
+      if (candidate == null) continue;
+      // L'Empire State Building et les dix radios logées au même numéro : une
+      // seule destination.
+      final address = _addressKey(raw);
+      final place = candidate.result.location;
+      if (address != null) {
+        final known = addresses[address];
+        if (known != null && _Candidate._kilometers(known, place) < 0.12) {
+          continue;
+        }
+        addresses[address] = place;
+      }
+      candidates.add(candidate);
+    }
+    // Un arrêt de bus ou une station de vélos ne passe pas avant le lieu.
+    return [
+      ...candidates.where((item) => !item.isMinor),
+      ...candidates.where((item) => item.isMinor),
+    ];
+  }
+
+  Future<List<Object?>> _askPhoton(
+    String query,
+    LatLng near, {
+    required String language,
+  }) async {
     final uri = _worldEndpoint.replace(
       queryParameters: {
         'q': query,
         'limit': '7',
-        'lang': 'fr',
+        'lang': language,
         'lat': '${near.latitude}',
         'lon': '${near.longitude}',
+        // Part de la notoriété face à la distance, et rayon du voisinage :
+        // depuis Paris, « central park » mène à New York et non à un bar ;
+        // depuis Berlin, « bahnhofstrasse » reste à Berlin (mesuré).
+        'location_bias_scale': '0.6',
+        'zoom': '12',
       },
     );
     final response = await _worldNetwork.get(uri, headers: _headers);
@@ -500,17 +552,50 @@ class GeocodingService {
     if (decoded is! Map || decoded['features'] is! List) {
       throw NetworkPayloadException('Résultat Photon invalide', uri: uri);
     }
-    return [
-      for (final raw in decoded['features'] as List) ?_parseWorld(raw, words),
-    ];
+    return decoded['features'] as List;
   }
 
-  static _Candidate? _parseWorld(Object? raw, List<String> words) {
+  static bool _isUnreadable(Object? raw) {
+    if (raw is! Map || raw['properties'] is! Map) return false;
+    final name = _firstText((raw['properties'] as Map)['name']);
+    return name != null && latinPart(name) == null;
+  }
+
+  /// Identité d'un objet OpenStreetMap, la même dans toutes les langues.
+  static String? _objectId(Object? raw) {
+    if (raw is! Map || raw['properties'] is! Map) return null;
+    final properties = raw['properties'] as Map;
+    final id = properties['osm_id'];
+    return id is num ? '${properties['osm_type']}$id' : null;
+  }
+
+  static String? _addressKey(Object? raw) {
+    if (raw is! Map || raw['properties'] is! Map) return null;
+    final properties = raw['properties'] as Map;
+    final number = _firstText(properties['housenumber']);
+    final street = _firstText(properties['street']);
+    return number == null || street == null
+        ? null
+        : foldText('$number $street');
+  }
+
+  static _Candidate? _parseWorld(
+    Object? raw,
+    List<String> words, {
+    Map<String, Map<Object?, Object?>> english = const {},
+  }) {
     if (raw is! Map) return null;
     final properties = raw['properties'];
     final location = _pointOf(raw);
     if (properties is! Map || location == null) return null;
-    String? text(String key) => _firstText(properties[key]);
+    final inEnglish = english[_objectId(raw)];
+    // « 彌敦道 Nathan Road » se réduit à « Nathan Road ».
+    String? text(String key) {
+      final value = _firstText(properties[key]);
+      return latinPart(value) ??
+          latinPart(_firstText(inEnglish?[key])) ??
+          value;
+    }
 
     final key = text('osm_key');
     final value = text('osm_value');
@@ -532,15 +617,22 @@ class GeocodingService {
     final street = text('street');
     final name = text('name');
     final city = text('city') ?? text('county') ?? text('state');
+    final code = text('countrycode');
+    final district = text('district') ?? text('locality');
+    // « Burj Khalifa, شارع الشيخ محمد بن راشد 1 » : une précision illisible
+    // n'en est pas une. L'adresse seule, elle, garde son écriture.
+    bool isReadable(String? value) => value != null && !hasForeignScript(value);
+    final readable = isReadable(name);
     final displayName = GeocodingResult.compose(
       name: name,
       houseNumber: number,
-      street: street,
+      street: readable && !isReadable(street) ? null : street,
       postcode: text('postcode'),
-      district: isTown ? null : text('district') ?? text('locality'),
+      district: isTown || (readable && !isReadable(district)) ? null : district,
       city: isTown ? text('state') : city,
-      country: text('country'),
-      countryCode: text('countrycode'),
+      // « États-Unis » plutôt que « États-Unis d'Amérique ».
+      country: countryNames[code?.toUpperCase()] ?? text('country'),
+      countryCode: code,
     );
     if (displayName == null) return null;
     return _Candidate(
@@ -561,6 +653,19 @@ class GeocodingService {
       complete: true,
       strong: true,
       isTown: isTown,
+      isMinor:
+          (name != null && !readable && !words.any(hasForeignScript)) ||
+          const {
+            'bus_stop',
+            'stop',
+            'stop_position',
+            'platform',
+            'subway_entrance',
+            'bicycle_rental',
+            'bicycle_parking',
+            'atm',
+            'vending_machine',
+          }.contains(value),
     );
   }
 

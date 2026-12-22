@@ -3,9 +3,13 @@ import 'package:flutter/material.dart';
 import '../models/parking_spot.dart';
 import '../design_system/design_system.dart';
 import '../models/city_insights.dart';
+import '../services/charge_label.dart';
 import '../services/curb_spot_rules.dart';
+import '../services/garage_summary.dart';
+import '../services/relative_hour.dart';
 import '../services/street_names.dart';
 import 'park_glass.dart';
+import 'park_sheet_parts.dart';
 
 /// Couleur de fond d'une pastille selon ce qu'on peut faire sur la place.
 Color curbSpotColor(
@@ -16,7 +20,9 @@ Color curbSpotColor(
   return switch (access) {
     CurbSpotAccess.free => colors.availabilityHigh,
     CurbSpotAccess.paid => colors.brand,
+    CurbSpotAccess.allowed => colors.curbAllowed,
     CurbSpotAccess.conditional => colors.info.foreground,
+    CurbSpotAccess.forbidden => colors.danger.foreground,
     CurbSpotAccess.reserved =>
       kind == CurbSpotKind.deliveryShared || kind == CurbSpotKind.deliveryOnly
           ? colors.warning.foreground
@@ -26,10 +32,14 @@ Color curbSpotColor(
 
 /// Symbole porté par la pastille : l'information ne repose jamais sur la
 /// seule couleur. « € » = payant, « 0 € » = gratuit à cet instant.
+///
+/// [inEuros] est faux hors de Paris : la monnaie du lieu n'est pas toujours
+/// l'euro, la pastille le dit alors en toutes lettres.
 ({IconData? icon, String? text}) curbSpotSymbol(
   CurbSpotKind kind,
-  CurbSpotAccess access,
-) {
+  CurbSpotAccess access, {
+  bool inEuros = true,
+}) {
   return switch (kind) {
     CurbSpotKind.disabled => (icon: Icons.accessible, text: null),
     CurbSpotKind.deliveryShared ||
@@ -37,8 +47,9 @@ Color curbSpotColor(
     CurbSpotKind.charging => (icon: Icons.ev_station, text: null),
     CurbSpotKind.motorbike => (icon: Icons.two_wheeler, text: null),
     _ => switch (access) {
-      CurbSpotAccess.free => (icon: null, text: '0 €'),
-      CurbSpotAccess.paid => (icon: null, text: '€'),
+      CurbSpotAccess.free => (icon: null, text: inEuros ? '0 €' : 'Gratuit'),
+      CurbSpotAccess.paid => (icon: null, text: inEuros ? '€' : 'Payant'),
+      CurbSpotAccess.allowed => (icon: null, text: 'P'),
       _ => (icon: Icons.block, text: null),
     },
   };
@@ -52,6 +63,8 @@ class ParkSpotBadge extends StatelessWidget {
     required this.kind,
     required this.access,
     this.places,
+    this.vacantPlaces,
+    this.inEuros = true,
     this.compact = false,
   });
 
@@ -61,16 +74,51 @@ class ParkSpotBadge extends StatelessWidget {
   /// Nombre de places publiées ; null si la source ne le dit pas.
   final int? places;
 
+  /// Places que des capteurs disent libres en ce moment ; null sans capteur.
+  final int? vacantPlaces;
+
+  /// Prix affiché en euros (Paris), ou en toutes lettres (ailleurs).
+  final bool inEuros;
+
   /// Carte dézoomée : un simple point de couleur.
   final bool compact;
 
   static const double height = 24;
   static const double compactSize = 14;
 
+  /// Largeur approchée de la pastille, pour savoir si deux se chevauchent.
+  double get estimatedWidth {
+    if (compact) return compactSize;
+    final (:icon, :text) = _symbol;
+    return 15 +
+        (icon == null ? 0 : 13) +
+        (text?.length ?? 0) * 7.5 +
+        (_count == null ? 0 : 3 + _count!.length * 7.5);
+  }
+
+  /// Ce que porte la pastille : des places libres vues par capteur, sinon ce
+  /// qu'on peut faire ici.
+  ({IconData? icon, String? text}) get _symbol => switch (vacantPlaces) {
+    final vacant? => (
+      icon: null,
+      text: '$vacant libre${vacant > 1 ? 's' : ''}',
+    ),
+    null => curbSpotSymbol(kind, access, inEuros: inEuros),
+  };
+
+  String? get _count => switch (places) {
+    final places? when places > 1 && vacantPlaces == null => '×$places',
+    _ => null,
+  };
+
   @override
   Widget build(BuildContext context) {
     final colors = context.parkRadarColors;
-    final fill = curbSpotColor(kind, access, colors);
+    final fill = switch (vacantPlaces) {
+      null => curbSpotColor(kind, access, colors),
+      0 => colors.neutral.foreground,
+      _ => colors.availabilityHigh,
+    };
     if (compact) {
       return Container(
         width: compactSize,
@@ -85,8 +133,8 @@ class ParkSpotBadge extends StatelessWidget {
     final onFill = ThemeData.estimateBrightnessForColor(fill) == Brightness.dark
         ? Colors.white
         : Colors.black;
-    final symbol = curbSpotSymbol(kind, access);
-    final count = places != null && places! > 1 ? '×$places' : null;
+    final symbol = _symbol;
+    final count = _count;
     final style = TextStyle(
       fontSize: 12,
       height: 1,
@@ -210,13 +258,6 @@ class ParkSpotFilterBar extends StatelessWidget {
   }
 }
 
-String _euros(double amount) {
-  final text = amount == amount.roundToDouble()
-      ? amount.toStringAsFixed(0)
-      : amount.toStringAsFixed(2).replaceAll('.', ',');
-  return '$text €';
-}
-
 String _day(DateTime date) =>
     '${date.day.toString().padLeft(2, '0')}/'
     '${date.month.toString().padLeft(2, '0')}/${date.year}';
@@ -228,20 +269,30 @@ class ParkSpotSheet extends StatelessWidget {
     super.key,
     required this.spot,
     required this.now,
+    this.streetPlaces,
+    this.arrival,
     this.vehicle = TariffVehicle.car,
     this.hasDisabledPermit = false,
-    this.tariff,
+    this.tariffs = const [],
     this.onGo,
     this.onPay,
   });
 
   final ParkingSpot spot;
   final DateTime now;
+
+  /// Places de toute la rue, quand on vient d'elle : la fiche décrit une
+  /// seule de ses rangées.
+  final int? streetPlaces;
+
+  /// Arrivée prévue : la règle est lue pour ce moment-là. Null pour une
+  /// arrivée maintenant.
+  final DateTime? arrival;
   final TariffVehicle vehicle;
   final bool hasDisabledPermit;
 
-  /// Grille d'une zone tarifaire ; ignorée si la place est dans l'autre zone.
-  final StreetParkingTariff? tariff;
+  /// Grilles des zones tarifaires : le prix est celui de la zone de la place.
+  final List<StreetParkingTariff> tariffs;
 
   /// « Y aller » : guidage jusqu'à l'emplacement.
   final VoidCallback? onGo;
@@ -249,30 +300,132 @@ class ParkSpotSheet extends StatelessWidget {
   /// « Payer » : proposé seulement quand la place est payante à cet instant.
   final VoidCallback? onPay;
 
+  bool get _isParis => spot.origin == StreetRulesOrigin.parisData;
+
+  /// Instant auquel la règle est lue.
+  DateTime get _at => arrival ?? now;
+
+  /// « À votre arrivée, demain 6 h » ; null pour une arrivée maintenant.
+  String? get _arrivalLabel {
+    final wall = arrival == null ? null : curbSpotLocalTime(spot, arrival!);
+    final today = curbSpotLocalTime(spot, now);
+    return wall == null || today == null
+        ? null
+        : 'À votre arrivée, ${formatRelativeHour(wall, today)}';
+  }
+
   /// « Au niveau du 2 rue Amelot », « Rue Amelot », ou null.
   String? get _address {
     final street = spot.streetName;
     if (street == null) return null;
     final pretty = prettyStreetName(street);
     final number = spot.houseNumber;
-    if (number == null) return pretty;
-    return 'Au niveau du $number '
-        '${pretty.substring(0, 1).toLowerCase()}${pretty.substring(1)}';
+    final side = spot.sideLabel;
+    if (number == null) {
+      return side == null ? pretty : '$pretty · ${_lowerFirst(side)}';
+    }
+    // Le nom d'une rue étrangère garde sa majuscule.
+    return 'Au niveau du $number ${_isParis ? _lowerFirst(pretty) : pretty}';
   }
 
-  /// « 1 h : 6 € · 2 h : 12 € · 6 h : 75 € », ou null si la grille de la
-  /// zone de la place n'est pas connue.
-  String? get _ladder {
-    final tariff = this.tariff;
-    final zone = tariffZoneOfArrondissement(spot.arrondissement);
-    if (tariff == null || zone == null || tariff.zone != zone) return null;
-    final steps = <String>[
+  static String _lowerFirst(String text) =>
+      '${text.substring(0, 1).toLowerCase()}${text.substring(1)}';
+
+  static String _upperFirst(String text) => text.isEmpty
+      ? text
+      : '${text.substring(0, 1).toUpperCase()}${text.substring(1)}';
+
+  /// « 1 h » et « 6 € », « 6 h » et « 75 € »… ; vide si la grille de la zone
+  /// de la place n'est pas connue.
+  List<(String, String)> get _ladder {
+    final tariff = tariffOfSpot(spot, tariffs);
+    if (tariff == null) return const [];
+    return [
       for (final hours in const [1, 2, 6])
         if (tariff.costFor(Duration(hours: hours), vehicle: vehicle)
             case final cost?)
-          '$hours h : ${_euros(cost)}',
+          ('$hours h', formatEuros(cost)),
     ];
-    return steps.isEmpty ? null : steps.join(' · ');
+  }
+
+  /// « 12 places », « environ 12 places » si la source ne donne que la
+  /// longueur du trottoir, « 2 places ici, 21 dans la rue » depuis la rue.
+  String? get _places {
+    final places = spot.capacity;
+    if (places == null) return null;
+    final isEstimated =
+        !_isParis && spot.capacitySource == ParkingCapacitySource.calculated;
+    final count =
+        '${isEstimated ? 'environ ' : ''}$places place${places > 1 ? 's' : ''}';
+    final street = streetPlaces;
+    return street == null || street <= places
+        ? count
+        : '$count ici, $street dans la rue';
+  }
+
+  List<(IconData, String)> _notes(CurbSpotKind kind, CurbSpotStatus status) {
+    final rules = spot.rules;
+    if (rules == null) {
+      return [
+        if (kind == CurbSpotKind.paidVisitors)
+          (Icons.home_outlined, 'Voie rotative : pas de tarif résident.'),
+        if (kind == CurbSpotKind.paidMixed && spot.residentialZone != null)
+          (Icons.home_outlined, 'Zone résidentielle ${spot.residentialZone}.'),
+        if (curbSpotIsOnMarket(spot))
+          (
+            Icons.storefront_outlined,
+            'La Ville rattache cet emplacement à un marché : les jours de '
+                'marché, fiez-vous aux panneaux.',
+          ),
+      ];
+    }
+    final charge = rules.charge;
+    final isCertain = rules.at(curbSpotLocalTime(spot, _at)).isCertain;
+    return [
+      if (charge != null && status.access != CurbSpotAccess.paid)
+        (
+          Icons.payments_outlined,
+          'Tarif quand c’est payant : ${chargeLabel(charge)}.',
+        ),
+      if (rules.zone case final zone?)
+        (Icons.home_outlined, 'Zone de stationnement $zone.'),
+      if (spot.origin == StreetRulesOrigin.losAngelesMeters)
+        (
+          Icons.info_outline,
+          'Les heures payantes et les jours de nettoyage ne sont pas publiés : '
+              'lisez-les sur le parcmètre et les panneaux.',
+        ),
+      if (rules.mentionsHolidays)
+        (
+          Icons.event_outlined,
+          'La règle change les jours fériés : l’app ne les connaît pas ici.',
+        ),
+      // Une règle que l'app ne sait pas lire est montrée telle quelle.
+      if (!isCertain && rules.rawRules.isNotEmpty)
+        (
+          Icons.description_outlined,
+          'Règle d’origine : ${rules.rawRules.join(' ; ')}',
+        ),
+    ];
+  }
+
+  String get _source {
+    final surveyedAt = spot.surveyedAt ?? spot.sourceUpdatedAt;
+    return switch (spot.origin) {
+      StreetRulesOrigin.parisData => [
+        'Inventaire Ville de Paris',
+        if (surveyedAt != null) 'relevé du ${_day(surveyedAt)}',
+        'la signalisation sur place prévaut',
+      ],
+      StreetRulesOrigin.losAngelesMeters => [
+        'Parcmètres de la ville de Los Angeles (LADOT)',
+        'la signalisation sur place prévaut',
+      ],
+      StreetRulesOrigin.openStreetMap => [
+        'Contributeurs d’OpenStreetMap',
+        'à vérifier sur les panneaux',
+      ],
+    }.join(' · ');
   }
 
   @override
@@ -282,40 +435,47 @@ class ParkSpotSheet extends StatelessWidget {
     final kind = curbSpotKind(spot);
     final status = curbSpotStatus(
       spot,
-      now,
+      _at,
       vehicle: vehicle,
       hasDisabledPermit: hasDisabledPermit,
-      tariff: tariff,
+      tariffs: tariffs,
+      isLater: arrival != null,
     );
     final tone = switch (status.access) {
       CurbSpotAccess.free => colors.success,
-      CurbSpotAccess.paid => colors.info,
+      CurbSpotAccess.paid ||
+      CurbSpotAccess.allowed ||
       CurbSpotAccess.conditional => colors.info,
       CurbSpotAccess.reserved => colors.warning,
+      CurbSpotAccess.forbidden => colors.danger,
     };
-    final places = spot.capacity;
-    final layout = curbSpotLayoutLabel(spot);
-    final facts = [
-      kind.label,
-      if (places != null) '$places place${places > 1 ? 's' : ''}',
-      ?layout,
-    ].join(' · ');
+    final facts = _upperFirst(
+      [
+        // Le statut dit déjà « Payant », « Gratuit »… : ne pas le répéter, ni
+        // le contredire le soir, quand une place payante est gratuite.
+        if (_isParis || spot.regime == ParkingRegime.moto)
+          kind.label.replaceFirst('Payant · ', ''),
+        ?_places,
+        ?curbSpotLayoutLabel(spot),
+      ].join(' · '),
+    );
     final isPaidKind =
         kind == CurbSpotKind.paidMixed ||
         kind == CurbSpotKind.paidVisitors ||
         (kind == CurbSpotKind.motorbike && vehicle == TariffVehicle.motorbike);
-    final ladder = isPaidKind && !hasDisabledPermit ? _ladder : null;
-    final surveyedAt = spot.surveyedAt ?? spot.sourceUpdatedAt;
-    final notes = <String>[
-      if (kind == CurbSpotKind.paidVisitors)
-        'Voie rotative : pas de tarif résident.',
-      if (kind == CurbSpotKind.paidMixed && spot.residentialZone != null)
-        'Zone résidentielle ${spot.residentialZone}.',
-      if (curbSpotIsOnMarket(spot))
-        'La Ville rattache cet emplacement à un marché : les jours de '
-            'marché, fiez-vous aux panneaux.',
-    ];
-    final canGo = onGo != null && status.access != CurbSpotAccess.reserved;
+    final ladder = isPaidKind && !hasDisabledPermit
+        ? _ladder
+        : const <(String, String)>[];
+    // Un capteur ne dit rien d'une arrivée plus tard.
+    final occupancy = arrival == null ? curbOccupancy(spot, now) : null;
+    final canGo =
+        onGo != null &&
+        (status.access.isOpen || status.access == CurbSpotAccess.conditional);
+    final canPay =
+        onPay != null &&
+        _isParis &&
+        arrival == null &&
+        status.access == CurbSpotAccess.paid;
 
     return SafeArea(
       child: SingleChildScrollView(
@@ -330,20 +490,33 @@ class ParkSpotSheet extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (_address case final address?)
+              Padding(
+                padding: const EdgeInsets.only(bottom: ParkRadarSpacing.sm),
+                child: Text(address, style: theme.textTheme.titleLarge),
+              ),
             DecoratedBox(
               decoration: BoxDecoration(
                 color: tone.background,
                 border: Border.all(color: tone.border),
-                borderRadius: ParkRadarRadii.control,
+                borderRadius: ParkRadarRadii.card,
               ),
               child: Padding(
                 padding: const EdgeInsets.all(ParkRadarSpacing.sm),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    if (_arrivalLabel case final label?)
+                      Text(
+                        label,
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          color: tone.foreground,
+                        ),
+                      ),
                     Text(
                       status.headline,
-                      style: theme.textTheme.titleLarge?.copyWith(
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontSize: 18,
                         color: tone.foreground,
                       ),
                     ),
@@ -361,61 +534,53 @@ class ParkSpotSheet extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(height: ParkRadarSpacing.sm),
-            Text(
-              facts,
-              style: theme.textTheme.bodyLarge?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            if (_address case final address?)
+            if (occupancy != null)
               Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: Text(address, style: theme.textTheme.bodyMedium),
-              ),
-            if (ladder != null)
-              Padding(
-                padding: const EdgeInsets.only(top: ParkRadarSpacing.xs),
-                child: Text(
-                  'Tarif visiteur en journée — $ladder',
-                  style: theme.textTheme.bodyMedium,
+                padding: const EdgeInsets.only(top: ParkRadarSpacing.sm),
+                child: _LiveLine(
+                  vacancies: occupancy.vacant,
+                  monitored: occupancy.monitored,
+                  age: liveAgeLabel(spot.occupancyAsOf!, now),
                 ),
               ),
-            for (final note in notes)
+            if (ladder.isNotEmpty)
               Padding(
-                padding: const EdgeInsets.only(top: ParkRadarSpacing.xs),
-                child: Text(note, style: theme.textTheme.bodyMedium),
+                padding: const EdgeInsets.only(top: ParkRadarSpacing.sm),
+                child: ParkPriceGrid('Tarif visiteur en journée', ladder),
               ),
+            const SizedBox(height: ParkRadarSpacing.xs),
+            if (facts.isNotEmpty) ParkFact(Icons.local_parking, facts),
+            for (final (icon, note) in _notes(kind, status))
+              ParkFact(icon, note),
             const SizedBox(height: ParkRadarSpacing.sm),
             Text(
-              [
-                'Inventaire Ville de Paris',
-                if (surveyedAt != null) 'relevé du ${_day(surveyedAt)}',
-                'la signalisation sur place prévaut',
-              ].join(' · '),
+              _source,
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
-            if (canGo ||
-                (onPay != null && status.access == CurbSpotAccess.paid))
+            if (canGo || canPay)
               Padding(
-                padding: const EdgeInsets.only(top: ParkRadarSpacing.sm),
-                child: Wrap(
-                  spacing: ParkRadarSpacing.xs,
-                  runSpacing: ParkRadarSpacing.xs,
+                padding: const EdgeInsets.only(top: ParkRadarSpacing.md),
+                child: Row(
                   children: [
                     if (canGo)
-                      FilledButton.icon(
-                        onPressed: onGo,
-                        icon: const Icon(Icons.navigation, size: 18),
-                        label: const Text('Y aller'),
+                      Expanded(
+                        child: FilledButton.icon(
+                          onPressed: onGo,
+                          icon: const Icon(Icons.navigation, size: 18),
+                          label: const Text('Y aller'),
+                        ),
                       ),
-                    if (onPay != null && status.access == CurbSpotAccess.paid)
-                      OutlinedButton.icon(
-                        onPressed: onPay,
-                        icon: const Icon(Icons.euro, size: 18),
-                        label: const Text('Payer'),
+                    if (canGo && canPay)
+                      const SizedBox(width: ParkRadarSpacing.xs),
+                    if (canPay)
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: onPay,
+                          icon: const Icon(Icons.euro, size: 18),
+                          label: const Text('Payer'),
+                        ),
                       ),
                   ],
                 ),
@@ -423,6 +588,57 @@ class ParkSpotSheet extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// « 2 places libres sur 6 équipées d’un capteur · il y a 1 min ».
+class _LiveLine extends StatelessWidget {
+  const _LiveLine({
+    required this.vacancies,
+    required this.monitored,
+    required this.age,
+  });
+
+  final int vacancies;
+  final int monitored;
+  final String age;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = context.parkRadarColors;
+    final tone = vacancies > 0 ? colors.success : colors.neutral;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(Icons.sensors, size: 20, color: tone.foreground),
+        const SizedBox(width: ParkRadarSpacing.xs),
+        Expanded(
+          child: Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: vacancies == 0
+                      ? 'Aucune place libre'
+                      : '$vacancies place${vacancies > 1 ? 's' : ''} '
+                            'libre${vacancies > 1 ? 's' : ''}',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: tone.foreground,
+                  ),
+                ),
+                TextSpan(
+                  text:
+                      ' sur $monitored équipée${monitored > 1 ? 's' : ''} '
+                      'd’un capteur · $age',
+                ),
+              ],
+            ),
+            style: theme.textTheme.bodyLarge,
+          ),
+        ),
+      ],
     );
   }
 }

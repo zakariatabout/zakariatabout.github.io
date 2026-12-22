@@ -1,0 +1,41 @@
+const _weekdays = [
+  'lundi',
+  'mardi',
+  'mercredi',
+  'jeudi',
+  'vendredi',
+  'samedi',
+  'dimanche',
+];
+
+/// « 16 h 40 », « 9 h 05 ».
+String formatClock(DateTime moment) =>
+    '${moment.hour} h ${moment.minute.toString().padLeft(2, '0')}';
+
+/// « 20 h », « 20 h 30 ».
+String formatHour(DateTime moment) =>
+    moment.minute == 0 ? '${moment.hour} h' : formatClock(moment);
+
+/// « 20 h », « demain 9 h », « lundi 9 h ». Le jour même, l'heure seule
+/// suffit ; [sameDayPrefix] permet d'écrire « aujourd’hui 7 h » quand la
+/// phrase l'exige.
+///
+/// [moment] et [now] sont deux heures murales du même lieu.
+String formatRelativeHour(
+  DateTime moment,
+  DateTime now, {
+  String sameDayPrefix = '',
+}) {
+  // Jours comptés en UTC : une nuit de changement d'heure n'a que 23 h.
+  final days = DateTime.utc(
+    moment.year,
+    moment.month,
+    moment.day,
+  ).difference(DateTime.utc(now.year, now.month, now.day)).inDays;
+  final prefix = switch (days) {
+    0 => sameDayPrefix,
+    1 => 'demain ',
+    _ => '${_weekdays[moment.weekday - 1]} ',
+  };
+  return '$prefix${formatHour(moment)}';
+}

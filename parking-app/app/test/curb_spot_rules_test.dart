@@ -151,7 +151,11 @@ void main() {
     final mixed = _spot('PAYANT MIXTE', 'Mixte');
 
     test('payant en journée, avec le prix de la zone de la place', () {
-      final status = curbSpotStatus(mixed, _fridayAfternoon, tariff: _zone1);
+      final status = curbSpotStatus(
+        mixed,
+        _fridayAfternoon,
+        tariffs: const [_zone1],
+      );
       expect(status.access, CurbSpotAccess.paid);
       expect(status.headline, 'Payant · 6 €/h (zone 1)');
       expect(status.detail, contains('Gratuit à partir de 20 h'));
@@ -164,14 +168,31 @@ void main() {
         'Payant maintenant (zone 1)',
       );
       final other = _spot('PAYANT MIXTE', 'Mixte', arrondissement: 12);
-      final elsewhere = curbSpotStatus(other, _fridayAfternoon, tariff: _zone1);
+      final elsewhere = curbSpotStatus(
+        other,
+        _fridayAfternoon,
+        tariffs: const [_zone1],
+      );
       expect(elsewhere.headline, 'Payant maintenant (zone 2)');
       expect(elsewhere.hourlyRate, isNull);
+
+      // À la limite des deux zones, chaque place a le prix de la sienne.
+      const zones = [
+        _zone1,
+        StreetParkingTariff(zone: '2', hourlyCarWeekday: [4, 4, 8]),
+      ];
+      expect(
+        [
+          for (final spot in [mixed, other])
+            curbSpotStatus(spot, _fridayAfternoon, tariffs: zones).headline,
+        ],
+        ['Payant · 6 €/h (zone 1)', 'Payant · 4 €/h (zone 2)'],
+      );
       expect(
         curbSpotStatus(
           _spot('PAYANT MIXTE', 'Mixte', arrondissement: null),
           _fridayAfternoon,
-          tariff: _zone1,
+          tariffs: const [_zone1],
         ).headline,
         'Payant maintenant',
       );
@@ -182,7 +203,7 @@ void main() {
         curbSpotStatus(
           mixed,
           _saturdayMorning,
-          tariff: _zone1,
+          tariffs: const [_zone1],
           vehicle: TariffVehicle.heavy,
         ).headline,
         'Payant · 18 €/h (zone 1)',
@@ -192,19 +213,27 @@ void main() {
         curbSpotStatus(
           moto,
           _fridayAfternoon,
-          tariff: _zone1,
+          tariffs: const [_zone1],
           vehicle: TariffVehicle.motorbike,
         ).headline,
         'Payant · 3 €/h (zone 1)',
       );
       // Une voiture n'a rien à faire sur un emplacement motos.
-      final car = curbSpotStatus(moto, _fridayAfternoon, tariff: _zone1);
+      final car = curbSpotStatus(
+        moto,
+        _fridayAfternoon,
+        tariffs: const [_zone1],
+      );
       expect(car.access, CurbSpotAccess.reserved);
       expect(car.headline, 'Réservé aux deux-roues motorisés');
     });
 
     test('gratuit le soir, le dimanche et les jours fériés', () {
-      final night = curbSpotStatus(mixed, _fridayNight, tariff: _zone1);
+      final night = curbSpotStatus(
+        mixed,
+        _fridayNight,
+        tariffs: const [_zone1],
+      );
       expect(night.access, CurbSpotAccess.free);
       expect(night.headline, 'Gratuit maintenant');
       expect(night.detail, 'Payant à partir de demain 9 h.');
@@ -230,7 +259,7 @@ void main() {
         mixed,
         _fridayAfternoon,
         hasDisabledPermit: true,
-        tariff: _zone1,
+        tariffs: const [_zone1],
       );
       expect(paid.access, CurbSpotAccess.free);
       expect(paid.headline, 'Gratuit avec votre carte');
@@ -517,6 +546,8 @@ void main() {
       StreetParkingTariff? tariff = _zone1,
       VoidCallback? onGo,
       VoidCallback? onPay,
+      int? streetPlaces,
+      DateTime? arrival,
       Size size = const Size(390, 844),
       double textScale = 1,
     }) async {
@@ -536,8 +567,10 @@ void main() {
               body: ParkSpotSheet(
                 spot: spot,
                 now: now,
+                streetPlaces: streetPlaces,
+                arrival: arrival,
                 hasDisabledPermit: permit,
-                tariff: tariff,
+                tariffs: [?tariff],
                 onGo: onGo ?? () {},
                 onPay: onPay ?? () {},
               ),
@@ -561,16 +594,15 @@ void main() {
       );
       expect(find.text('Payant · 6 €/h (zone 1)'), findsOneWidget);
       expect(
-        find.text('Payant · visiteurs et résidents · 4 places · en créneau'),
+        find.text('Visiteurs et résidents · 4 places · en créneau'),
         findsOneWidget,
       );
       expect(find.text('Au niveau du 2 rue Amelot'), findsOneWidget);
-      expect(
-        find.text(
-          'Tarif visiteur en journée — 1 h : 6 € · 2 h : 12 € · 6 h : 60 €',
-        ),
-        findsOneWidget,
-      );
+      expect(find.text('Tarif visiteur en journée'), findsOneWidget);
+      // Chaque durée est lue avec son prix.
+      for (final price in const ['1 h\n6 €', '2 h\n12 €', '6 h\n60 €']) {
+        expect(find.text(price), findsOneWidget);
+      }
       expect(find.text('Zone résidentielle 11G.'), findsOneWidget);
       expect(find.textContaining('relevé du 31/08/2022'), findsOneWidget);
       expect(
@@ -580,6 +612,38 @@ void main() {
       await tester.tap(find.text('Y aller'));
       await tester.tap(find.text('Payer'));
       expect([go, pay], [1, 1]);
+    });
+
+    testWidgets('ouverte depuis sa rue : cette rangée, puis toute la rue', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        _spot('PAYANT MIXTE', 'Mixte'),
+        _fridayAfternoon,
+        streetPlaces: 32,
+      );
+      expect(
+        find.text(
+          'Visiteurs et résidents · 4 places ici, 32 dans la rue · en créneau',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('arrivée prévue : la règle de ce moment-là, sans paiement', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        _spot('PAYANT MIXTE', 'Mixte'),
+        _fridayAfternoon,
+        arrival: _fridayNight,
+      );
+      expect(find.textContaining('À votre arrivée, '), findsOneWidget);
+      expect(find.text('Gratuit'), findsOneWidget);
+      expect(find.text('Payer'), findsNothing);
+      expect(find.text('Y aller'), findsOneWidget);
     });
 
     testWidgets('gratuit le soir : pas de bouton « Payer », tarif de journée '

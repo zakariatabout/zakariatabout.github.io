@@ -1,10 +1,12 @@
 import 'dart:async';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:parking_app/models/parking_spot.dart';
 import 'package:parking_app/controllers/parking_map_controller.dart';
 import 'package:parking_app/models/availability_estimate.dart';
+import 'package:parking_app/models/driving_times.dart';
 import 'package:parking_app/models/street_segment.dart';
 import 'package:parking_app/services/community_service.dart';
 import 'package:parking_app/services/geocoding_service.dart';
@@ -36,6 +38,7 @@ ParkingMapController controller({
   Future<List<ParkingSpot>> Function(LatLng)? spots,
   Future<List<ParkingEvent>> Function(LatLng)? events,
   Future<DrivingRoute?> Function(List<LatLng>)? route,
+  Future<DrivingTimes?> Function(List<LatLng>)? drivingTimes,
   DateTime Function()? clock,
   Duration communityPollInterval = const Duration(days: 1),
 }) {
@@ -45,6 +48,7 @@ ParkingMapController controller({
     fetchSpots: spots ?? (center) async => [eligibleSpot(center)],
     fetchEvents: events ?? (_) async => const <ParkingEvent>[],
     fetchRoute: route ?? (_) async => null,
+    fetchDrivingTimes: drivingTimes,
     reportEvent: (_, _) async => true,
     clock: clock,
     searchDebounce: Duration.zero,
@@ -878,5 +882,179 @@ void main() {
     expect(await map.report('freed', firstPoint), isFalse);
     expect(map.state.notice, contains('Aucun stationnement'));
     map.dispose();
+  });
+
+  group('temps de conduite du tour', () {
+    // Mardi 22 décembre 2026, 16 h à Paris.
+    DateTime tuesday() => DateTime.utc(2026, 12, 22, 15);
+    final streets = [
+      for (var i = 0; i < 3; i++)
+        eligibleSpot(LatLng(firstPoint.latitude + i * 0.001, 2.3522)),
+    ];
+    final here = GeocodingResult(
+      displayName: '1 rue A, Paris',
+      location: firstPoint,
+    );
+
+    /// Une minute entre deux points quelconques.
+    DrivingTimes minuteApart(List<LatLng> points) => DrivingTimes(points, [
+      for (final from in points) [for (final to in points) from == to ? 0 : 60],
+    ]);
+
+    test('le tour attend sa durée, demandée une seule fois', () async {
+      final asked = <List<LatLng>>[];
+      final answer = Completer<DrivingTimes?>();
+      final map = controller(
+        segments: (_) async => const [],
+        spots: (_) async => streets,
+        clock: tuesday,
+        drivingTimes: (points) {
+          asked.add(points);
+          return answer.future;
+        },
+      );
+      addTearDown(map.dispose);
+      await map.selectDestination(here);
+
+      // La destination et les rues en lice, jamais la position du conducteur.
+      expect(asked.single.first, firstPoint);
+      expect(asked.single, hasLength(4));
+      expect(map.state.isTourPending, isTrue);
+      expect(map.state.loop!.tourDuration, isNull);
+      expect(map.state.loop!.searchMinutes, isNull);
+
+      answer.complete(minuteApart(asked.single));
+      await pumpEventQueue();
+
+      expect(map.state.isTourPending, isFalse);
+      expect(map.state.loop!.tourDuration, const Duration(minutes: 4));
+      expect(map.state.loop!.searchMinutes, greaterThan(1));
+
+      // Une autre heure change les chances, pas les rues en lice.
+      map.setArrivalHour(21);
+      await pumpEventQueue();
+      expect(asked, hasLength(1));
+      expect(map.state.loop!.tourDuration, isNotNull);
+    });
+
+    test('au bout de trois secondes, il s’affiche sans', () {
+      fakeAsync((async) {
+        final late = Completer<DrivingTimes?>();
+        late List<LatLng> asked;
+        final map = controller(
+          segments: (_) async => const [],
+          spots: (_) async => streets,
+          clock: tuesday,
+          drivingTimes: (points) {
+            asked = points;
+            return late.future;
+          },
+        );
+        unawaited(map.selectDestination(here));
+        async.elapse(const Duration(milliseconds: 2900));
+        expect(map.state.isTourPending, isTrue);
+        async.elapse(const Duration(milliseconds: 200));
+        expect(map.state.isTourPending, isFalse);
+        final shown = map.state.loop;
+        expect(shown, isNotNull);
+
+        // La réponse tardive ne réécrit pas ce que le conducteur lit déjà.
+        late.complete(minuteApart(asked));
+        async.elapse(const Duration(seconds: 1));
+        expect(map.state.loop, same(shown));
+        map.dispose();
+      });
+    });
+
+    test(
+      'en panne : ni durée, ni insistance, jusqu’au prochain choix',
+      () async {
+        var asked = 0;
+        final map = controller(
+          segments: (_) async => const [],
+          spots: (_) async => streets,
+          clock: tuesday,
+          drivingTimes: (_) async {
+            asked++;
+            throw StateError('Itinéraires en panne');
+          },
+        );
+        addTearDown(map.dispose);
+        await map.selectDestination(here);
+        await pumpEventQueue();
+
+        expect(map.state.isTourPending, isFalse);
+        expect(map.state.loop, isNotNull);
+        expect(map.state.loop!.searchMinutes, isNull);
+        expect(map.state.canStartGuidance, isTrue);
+
+        map.setArrivalHour(21);
+        await pumpEventQueue();
+        expect(asked, 1);
+
+        await map.selectDestination(here);
+        await pumpEventQueue();
+        expect(asked, 2);
+      },
+    );
+
+    test('la réponse d’une ancienne destination est ignorée', () async {
+      final answers = <Completer<DrivingTimes?>>[];
+      final asked = <List<LatLng>>[];
+      final map = controller(
+        segments: (_) async => const [],
+        spots: (center) async => [eligibleSpot(center)],
+        clock: tuesday,
+        drivingTimes: (points) {
+          asked.add(points);
+          answers.add(Completer<DrivingTimes?>());
+          return answers.last.future;
+        },
+      );
+      addTearDown(map.dispose);
+      await map.selectDestination(here);
+      await map.selectDestination(
+        GeocodingResult(displayName: '2 rue B, Paris', location: secondPoint),
+      );
+      expect(asked, hasLength(2));
+
+      answers.first.complete(minuteApart(asked.first));
+      await pumpEventQueue();
+      expect(map.state.isTourPending, isTrue);
+
+      answers.last.complete(minuteApart(asked.last));
+      await pumpEventQueue();
+      expect(map.state.isTourPending, isFalse);
+      expect(map.state.loop!.tourDuration, isNotNull);
+    });
+
+    test('un trajet déjà affiché ne change plus d’étapes', () async {
+      final answer = Completer<DrivingTimes?>();
+      late List<LatLng> asked;
+      final map = controller(
+        segments: (_) async => const [],
+        spots: (_) async => streets,
+        clock: tuesday,
+        route: (points) async => DrivingRoute(
+          points: points,
+          distanceMeters: 1000,
+          durationSeconds: 300,
+        ),
+        drivingTimes: (points) {
+          asked = points;
+          return answer.future;
+        },
+      );
+      addTearDown(map.dispose);
+      await map.selectDestination(here);
+      expect(await map.previewRoute(origin: secondPoint), isTrue);
+      final followed = map.state.loop;
+
+      answer.complete(minuteApart(asked));
+      await pumpEventQueue();
+
+      expect(map.state.isTourPending, isFalse);
+      expect(map.state.loop, same(followed));
+    });
   });
 }

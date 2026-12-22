@@ -54,7 +54,7 @@ class WorldCityDataService {
     try {
       final area = await _osmArea.fetch(center);
       garages = OsmGarageParser.parse(area, center);
-      stations = _chargingStations(area.chargingStations, center);
+      stations = _chargingStations(area, center);
     } catch (_) {
       unavailable
         ..add(CityDataSource.osmGarages)
@@ -75,12 +75,13 @@ class WorldCityDataService {
     );
   }
 
-  static List<ChargingStation> _chargingStations(
-    Iterable<OsmFeature> features,
-    LatLng center,
-  ) {
+  static List<ChargingStation> _chargingStations(OsmArea area, LatLng center) {
     final stations = [
-      for (final feature in features) ?ChargingStation.fromOsm(feature),
+      for (final feature in area.chargingStations)
+        ?ChargingStation.fromOsm(
+          feature,
+          street: area.streetNameNear(feature.center),
+        ),
     ];
     final distances = {
       for (final station in stations) station: station.distanceTo(center),

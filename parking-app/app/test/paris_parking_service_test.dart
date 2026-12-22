@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -20,6 +22,17 @@ http.Client mockReturning(Object json) {
     ),
   );
 }
+
+/// Client de la Ville : [records] sert l'inventaire, [names] la nomenclature
+/// des rues, vide par défaut.
+http.Client inventoryClient(
+  Future<http.Response> Function(http.Request request) records, {
+  Future<http.Response> Function(http.Request request)? names,
+}) => MockClient(
+  (request) => request.url.path.endsWith('/records')
+      ? records(request)
+      : names?.call(request) ?? Future.value(http.Response('[]', 200)),
+);
 
 Map<String, dynamic> lineFeature(String regpri) => {
   'regpri': regpri,
@@ -161,11 +174,11 @@ void main() {
       expect(moto.surveyedAt, DateTime.utc(2022, 8, 31));
       expect(moto.streetName, 'RUE AMELOT');
 
-      // Tracé sans point publié : l'ancre est le début du tracé ; un
+      // Tracé sans point publié : l'ancre est le milieu du tracé ; un
       // arrondissement ou une date impossibles sont écartés.
       final line = spots.last;
       expect(line.position, isNull);
-      expect(line.anchor, const LatLng(48.8566, 2.3522));
+      expect(line.anchor, const LatLng(48.8566, 2.3526));
       expect(line.houseNumber, '12 bis');
       expect(line.arrondissement, isNull);
       expect(line.surveyedAt, isNull);
@@ -238,26 +251,187 @@ void main() {
     expect(await service.fetchSpots(paris), isEmpty);
   });
 
-  test('charge toutes les pages Paris Data', () async {
-    final offsets = <String?>[];
-    final service = ParisParkingService(
-      client: MockClient((request) async {
-        final offset = request.url.queryParameters['offset'];
-        offsets.add(offset);
-        final results = offset == '0'
-            ? [lineFeature('Payant'), lineFeature('Gratuit')]
-            : [lineFeature('Résident')];
-        return http.Response(
-          jsonEncode({'total_count': 3, 'results': results}),
-          200,
+  group('pages de l’inventaire', () {
+    test('les suivantes partent ensemble et restent dans l’ordre', () async {
+      final pages = {
+        for (final offset in ['2', '4']) offset: Completer<http.Response>(),
+      };
+      final asked = <String>[];
+      http.Response answer(List<String> regimes) => http.Response(
+        jsonEncode({
+          'total_count': 5,
+          'results': [for (final regime in regimes) lineFeature(regime)],
+        }),
+        200,
+      );
+      final service = ParisParkingService(
+        client: inventoryClient((request) {
+          final offset = request.url.queryParameters['offset']!;
+          asked.add(offset);
+          return pages[offset]?.future ??
+              Future.value(answer(['Payant', 'Gratuit']));
+        }),
+      );
+
+      final spots = service.fetchSpotsOrThrow(paris, limit: 2);
+      await pumpEventQueue();
+      expect(asked, ['0', '2', '4']);
+      // La dernière page répond avant la précédente.
+      pages['4']!.complete(answer(['Taxi']));
+      pages['2']!.complete(answer(['Livraison', 'GIG-GIC']));
+
+      expect((await spots).map((spot) => spot.regime), [
+        ParkingRegime.payant,
+        ParkingRegime.gratuit,
+        ParkingRegime.livraison,
+        ParkingRegime.handicap,
+        ParkingRegime.taxi,
+      ]);
+    });
+
+    test('sans total publié, une page après l’autre', () async {
+      final asked = <String>[];
+      final service = ParisParkingService(
+        client: inventoryClient((request) async {
+          final offset = request.url.queryParameters['offset']!;
+          asked.add(offset);
+          return http.Response(
+            jsonEncode({
+              'results': [
+                for (var i = 0; i < (offset == '4' ? 1 : 2); i++)
+                  lineFeature('Payant'),
+              ],
+            }),
+            200,
+          );
+        }),
+      );
+
+      final spots = await service.fetchSpotsOrThrow(paris, limit: 2);
+
+      expect(asked, ['0', '2', '4']);
+      expect(spots, hasLength(5));
+    });
+
+    test('une seule page en panne : l’inventaire est refusé', () async {
+      final service = ParisParkingService(
+        client: inventoryClient(
+          (request) async => request.url.queryParameters['offset'] == '2'
+              ? http.Response('nope', 503)
+              : http.Response(
+                  jsonEncode({
+                    'total_count': 3,
+                    'results': [lineFeature('Payant'), lineFeature('Payant')],
+                  }),
+                  200,
+                ),
+        ),
+      );
+
+      await expectLater(
+        service.fetchSpotsOrThrow(paris, limit: 2),
+        throwsA(isA<NetworkHttpException>()),
+      );
+    });
+
+    test('un total aberrant est refusé avant tout téléchargement', () async {
+      var asked = 0;
+      final service = ParisParkingService(
+        client: inventoryClient((request) async {
+          asked++;
+          return http.Response(
+            jsonEncode({
+              'total_count': 10000000,
+              'results': [lineFeature('Payant')],
+            }),
+            200,
+          );
+        }),
+      );
+
+      await expectLater(
+        service.fetchSpotsOrThrow(paris, limit: 1),
+        throwsA(isA<NetworkPayloadException>()),
+      );
+      expect(asked, 1);
+    });
+  });
+
+  group('orthographe officielle des rues', () {
+    final inventory = jsonEncode({
+      'total_count': 1,
+      'results': [
+        lineFeature('Payant')
+          ..addAll({'typevoie': 'BD', 'nomvoie': 'RICHARD LENOIR'}),
+      ],
+    });
+
+    test('remplace les capitales de l’inventaire', () async {
+      late Uri asked;
+      final service = ParisParkingService(
+        client: inventoryClient(
+          (_) async => http.Response(inventory, 200),
+          names: (request) async {
+            asked = request.url;
+            return http.Response(
+              jsonEncode([
+                {'typo_min': 'boulevard Richard-Lenoir'},
+                {'typo_min': null},
+                'illisible',
+              ]),
+              200,
+            );
+          },
+        ),
+      );
+
+      final spots = await service.fetchSpotsOrThrow(
+        const LatLng(48.856612, 2.352219),
+      );
+
+      expect(spots.single.streetName, 'Boulevard Richard-Lenoir');
+      expect(
+        asked.path,
+        endsWith('/denominations-emprises-voies-actuelles/exports/json'),
+      );
+      // Point arrondi à une dizaine de mètres, et seulement les noms.
+      expect(asked.queryParameters, {
+        'where':
+            "within_distance(geo_shape, geom'POINT(2.3522 48.8566)', 460m)",
+        'select': 'typo_min',
+      });
+    });
+
+    test('indisponible : l’inventaire garde ses noms', () async {
+      final service = ParisParkingService(
+        client: inventoryClient(
+          (_) async => http.Response(inventory, 200),
+          names: (_) async => http.Response('nope', 500),
+        ),
+      );
+
+      final spots = await service.fetchSpotsOrThrow(paris);
+
+      expect(spots.single.streetName, 'BD RICHARD LENOIR');
+    });
+
+    test('trop lente : les rues n’attendent pas plus de trois secondes', () {
+      fakeAsync((async) {
+        final service = ParisParkingService(
+          client: inventoryClient(
+            (_) async => http.Response(inventory, 200),
+            names: (_) => Completer<http.Response>().future,
+          ),
         );
-      }),
-    );
+        List<ParkingSpot>? spots;
+        service.fetchSpotsOrThrow(paris).then((value) => spots = value);
 
-    final spots = await service.fetchSpotsOrThrow(paris, limit: 2);
-
-    expect(spots, hasLength(3));
-    expect(offsets, ['0', '2']);
+        async.elapse(const Duration(milliseconds: 2900));
+        expect(spots, isNull);
+        async.elapse(const Duration(milliseconds: 200));
+        expect(spots!.single.streetName, 'BD RICHARD LENOIR');
+      });
+    });
   });
 
   test('conserve voie, capacité et identifiant du référentiel', () async {

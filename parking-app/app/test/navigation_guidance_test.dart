@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:parking_app/navigation/maneuver.dart';
@@ -148,7 +149,7 @@ void main() {
       await voice.announceSearchZone('Rue Saint-Maur', index: 1, total: 4);
 
       expect(engine.spoken, hasLength(2));
-      expect(engine.spoken.first, startsWith('Zone 1 sur 4. Rue Oberkampf.'));
+      expect(engine.spoken.first, startsWith('Étape 1 sur 4. Rue Oberkampf.'));
       expect(engine.spoken.first, contains('cherchez une place'));
     });
 
@@ -340,7 +341,7 @@ void main() {
             ),
             nextStep: _step('Tournez à gauche', maneuver: 'turn:left'),
             distanceLabel: '350 m',
-            zoneLabel: 'Zone 2/6 · Rue Saint-Maur',
+            zoneLabel: 'Étape 2/6 · Rue Saint-Maur',
             demo: true,
           ),
         ),
@@ -348,7 +349,7 @@ void main() {
 
       expect(find.text('Rue Oberkampf'), findsOneWidget);
       expect(find.text('Puis'), findsOneWidget);
-      expect(find.text('Zone 2/6 · Rue Saint-Maur'), findsOneWidget);
+      expect(find.text('Étape 2/6 · Rue Saint-Maur'), findsOneWidget);
       expect(find.text('DÉMO'), findsOneWidget);
       expect(find.byType(ManeuverIcon), findsNWidgets(2));
       expect(
@@ -359,6 +360,36 @@ void main() {
         find.bySemanticsLabel('350 m, Tournez à droite sur Rue Oberkampf'),
         findsOneWidget,
       );
+    });
+
+    testWidgets('très grands caractères : la distance garde son unité', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        host(
+          MediaQuery(
+            data: const MediaQueryData(textScaler: TextScaler.linear(2)),
+            child: ParkNavBanner(
+              step: _step('Tournez à gauche', street: 'Admiralstraße'),
+              distanceLabel: '140 m',
+              demo: true,
+            ),
+          ),
+        ),
+      );
+      final distance = find.text('140 m', findRichText: true);
+      expect(
+        tester.renderObject<RenderParagraph>(distance).didExceedMaxLines,
+        isFalse,
+      );
+      expect(
+        tester.getRect(distance).right,
+        lessThanOrEqualTo(tester.getRect(find.text('DÉMO')).left),
+      );
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('le bandeau signale un recalcul et une perte de GPS', (
@@ -391,6 +422,14 @@ void main() {
                   size: 48,
                   roundaboutExit: kind == ManeuverKind.roundabout ? 3 : null,
                 ),
+              for (final onLeft in const [false, true])
+                for (final angle in const [-170.0, -90.0, 0.0, 90.0, 170.0])
+                  ManeuverIcon(
+                    kind: ManeuverKind.roundabout,
+                    roundaboutExit: 1,
+                    exitAngleDegrees: angle,
+                    drivesOnLeft: onLeft,
+                  ),
             ],
           ),
         ),
@@ -398,8 +437,41 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(
         find.byType(ManeuverIcon),
-        findsNWidgets(ManeuverKind.values.length),
+        findsNWidgets(ManeuverKind.values.length + 10),
       );
+    });
+
+    testWidgets('le bandeau montre la vraie sortie du rond-point', (
+      tester,
+    ) async {
+      final entry = RouteStep(
+        instruction: 'Au rond-point, prenez la 2e sortie',
+        maneuver: 'rotary:slight left',
+        location: const LatLng(51.5050, -0.2280),
+        durationSeconds: 20,
+        distanceMeters: 80,
+        roundaboutExit: 2,
+        roundaboutExitAngle: 52,
+        drivesOnLeft: true,
+      );
+      await tester.pumpWidget(
+        host(
+          ParkNavBanner(
+            step: _step('Tournez à gauche', maneuver: 'turn:left'),
+            nextStep: entry,
+            distanceLabel: '120 m',
+          ),
+        ),
+      );
+      await tester.pumpWidget(
+        host(ParkNavBanner(step: entry, distanceLabel: '40 m')),
+      );
+      await tester.pumpAndSettle();
+
+      final icon = tester.widget<ManeuverIcon>(find.byType(ManeuverIcon));
+      expect(icon.roundaboutExit, 2);
+      expect(icon.exitAngleDegrees, 52);
+      expect(icon.drivesOnLeft, isTrue);
     });
 
     testWidgets('la barre basse expose arrivée, actions et issues de fin', (
@@ -413,7 +485,7 @@ void main() {
       await tester.pumpWidget(
         host(
           ParkNavBottomBar(
-            etaLabel: '18h42',
+            etaLabel: '18 h 42',
             remainingLabel: '6 min · 2.4 km',
             onStop: () => stops++,
             onToggleMute: () => mutes++,
@@ -430,7 +502,7 @@ void main() {
         ),
       );
 
-      expect(find.text('18h42'), findsOneWidget);
+      expect(find.text('18 h 42'), findsOneWidget);
       expect(find.text('6 min · 2.4 km'), findsOneWidget);
       await tester.tap(find.byTooltip('Arrêter le guidage'));
       await tester.tap(find.byTooltip('Couper le guidage vocal'));

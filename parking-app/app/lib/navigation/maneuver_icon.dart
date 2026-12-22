@@ -4,28 +4,9 @@ import 'package:flutter/material.dart';
 
 import 'maneuver.dart';
 
-/// Angle de sortie d'une manœuvre OSRM, en degrés par rapport à « tout
-/// droit » (négatif = gauche). Sert à orienter la flèche d'un rond-point.
-double? maneuverExitAngle(String? maneuver) {
-  if (maneuver == null) return null;
-  final separator = maneuver.indexOf(':');
-  if (separator == -1) return null;
-  return switch (maneuver.substring(separator + 1)) {
-    'sharp left' => -135,
-    'left' => -90,
-    'slight left' => -40,
-    'straight' => 0,
-    'slight right' => 40,
-    'right' => 90,
-    'sharp right' => 135,
-    'uturn' => 180,
-    _ => null,
-  };
-}
-
 /// Flèche de manœuvre dessinée, lisible d'un coup d'œil au volant : trait
-/// épais à bouts ronds, pointe pleine, mêmes proportions à toutes les
-/// tailles (tuile du bandeau comme pastille « Puis »).
+/// épais, pointe large bien détachée de la tige, mêmes proportions à toutes
+/// les tailles (tuile du bandeau comme pastille « Puis »).
 class ManeuverIcon extends StatelessWidget {
   const ManeuverIcon({
     super.key,
@@ -34,6 +15,7 @@ class ManeuverIcon extends StatelessWidget {
     this.color = Colors.white,
     this.roundaboutExit,
     this.exitAngleDegrees,
+    this.drivesOnLeft = false,
   });
 
   final ManeuverKind kind;
@@ -43,8 +25,13 @@ class ManeuverIcon extends StatelessWidget {
   /// Rang de sortie affiché au centre de l'anneau d'un rond-point.
   final int? roundaboutExit;
 
-  /// Direction de sortie d'un rond-point (voir [maneuverExitAngle]).
+  /// Direction de sortie d'un rond-point par rapport à « tout droit »
+  /// (négatif = gauche). Inconnue, l'anneau est dessiné sans flèche.
   final double? exitAngleDegrees;
+
+  /// Où l'on roule à gauche, demi-tours et ronds-points tournent dans l'autre
+  /// sens.
+  final bool drivesOnLeft;
 
   @override
   Widget build(BuildContext context) {
@@ -56,295 +43,306 @@ class ManeuverIcon extends StatelessWidget {
           color: color,
           roundaboutExit: roundaboutExit,
           exitAngleDegrees: exitAngleDegrees,
+          drivesOnLeft: drivesOnLeft,
         ),
       ),
     );
   }
 }
 
+/// Toutes les cotes sont en fraction du côté de l'icône.
 class _ManeuverPainter extends CustomPainter {
   const _ManeuverPainter({
     required this.kind,
     required this.color,
+    required this.drivesOnLeft,
     this.roundaboutExit,
     this.exitAngleDegrees,
   });
 
   final ManeuverKind kind;
   final Color color;
+  final bool drivesOnLeft;
   final int? roundaboutExit;
   final double? exitAngleDegrees;
 
+  static const _lineWidth = 0.13;
+  static const _ringWidth = 0.10;
+  static const _headLength = 0.28;
+
+  /// Au-dessous, le rang de sortie ne se lirait pas dans l'anneau.
+  static const _minimumSizeForRank = 32.0;
+
+  /// Chaque figure est dessinée d'un seul côté ; l'autre est son miroir exact.
+  bool get _isMirrored => switch (kind) {
+    ManeuverKind.uTurn => !drivesOnLeft,
+    ManeuverKind.roundabout => drivesOnLeft,
+    _ => kind.isLeftward,
+  };
+
   @override
   void paint(Canvas canvas, Size size) {
-    final s = size.shortestSide;
-    final stroke = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = s * 0.135
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    final ghost = Paint()
-      ..color = color.withValues(alpha: color.a * 0.38)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = s * 0.135
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    final fill = Paint()
-      ..color = color
-      ..style = PaintingStyle.fill;
-
-    // Les manœuvres vers la gauche sont le miroir exact de celles de droite.
-    if (kind.isLeftward) {
+    final side = size.shortestSide;
+    canvas
+      ..save()
+      ..scale(side);
+    if (_isMirrored) {
       canvas
-        ..translate(s, 0)
+        ..translate(1, 0)
         ..scale(-1, 1);
     }
+    _paintManeuver(canvas);
+    canvas.restore();
+    if (kind == ManeuverKind.roundabout && side >= _minimumSizeForRank) {
+      _paintRank(canvas, side);
+    }
+  }
 
+  void _paintManeuver(Canvas canvas) {
     switch (kind) {
       case ManeuverKind.depart:
       case ManeuverKind.straight:
-        _arrow(canvas, s, stroke, fill, stemX: 0.5, angle: 0);
+        _straight(canvas);
       case ManeuverKind.slightLeft:
       case ManeuverKind.slightRight:
-        _arrow(canvas, s, stroke, fill, stemX: 0.40, angle: 42);
+        _turn(canvas, const Offset(0.34, 0.54), angle: 45, reach: 0.56);
       case ManeuverKind.left:
       case ManeuverKind.right:
-        _arrow(canvas, s, stroke, fill, stemX: 0.34, angle: 90);
+        _turn(
+          canvas,
+          const Offset(0.25, 0.37),
+          angle: 90,
+          reach: 0.62,
+          radius: 0.2,
+        );
       case ManeuverKind.sharpLeft:
       case ManeuverKind.sharpRight:
-        _arrow(canvas, s, stroke, fill, stemX: 0.36, angle: 135);
+        // Assez longue pour redescendre à l'écart de la tige.
+        _turn(canvas, const Offset(0.26, 0.17), angle: 135, reach: 0.76);
       case ManeuverKind.rampLeft:
       case ManeuverKind.rampRight:
         // La voie principale continue (fantôme), on la quitte en biais.
         canvas.drawLine(
-          Offset(s * 0.40, s * 0.90),
-          Offset(s * 0.40, s * 0.14),
-          ghost,
+          const Offset(0.34, 0.9),
+          const Offset(0.34, 0.12),
+          _stroke(isGhost: true),
         );
-        _arrow(canvas, s, stroke, fill, stemX: 0.40, angle: 42);
+        _turn(canvas, const Offset(0.34, 0.7), angle: 45, reach: 0.64);
       case ManeuverKind.forkLeft:
       case ManeuverKind.forkRight:
         // Branche non retenue en fantôme, branche retenue pleine.
-        final junction = Offset(s * 0.5, s * 0.58);
-        final ghostPath = Path()
-          ..moveTo(s * 0.5, s * 0.90)
-          ..lineTo(junction.dx, junction.dy)
-          ..lineTo(s * 0.26, s * 0.24);
-        canvas.drawPath(ghostPath, ghost);
-        _arrow(
-          canvas,
-          s,
-          stroke,
-          fill,
-          stemX: 0.5,
-          angle: 34,
-          junctionY: 0.58,
-          reach: 0.42,
+        const junction = Offset(0.48, 0.66);
+        canvas.drawLine(
+          junction,
+          junction - _direction(180 - 34) * 0.54,
+          _stroke(isGhost: true),
         );
-      case ManeuverKind.merge:
-        // Voie rejointe en fantôme, notre voie pleine.
-        final ghostPath = Path()
-          ..moveTo(s * 0.24, s * 0.90)
-          ..quadraticBezierTo(s * 0.24, s * 0.56, s * 0.5, s * 0.46);
-        canvas.drawPath(ghostPath, ghost);
-        _arrow(canvas, s, stroke, fill, stemX: 0.5, angle: 0);
+        _turn(canvas, junction, angle: 34, reach: 0.66);
+      case ManeuverKind.mergeLeft:
+      case ManeuverKind.mergeRight:
+        // La voie rejointe en fantôme, notre trajet plein.
+        const tip = Offset(0.56, 0.07);
+        final neck = tip + const Offset(0, _headLength * 0.6);
+        canvas
+          ..drawLine(Offset(tip.dx, 0.9), neck, _stroke(isGhost: true))
+          ..drawPath(
+            Path()
+              ..moveTo(0.22, 0.9)
+              ..cubicTo(0.22, 0.66, tip.dx, 0.72, tip.dx, 0.44)
+              ..lineTo(neck.dx, neck.dy),
+            _stroke(),
+          );
+        _head(canvas, tip, 0);
       case ManeuverKind.uTurn:
-        _uTurn(canvas, s, stroke, fill);
+        const tip = Offset(0.7, 0.8);
+        canvas.drawPath(
+          Path()
+            ..moveTo(0.3, 0.9)
+            ..lineTo(0.3, 0.35)
+            ..arcToPoint(
+              const Offset(0.7, 0.35),
+              radius: const Radius.circular(0.2),
+            )
+            ..lineTo(tip.dx, tip.dy - _headLength * 0.6),
+          _stroke(),
+        );
+        _head(canvas, tip, 180);
       case ManeuverKind.roundabout:
-        _roundabout(canvas, s, stroke, fill);
+        _roundabout(canvas);
       case ManeuverKind.arrive:
+        _destinationPin(canvas, 0.5);
       case ManeuverKind.arriveLeft:
       case ManeuverKind.arriveRight:
-        // Le drapeau ne se retourne pas : on annule le miroir éventuel.
-        if (kind.isLeftward) {
-          canvas
-            ..translate(s, 0)
-            ..scale(-1, 1);
-        }
-        _destinationPin(canvas, s, fill);
+        // La rue en fantôme, la destination du côté où elle se trouve.
+        canvas.drawLine(
+          const Offset(0.2, 0.9),
+          const Offset(0.2, 0.12),
+          _stroke(isGhost: true),
+        );
+        _destinationPin(canvas, 0.63);
     }
   }
 
-  /// Tige montante depuis le bas, coude arrondi, puis branche à [angle]
-  /// degrés (0 = tout droit, 90 = à droite) terminée par une pointe pleine.
-  void _arrow(
-    Canvas canvas,
-    double s,
-    Paint stroke,
-    Paint fill, {
-    required double stemX,
-    required double angle,
-    double junctionY = 0.56,
-    double reach = 0.40,
-  }) {
+  Paint _stroke({bool isGhost = false, double width = _lineWidth}) => Paint()
+    ..color = isGhost ? color.withValues(alpha: color.a * 0.38) : color
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = width
+    ..strokeCap = StrokeCap.round
+    ..strokeJoin = StrokeJoin.round;
+
+  /// Vecteur unité à [angle] degrés de « tout droit », vers la droite.
+  static Offset _direction(double angle) {
     final radians = angle * math.pi / 180;
-    final direction = Offset(math.sin(radians), -math.cos(radians));
-    final head = s * 0.30;
-
-    if (angle == 0) {
-      final tip = Offset(s * stemX, s * 0.10);
-      canvas.drawLine(
-        Offset(s * stemX, s * 0.90),
-        tip - direction * (head * 0.55),
-        stroke,
-      );
-      _head(canvas, tip, direction, head, fill);
-      return;
-    }
-
-    final junction = Offset(s * stemX, s * junctionY);
-    final tip = junction + direction * (s * reach);
-    final corner = s * 0.13;
-    final path = Path()
-      ..moveTo(s * stemX, s * 0.90)
-      ..lineTo(junction.dx, junction.dy + corner)
-      ..quadraticBezierTo(
-        junction.dx,
-        junction.dy,
-        junction.dx + direction.dx * corner,
-        junction.dy + direction.dy * corner,
-      )
-      ..lineTo(
-        tip.dx - direction.dx * head * 0.55,
-        tip.dy - direction.dy * head * 0.55,
-      );
-    canvas.drawPath(path, stroke);
-    _head(canvas, tip, direction, head, fill);
+    return Offset(math.sin(radians), -math.cos(radians));
   }
 
-  /// Pointe triangulaire pleine, sommet en [tip], orientée selon [direction].
+  void _straight(Canvas canvas) {
+    const tip = Offset(0.5, 0.07);
+    canvas.drawLine(
+      const Offset(0.5, 0.9),
+      tip + const Offset(0, _headLength * 0.6),
+      _stroke(),
+    );
+    _head(canvas, tip, 0);
+  }
+
+  /// Tige montante, coude arrondi en [corner], puis branche à [angle] degrés
+  /// longue de [reach], pointe comprise.
+  void _turn(
+    Canvas canvas,
+    Offset corner, {
+    required double angle,
+    required double reach,
+    double radius = 0.15,
+  }) {
+    final direction = _direction(angle);
+    final bend = corner + direction * radius;
+    final neck = corner + direction * (reach - _headLength * 0.6);
+    canvas.drawPath(
+      Path()
+        ..moveTo(corner.dx, 0.9)
+        ..lineTo(corner.dx, corner.dy + radius)
+        ..quadraticBezierTo(corner.dx, corner.dy, bend.dx, bend.dy)
+        ..lineTo(neck.dx, neck.dy),
+      _stroke(),
+    );
+    _head(canvas, corner + direction * reach, angle);
+  }
+
+  /// Pointe pleine aux angles adoucis, sommet en [tip].
   void _head(
     Canvas canvas,
     Offset tip,
-    Offset direction,
-    double length,
-    Paint fill,
-  ) {
+    double angle, {
+    double length = _headLength,
+    double halfWidth = 0.185,
+  }) {
+    const rounding = 0.05;
+    final direction = _direction(angle);
     final normal = Offset(-direction.dy, direction.dx);
-    final base = tip - direction * length;
+    final top = tip - direction * rounding;
+    final base = tip - direction * (length - rounding / 2);
     final path = Path()
-      ..moveTo(tip.dx, tip.dy)
-      ..lineTo(
-        base.dx + normal.dx * length * 0.62,
-        base.dy + normal.dy * length * 0.62,
-      )
-      ..lineTo(
-        base.dx - normal.dx * length * 0.62,
-        base.dy - normal.dy * length * 0.62,
-      )
-      ..close();
-    canvas.drawPath(
-      path,
-      Paint()
-        ..color = fill.color
-        ..style = PaintingStyle.fill
-        ..strokeJoin = StrokeJoin.round,
-    );
+      ..addPolygon([
+        top,
+        base + normal * (halfWidth - rounding / 2),
+        base - normal * (halfWidth - rounding / 2),
+      ], true);
+    canvas
+      ..drawPath(path, Paint()..color = color)
+      ..drawPath(path, _stroke(width: rounding));
   }
 
-  void _uTurn(Canvas canvas, double s, Paint stroke, Paint fill) {
-    final radius = s * 0.17;
-    final rightX = s * 0.67;
-    final leftX = rightX - radius * 2;
-    final top = s * 0.36;
-    final head = s * 0.30;
-    final tip = Offset(leftX, s * 0.80);
-    final path = Path()
-      ..moveTo(rightX, s * 0.90)
-      ..lineTo(rightX, top)
-      ..arcToPoint(
-        Offset(leftX, top),
-        radius: Radius.circular(radius),
-        clockwise: false,
-      )
-      ..lineTo(leftX, tip.dy - head * 0.55);
-    canvas.drawPath(path, stroke);
-    _head(canvas, tip, const Offset(0, 1), head, fill);
-  }
+  /// Anneau dont seul l'arc parcouru est plein, de l'entrée à la sortie.
+  void _roundabout(Canvas canvas) {
+    const center = Offset(0.5, 0.5);
+    const radius = 0.19;
+    final ring = _stroke(width: _ringWidth);
+    canvas.drawLine(const Offset(0.5, 0.93), const Offset(0.5, 0.69), ring);
 
-  void _roundabout(Canvas canvas, double s, Paint stroke, Paint fill) {
-    final center = Offset(s * 0.5, s * 0.47);
-    final radius = s * 0.20;
-    final ring = Paint()
-      ..color = stroke.color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = s * 0.105
-      ..strokeCap = StrokeCap.round;
-    // Entrée par le bas.
+    final exitAngle = exitAngleDegrees;
+    if (exitAngle == null) {
+      canvas.drawCircle(center, radius, ring);
+      return;
+    }
+    var angle = drivesOnLeft ? -exitAngle : exitAngle;
+    // Presque revenu sur ses pas : la sortie se dessine à côté de l'entrée,
+    // du côté de la première sortie ou, après un tour complet, de l'autre.
+    if (angle.abs() > 135) angle = roundaboutExit == 1 ? 135 : -135;
+
+    canvas
+      ..drawCircle(center, radius, _stroke(isGhost: true, width: _ringWidth))
+      ..drawArc(
+        Rect.fromCircle(center: center, radius: radius),
+        math.pi / 2,
+        (angle - 180) * math.pi / 180,
+        false,
+        ring,
+      );
+    const head = 0.2;
+    final direction = _direction(angle);
+    final tip = center + direction * 0.48;
     canvas.drawLine(
-      Offset(center.dx, s * 0.93),
-      Offset(center.dx, center.dy + radius),
+      center + direction * radius,
+      tip - direction * (head * 0.6),
       ring,
     );
-    canvas.drawCircle(center, radius, ring);
-
-    // Sortie : direction fournie par OSRM, sinon déduite du rang.
-    final angle =
-        exitAngleDegrees ??
-        switch (roundaboutExit) {
-          1 => 90.0,
-          2 => 0.0,
-          3 => -90.0,
-          final int rank when rank >= 4 => -135.0,
-          _ => 60.0,
-        };
-    final radians = angle * math.pi / 180;
-    final direction = Offset(math.sin(radians), -math.cos(radians));
-    final head = s * 0.24;
-    final start = center + direction * radius;
-    final tip = center + direction * (radius + s * 0.27);
-    canvas.drawLine(start, tip - direction * (head * 0.55), ring);
-    _head(canvas, tip, direction, head, fill);
-
-    final exit = roundaboutExit;
-    if (exit != null) {
-      final painter = TextPainter(
-        text: TextSpan(
-          text: '$exit',
-          style: TextStyle(
-            color: stroke.color,
-            fontSize: s * 0.22,
-            fontWeight: FontWeight.w800,
-            height: 1,
-          ),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      painter.paint(
-        canvas,
-        center - Offset(painter.width / 2, painter.height / 2),
-      );
-    }
+    _head(canvas, tip, angle, length: head, halfWidth: 0.145);
   }
 
-  /// Épingle de destination (goutte pleine percée d'un point).
-  void _destinationPin(Canvas canvas, double s, Paint fill) {
-    final center = Offset(s * 0.5, s * 0.40);
-    final radius = s * 0.25;
-    final tip = Offset(s * 0.5, s * 0.90);
-    final path = Path()
-      ..moveTo(tip.dx, tip.dy)
-      ..quadraticBezierTo(
-        center.dx - radius * 1.15,
-        center.dy + radius * 1.05,
-        center.dx - radius,
-        center.dy,
+  void _paintRank(Canvas canvas, double side) {
+    final rank = roundaboutExit;
+    if (rank == null) return;
+    final painter = TextPainter(
+      text: TextSpan(
+        text: '$rank',
+        style: TextStyle(
+          color: color,
+          fontSize: side * 0.23,
+          fontWeight: FontWeight.w800,
+          height: 1,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    painter
+      ..paint(
+        canvas,
+        Offset((side - painter.width) / 2, (side - painter.height) / 2),
       )
-      ..arcToPoint(
-        Offset(center.dx + radius, center.dy),
-        radius: Radius.circular(radius),
-      )
-      ..quadraticBezierTo(
-        center.dx + radius * 1.15,
-        center.dy + radius * 1.05,
-        tip.dx,
-        tip.dy,
-      )
-      ..close()
-      ..addOval(Rect.fromCircle(center: center, radius: radius * 0.42))
-      ..fillType = PathFillType.evenOdd;
-    canvas.drawPath(path, fill);
+      ..dispose();
+  }
+
+  /// Épingle de destination (goutte pleine percée d'un point), centrée sur
+  /// [x].
+  void _destinationPin(Canvas canvas, double x) {
+    final center = Offset(x, 0.38);
+    const radius = 0.26;
+    final tip = Offset(x, 0.92);
+    canvas.drawPath(
+      Path()
+        ..moveTo(tip.dx, tip.dy)
+        ..quadraticBezierTo(
+          center.dx - radius * 1.15,
+          center.dy + radius * 1.05,
+          center.dx - radius,
+          center.dy,
+        )
+        ..arcToPoint(
+          Offset(center.dx + radius, center.dy),
+          radius: const Radius.circular(radius),
+        )
+        ..quadraticBezierTo(
+          center.dx + radius * 1.15,
+          center.dy + radius * 1.05,
+          tip.dx,
+          tip.dy,
+        )
+        ..close()
+        ..addOval(Rect.fromCircle(center: center, radius: radius * 0.42))
+        ..fillType = PathFillType.evenOdd,
+      Paint()..color = color,
+    );
   }
 
   @override
@@ -352,5 +350,6 @@ class _ManeuverPainter extends CustomPainter {
       oldDelegate.kind != kind ||
       oldDelegate.color != color ||
       oldDelegate.roundaboutExit != roundaboutExit ||
-      oldDelegate.exitAngleDegrees != exitAngleDegrees;
+      oldDelegate.exitAngleDegrees != exitAngleDegrees ||
+      oldDelegate.drivesOnLeft != drivesOnLeft;
 }

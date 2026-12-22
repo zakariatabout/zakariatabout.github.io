@@ -207,6 +207,10 @@ class ParisCityDataService {
       () => fetchTariff(center),
       null,
     );
+    // Un complément : sans lui, la zone de la destination reste connue.
+    final allTariffs = fetchTariffs().onError(
+      (_, _) => const <StreetParkingTariff>[],
+    );
     final markets = guarded(
       CityDataSource.markets,
       () => fetchMarkets(center),
@@ -228,11 +232,16 @@ class ParisCityDataService {
       const <ParkingMeter>[],
     );
 
+    final here = await tariff;
     return CityInsights(
       garages: mergeGarages(await garages, await osmGarages, origin: center),
       chargingStations: await charging,
       roadworks: await roadworks,
-      tariff: await tariff,
+      tariff: here,
+      otherTariffs: [
+        for (final other in await allTariffs)
+          if (other.zone != here?.zone) other,
+      ],
       markets: await markets,
       restrictedZones: await restrictedZones,
       residentialSector: await residentialSector,
@@ -360,6 +369,19 @@ class ParisCityDataService {
       return tariffs.isEmpty ? null : tariffs.first;
     });
   }
+
+  /// Grilles de toutes les zones tarifaires de la ville. La demande ne dit
+  /// rien de la destination.
+  Future<List<StreetParkingTariff>> fetchTariffs() =>
+      _cached(_cache, tariffDataset, () async {
+        final records = await _fetchRecords(
+          tariffDataset,
+          where: 'zone is not null',
+          select: _tariffFields,
+          maxRecords: 10,
+        );
+        return _parse(records, StreetParkingTariff.fromRecord);
+      });
 
   /// Marchés découverts dans le rayon, du plus proche au plus éloigné (tous
   /// jours confondus : voir `nextSession`).

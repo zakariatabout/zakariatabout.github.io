@@ -17,9 +17,7 @@ Widget _host(Widget child, {ThemeData? theme, double textScale = 1}) =>
     );
 
 void main() {
-  testWidgets('quatre idées, dont l’honnêteté sur les estimations', (
-    tester,
-  ) async {
+  testWidgets('quatre idées, dont l’honnêteté sur les données', (tester) async {
     var started = 0;
     var about = 0;
     tester.view.physicalSize = const Size(390, 1400);
@@ -35,10 +33,10 @@ void main() {
     expect(find.text('Bienvenue dans ParkRadar'), findsOneWidget);
     expect(find.text('Dites où vous allez'), findsOneWidget);
     expect(find.text('Laissez-vous guider'), findsOneWidget);
-    expect(find.text('Des estimations, pas des garanties'), findsOneWidget);
-    expect(find.text('Vos données restent chez vous'), findsOneWidget);
+    expect(find.text('Des indications, pas des garanties'), findsOneWidget);
+    expect(find.text('Sans compte ni publicité'), findsOneWidget);
     expect(
-      find.textContaining('signalisation sur place prévaut'),
+      find.textContaining('panneau sur place prévaut toujours'),
       findsOneWidget,
     );
     // Aucune promesse : le seul emploi du mot « garantie » est sa négation.

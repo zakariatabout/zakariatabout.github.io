@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -10,13 +11,16 @@ import 'package:parking_app/controllers/parking_map_controller.dart';
 import 'package:parking_app/design_system/design_system.dart';
 import 'package:parking_app/models/street_segment.dart';
 import 'package:parking_app/screens/map_screen.dart';
+import 'package:parking_app/services/app_settings_store.dart';
 import 'package:parking_app/services/community_service.dart';
 import 'package:parking_app/services/curb_spot_rules.dart';
 import 'package:parking_app/services/geocoding_service.dart';
 import 'package:parking_app/services/location_service.dart';
 import 'package:parking_app/services/parking_session_store.dart';
 import 'package:parking_app/services/routing_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:parking_app/widgets/park_curb_spots.dart';
+import 'package:parking_app/widgets/widgets.dart';
 
 const position = LatLng(48.8566, 2.3522);
 
@@ -160,6 +164,15 @@ Future<ParkingMapController> _readyController({
 }
 
 void main() {
+  // Un téléphone où l'accueil a déjà été lu.
+  setUp(
+    () => SharedPreferences.setMockInitialValues({
+      'app_settings_v1': jsonEncode(
+        const AppSettings(onboardingSeen: true).toJson(),
+      ),
+    }),
+  );
+
   testWidgets('présente une promesse honnête avant toute recherche', (
     tester,
   ) async {
@@ -171,7 +184,8 @@ void main() {
       store: _FakeSessionStore(null),
     );
 
-    expect(find.text('Trouvez une rue, pas une promesse'), findsOneWidget);
+    expect(find.text('Où voulez-vous vous garer ?'), findsOneWidget);
+    expect(find.textContaining('dans n’importe quelle ville'), findsOneWidget);
     expect(find.text('Destination'), findsOneWidget);
     expect(find.byTooltip('Afficher ma position'), findsOneWidget);
     expect(
@@ -193,8 +207,8 @@ void main() {
     );
   });
 
-  testWidgets('anti-voile : l’attribution reste une pilule et le centre de '
-      'la carte reste atteignable', (tester) async {
+  testWidgets('anti-voile : l’attribution reste une pilule et la carte '
+      'visible reste atteignable', (tester) async {
     final controller = _controller();
     addTearDown(controller.dispose);
     await _pumpMap(
@@ -202,6 +216,8 @@ void main() {
       controller: controller,
       store: _FakeSessionStore(null),
     );
+    // La carte se construit une fois connu l'endroit où l'ouvrir.
+    await tester.pump();
 
     // 1. La surface tactile de l'attribution reste shrink-wrappée. Le bug
     // « voile » (Align interne sans widthFactor/heightFactor) l'étirait sur
@@ -223,12 +239,16 @@ void main() {
           'sur l’Align interne de _AttributionPill).',
     );
 
-    // 2. Le hit-test au centre de la carte doit atteindre FlutterMap :
-    // aucun overlay ne doit absorber les gestes.
+    // 2. Au milieu de la carte visible, entre la recherche et la fiche, le
+    // hit-test doit atteindre FlutterMap : aucun overlay ne doit absorber les
+    // gestes.
+    final top = tester.getBottomLeft(find.byType(ParkSearchShell)).dy;
+    final bottom = tester.getTopLeft(find.byType(ParkMapPanelSurface)).dy;
+    expect(bottom - top, greaterThan(150), reason: 'carte trop recouverte');
     final result = HitTestResult();
     tester.binding.hitTestInView(
       result,
-      tester.getCenter(find.byType(FlutterMap)),
+      Offset(tester.getCenter(find.byType(FlutterMap)).dx, (top + bottom) / 2),
       tester.view.viewId,
     );
     final mapRender = tester.renderObject(find.byType(FlutterMap));
@@ -236,8 +256,8 @@ void main() {
       result.path.any((entry) => entry.target == mapRender),
       isTrue,
       reason:
-          'Un widget posé au-dessus de la carte capte le hit-test au '
-          'centre : voile de hit-test.',
+          'Un widget invisible posé au-dessus de la carte capte le '
+          'hit-test : voile de hit-test.',
     );
   });
 
@@ -440,25 +460,16 @@ void main() {
     final store = _FakeSessionStore(null);
     await _pumpMap(tester, controller: controller, store: store);
 
-    // La fiabilité est repliée par défaut : le niveau de confiance reste
-    // lisible sur la ligne de titre, le détail s'ouvre d'un geste.
+    // D'où vient la liste, et ce qu'elle ne garantit pas.
+    expect(find.text('1 rue où se garer'), findsOneWidget);
+    expect(find.text('Tour conseillé · 3 min environ'), findsOneWidget);
     expect(
-      find.text('Fiabilité des données · confiance faible'),
+      find.text(
+        'Places relevées par la Ville de Paris : le panneau sur place fait '
+        'foi.',
+      ),
       findsOneWidget,
     );
-    expect(find.textContaining('0 observation terrain'), findsNothing);
-    await tester.ensureVisible(find.byKey(const Key('reliability-toggle')));
-    await tester.pump();
-    await tester.tap(find.byKey(const Key('reliability-toggle')));
-    await tester.pumpAndSettle();
-
-    expect(find.textContaining('Confiance faible'), findsOneWidget);
-    expect(find.textContaining('0 observation terrain'), findsOneWidget);
-    expect(
-      find.textContaining('Inventaire Paris chargé mais ancien'),
-      findsOneWidget,
-    );
-    expect(find.textContaining('date source incomplète'), findsWidgets);
     expect(find.text('Démarrer avec le GPS'), findsOneWidget);
     await tester.ensureVisible(find.text('Démarrer avec le GPS'));
     await tester.pump();

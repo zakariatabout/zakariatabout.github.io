@@ -84,9 +84,9 @@ void main() {
         findsOneWidget,
       );
 
-      // 2. Vos données : 4 à 6 puces factuelles.
+      // 2. Vos données : quelques puces factuelles.
       expect(find.text('Vos données'), findsOneWidget);
-      expect(ParkAboutSheet.dataFacts.length, inInclusiveRange(4, 6));
+      expect(ParkAboutSheet.dataFacts.length, inInclusiveRange(4, 7));
       for (final fact in ParkAboutSheet.dataFacts) {
         expect(find.text(fact), findsOneWidget);
       }
@@ -109,14 +109,21 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.textContaining('sous Licence Ouverte (Etalab)'), findsOne);
+      // La zone à trafic limité de Paris et les parkings de Strasbourg.
+      expect(
+        find.textContaining('sous Licence Ouverte (Etalab)'),
+        findsNWidgets(2),
+      );
 
       // 4. Limites connues.
       expect(find.text('Limites connues'), findsOneWidget);
       for (final limit in ParkAboutSheet.limits) {
         expect(find.text(limit), findsOneWidget);
       }
-      expect(find.textContaining('non calibrées'), findsOneWidget);
+      expect(
+        find.textContaining('pas encore été vérifié par des relevés'),
+        findsOneWidget,
+      );
       expect(find.textContaining('Pas de trafic en direct'), findsOneWidget);
       expect(find.textContaining('Tarifs et horaires indicatifs'), findsOne);
 
@@ -161,7 +168,7 @@ void main() {
       // Ces formulations suivent le code : itinéraire à 5 décimales,
       // destination à 4 décimales, bouton « Effacer mes données locales »,
       // position de la voiture transmise seulement par « Y aller à pied ».
-      expect(find.textContaining('arrondie au mètre'), findsOneWidget);
+      expect(find.textContaining('arrondies au mètre'), findsOneWidget);
       expect(
         find.textContaining('arrondies à une dizaine de mètres'),
         findsOneWidget,

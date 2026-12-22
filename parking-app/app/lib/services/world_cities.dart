@@ -8,6 +8,10 @@
 // Source : © contributeurs OpenStreetMap (ODbL). Le pays de chaque ville a été
 // recoupé avec Wikidata (CC0) ; quand les sources ne s'accordent pas, aucun
 // pays n'est affiché. Noms de pays : CLDR, en français.
+//
+// Repris à la main : Hong Kong, Macao et Gibraltar portent leur propre code
+// (on n'y conduit pas du même côté que leur voisin), et Porto Rico, absent du
+// relevé, vient de Wikidata.
 library;
 
 /// Code ISO 3166-1 → nom français du pays ou territoire.
@@ -105,7 +109,7 @@ const Map<String, String> countryNames = {
   'GU': 'Guam',
   'GW': 'Guinée-Bissau',
   'GY': 'Guyana',
-  'HK': 'R.A.S. chinoise de Hong Kong',
+  'HK': 'Hong Kong',
   'HN': 'Honduras',
   'HR': 'Croatie',
   'HT': 'Haïti',
@@ -157,7 +161,7 @@ const Map<String, String> countryNames = {
   'ML': 'Mali',
   'MM': 'Myanmar (Birmanie)',
   'MN': 'Mongolie',
-  'MO': 'R.A.S. chinoise de Macao',
+  'MO': 'Macao',
   'MP': 'Îles Mariannes du Nord',
   'MQ': 'Martinique',
   'MR': 'Mauritanie',
@@ -776,7 +780,7 @@ const Map<String, String> worldCities = {
       'Fuzhou@260775,1192918,8291;Dongguan@230184,1137452,8254;'
       'Fuyang@328927,1158090,8200;Nantong@319828,1208905,7727;'
       'Tangshan@396296,1181739,7718;Ningbo@298720,1215500,7606;'
-      'Hong Kong@222818,1141583,7534;Wuxi@315777,1202953,7462;'
+      'Wuxi@315777,1202953,7462;'
       'Dalian@389130,1216098,7451;Yancheng@333496,1201577,7260;'
       'Yulin@226348,1101535,7242;Qingdao@360663,1203778,7172;'
       'Cangzhou@383043,1168512,7134;Shaoyang@272432,1114625,7072;'
@@ -928,7 +932,7 @@ const Map<String, String> worldCities = {
       'Haigang@399332,1196056,650;Guichi@306901,1175630,650;'
       'Xincheng@342710,1089867,645;Jinghong@220148,1007984,643;'
       'Chuxiong@250359,1015446,632;Wenshan@233839,1042314,624;'
-      'Macao|Macau@221899,1135380,623;Taizhou@286582,1214164,615;'
+      'Taizhou@286582,1214164,615;'
       'Yanji@429047,1295044,601;Nanhuixincheng@308999,1219218,600;'
       'Jiujiang@313718,1183860,589;Mengzi@233970,1033623,586;'
       'Shuangcheng@453801,1263069,584;Bayannaoer@407419,1073820,582;'
@@ -1980,7 +1984,8 @@ const Map<String, String> worldCities = {
       'Reims@492578,40319,179;Saint-Étienne@454401,43873,173;'
       'Le Havre@494939,1080,166;Dijon@473216,50415,159;'
       'Grenoble@451876,57358,157;Angers@474740,-5516,157;'
-      'Villeurbanne@457661,48796,157;Saint-Denis@-208800,554481,155;'
+      'Villeurbanne@457661,48796,157;'
+      'Saint-Denis de La Réunion|Saint-Denis@-208800,554481,155;'
       'Saint-Denis@489358,23580,149;Nîmes@438374,43601,148;'
       'Clermont-Ferrand@457775,30819,147;Aix-en-Provence@435298,54475,147;'
       'Le Mans@480074,1968,145;Brest@483912,-44851,140;'
@@ -2037,8 +2042,7 @@ const Map<String, String> worldCities = {
       'Royal Tunbridge Wells@511371,2673,105;Blackburn@537493,-24841,105;'
       'Hinckley@525411,-13729,105;Chesterfield@532352,-14264,104;'
       'Gillingham@513872,5462,104;Eastbourne@507664,2782,101;'
-      'Grimsby@535671,-788,88;Cantorbéry|Canterbury@512800,10803,43;'
-      'Gibraltar@361408,-53541,33',
+      'Grimsby@535671,-788,88;Cantorbéry|Canterbury@512800,10803,43',
   'GE':
       'Tbilissi|Tbilisi@416935,448014,1331;'
       'Batoumi|Batumi@416510,416360,236;'
@@ -2052,6 +2056,7 @@ const Map<String, String> worldCities = {
       'Cape Coast@51081,-12417,155;Madina@56865,-1677,140;'
       'Koforidua@61003,-2615,130;Wa@100623,-25054,105;'
       'Techiman@75850,-19364,104',
+  'GI': 'Gibraltar@361408,-53541,33',
   'GL': 'Nuuk@641767,-517361,20',
   'GM': 'Serrekunda@134388,-166748,380',
   'GN':
@@ -2090,6 +2095,7 @@ const Map<String, String> worldCities = {
       'Santa Cruz Barillas@158044,-913155,150',
   'GW': 'Bissau@118613,-155831,396',
   'GY': 'Georgetown@68033,-581455,310',
+  'HK': 'Hong Kong@222818,1141583,7534',
   'HN':
       'Tegucigalpa@141058,-872047,1120;San Pedro Sula@155054,-880251,719;'
       'Choloma@156127,-879507,232;La Ceiba@157834,-867918,197;'
@@ -3009,6 +3015,7 @@ const Map<String, String> worldCities = {
   'MN':
       'Oulan-Bator|Ulaanbaatar@479185,1069177,1673;'
       'Erdenet@490276,1040444,87;Darkhan@494922,1059362,75',
+  'MO': 'Macao|Macau@221899,1135380,623',
   'MR': 'Nouakchott@180792,-159780,958;Rosso@165132,-158100,76',
   'MT': 'La Valette|Valletta@358990,145137,6',
   'MU':
@@ -3461,6 +3468,10 @@ const Map<String, String> worldCities = {
       'Dąbrowa Górnicza@503309,192079,111;Tarnów@500124,209881,106;'
       'Koszalin@541909,161771,105;Włocławek@526604,190719,105;'
       'Wałbrzych@507659,162825,104',
+  'PR':
+      'San Juan@184653,-661167,342;Bayamón@183833,-661500,185;'
+      'Carolina@183889,-659667,155;Ponce@180108,-666136,137;'
+      'Caguas@182333,-660333,127',
   'PS':
       'Hébron@315289,350946,700;Gaza@315129,344581,410;'
       'Naplouse|Nablus@322205,352568,157;'

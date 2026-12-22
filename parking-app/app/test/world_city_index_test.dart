@@ -30,8 +30,29 @@ void main() {
     expect(first('singapour'), 'Singapour');
     expect(first('luxembourg'), 'Luxembourg');
     expect(first('monaco'), 'Monaco');
+    expect(first('hong kong'), 'Hong Kong');
+    expect(first('macau'), 'Macao');
     expect(first('jérusalem'), 'Jérusalem');
     expect(first('sébastopol'), 'Sébastopol');
+  });
+
+  test('un territoire garde son nom', () {
+    final names = index
+        .suggest('saint-denis', near: const LatLng(48.85, 2.35))
+        .map((item) => item.city.displayName);
+    expect(names, ['Saint-Denis, France', 'Saint-Denis de La Réunion, France']);
+    expect(
+      index.areaOf(const LatLng(18.4655, -66.1057))?.displayName,
+      'San Juan, Porto Rico',
+    );
+  });
+
+  test('la plus grande ville d’un pays, où ouvrir la carte', () {
+    expect(index.largestIn('DE')?.name, 'Berlin');
+    expect(index.largestIn('jp')?.name, 'Tokyo');
+    expect(index.largestIn('MA')?.name, 'Casablanca');
+    expect(index.largestIn('US')?.name, 'New York');
+    expect(index.largestIn('ZZ'), isNull);
   });
 
   test('« riv » ne met pas Riverside en première ligne à Paris', () {

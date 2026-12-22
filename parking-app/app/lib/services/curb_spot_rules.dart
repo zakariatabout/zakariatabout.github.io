@@ -1,9 +1,13 @@
-// Lecture « place par place » de l'inventaire de voirie de la Ville de Paris
-// (jeu `stationnement-voie-publique-emplacements`) : nature de chaque
+// Lecture « place par place » du stationnement en voirie : nature de chaque
 // emplacement, ce qu'on peut y faire à un instant donné, et filtres
 // d'affichage.
 //
-// Logique pure, sans réseau. Sources des règles :
+// Hors de Paris, chaque emplacement porte ses propres règles
+// ([ParkingSpot.rules]) : elles sont lues à l'heure du lieu, sans rien
+// supposer de ce qu'elles ne disent pas.
+//
+// À Paris (jeu `stationnement-voie-publique-emplacements`), les règles
+// découlent du régime publié par la Ville. Leurs sources :
 //  - horaires payants et durée visiteur : Ville de Paris, « Payer son
 //    stationnement » (voir paris_parking_rules.dart) ;
 //  - zones de livraison : Ville de Paris, « FAQ stationnement »
@@ -28,8 +32,13 @@ import 'package:flutter/foundation.dart';
 
 import '../models/parking_spot.dart';
 import '../models/city_insights.dart';
+import 'charge_label.dart';
+import 'curb_rules.dart';
+import 'garage_summary.dart' show formatEuros;
 import 'paris_parking_rules.dart';
 import 'paris_time.dart';
+import 'place_context.dart';
+import 'relative_hour.dart';
 
 /// Nature d'un emplacement, lue dans `regpri` / `regpar`.
 enum CurbSpotKind {
@@ -60,6 +69,15 @@ enum CurbSpotKind {
   /// Services publics, transport de fonds, travaux, marché…
   reserved,
   unknown,
+
+  /// Hors de Paris : payant, sans autre précision sur le public.
+  paid,
+
+  /// Hors de Paris : stationnement permis, prix non précisé par la source.
+  allowed,
+
+  /// Hors de Paris : stationnement ou arrêt interdit.
+  forbidden,
 }
 
 extension CurbSpotKindLabel on CurbSpotKind {
@@ -78,6 +96,9 @@ extension CurbSpotKindLabel on CurbSpotKind {
     CurbSpotKind.taxi => 'Taxis',
     CurbSpotKind.reserved => 'Réservé',
     CurbSpotKind.unknown => 'Régime à vérifier sur place',
+    CurbSpotKind.paid => 'Payant',
+    CurbSpotKind.allowed => 'Stationnement autorisé',
+    CurbSpotKind.forbidden => 'Stationnement interdit',
   };
 }
 
@@ -92,6 +113,7 @@ String _fold(String? value) => (value ?? '')
 /// Nature de [spot]. Les champs bruts de la source priment ; sans eux (tracé
 /// issu d'une autre source), on se rabat sur le régime déjà classé.
 CurbSpotKind curbSpotKind(ParkingSpot spot) {
+  if (spot.rules case final rules?) return _ruledKind(spot, rules);
   final primary = _fold(spot.primaryRegime);
   final detail = _fold(spot.detailedRegime);
   if (primary.isEmpty && detail.isEmpty) {
@@ -136,6 +158,24 @@ CurbSpotKind curbSpotKind(ParkingSpot spot) {
   return CurbSpotKind.unknown;
 }
 
+CurbSpotKind _ruledKind(ParkingSpot spot, CurbRules rules) =>
+    switch (spot.regime) {
+      ParkingRegime.payant => CurbSpotKind.paid,
+      ParkingRegime.gratuit => CurbSpotKind.free,
+      ParkingRegime.handicap => CurbSpotKind.disabled,
+      ParkingRegime.livraison => CurbSpotKind.deliveryOnly,
+      ParkingRegime.moto => CurbSpotKind.motorbike,
+      ParkingRegime.velo => CurbSpotKind.bicycle,
+      ParkingRegime.taxi => CurbSpotKind.taxi,
+      ParkingRegime.autocar => CurbSpotKind.coach,
+      ParkingRegime.interdit => CurbSpotKind.forbidden,
+      ParkingRegime.resident => CurbSpotKind.reserved,
+      ParkingRegime.autre =>
+        rules.at(null).permission == CurbPermission.chargingOnly
+            ? CurbSpotKind.charging
+            : CurbSpotKind.allowed,
+    };
+
 /// Vrai si la source rattache l'emplacement à un marché (« Mixte Marché »,
 /// « Rotatif Marché », « Gratuit Marché », « Marché »).
 bool curbSpotIsOnMarket(ParkingSpot spot) =>
@@ -150,6 +190,15 @@ String? tariffZoneOfArrondissement(int? arrondissement) {
   return arrondissement <= 11 ? '1' : '2';
 }
 
+/// Grille de la zone tarifaire où se trouve [spot], si [tariffs] la contient.
+StreetParkingTariff? tariffOfSpot(
+  ParkingSpot spot,
+  Iterable<StreetParkingTariff> tariffs,
+) {
+  final zone = tariffZoneOfArrondissement(spot.arrondissement);
+  return tariffs.where((tariff) => tariff.zone == zone).firstOrNull;
+}
+
 /// Ce qu'on peut faire sur un emplacement à un instant donné.
 enum CurbSpotAccess {
   /// Stationnement possible sans payer.
@@ -158,11 +207,20 @@ enum CurbSpotAccess {
   /// Stationnement possible, payant.
   paid,
 
+  /// Stationnement possible ; la source ne dit pas s'il est payant.
+  allowed,
+
   /// Usage particulier (recharge) : possible sous condition.
   conditional,
 
   /// Réservé à d'autres usagers à cet instant.
   reserved,
+
+  /// Interdit à cet instant.
+  forbidden;
+
+  /// Vrai si un visiteur peut s'y garer à cet instant.
+  bool get isOpen => this == free || this == paid || this == allowed;
 }
 
 @immutable
@@ -184,41 +242,6 @@ class CurbSpotStatus {
 
   /// Prix de la première heure, s'il est connu pour la zone de la place.
   final double? hourlyRate;
-}
-
-String _hour(DateTime moment) => moment.minute == 0
-    ? '${moment.hour} h'
-    : '${moment.hour} h ${moment.minute.toString().padLeft(2, '0')}';
-
-const _weekdays = [
-  'lundi',
-  'mardi',
-  'mercredi',
-  'jeudi',
-  'vendredi',
-  'samedi',
-  'dimanche',
-];
-
-/// « 20 h », « demain 9 h », « lundi 9 h ».
-String _relative(DateTime moment, DateTime now) {
-  final days = DateTime.utc(
-    moment.year,
-    moment.month,
-    moment.day,
-  ).difference(DateTime.utc(now.year, now.month, now.day)).inDays;
-  return switch (days) {
-    0 => _hour(moment),
-    1 => 'demain ${_hour(moment)}',
-    _ => '${_weekdays[moment.weekday - 1]} ${_hour(moment)}',
-  };
-}
-
-String _euros(double amount) {
-  final text = amount == amount.roundToDouble()
-      ? amount.toStringAsFixed(0)
-      : amount.toStringAsFixed(2).replaceAll('.', ',');
-  return '$text €';
 }
 
 /// Vrai si une zone de livraison partagée est ouverte à tous à [parisTime] :
@@ -246,20 +269,32 @@ DateTime _sharedDeliveryNextChange(DateTime parisTime) {
   return cursor;
 }
 
-/// Statut de [spot] à [now] pour un véhicule donné.
+/// Statut de [spot] à l'instant [now] pour un véhicule donné.
 ///
-/// [tariff] est la grille d'une zone tarifaire : elle n'est utilisée que si
-/// l'arrondissement de la place appartient à cette zone.
+/// [tariffs] sont les grilles des zones tarifaires : le prix est celui de la
+/// zone de la place. [isLater] dit que [now] est une arrivée prévue : le statut
+/// n'est alors pas « maintenant ».
 CurbSpotStatus curbSpotStatus(
   ParkingSpot spot,
   DateTime now, {
   TariffVehicle vehicle = TariffVehicle.car,
   bool hasDisabledPermit = false,
-  StreetParkingTariff? tariff,
+  Iterable<StreetParkingTariff> tariffs = const [],
+  bool isLater = false,
 }) {
+  if (spot.rules case final rules?) {
+    return _ruledStatus(
+      spot,
+      rules,
+      now,
+      isMotorbike: vehicle == TariffVehicle.motorbike,
+      hasDisabledPermit: hasDisabledPermit,
+    );
+  }
   final paris = atParis(now);
   final kind = curbSpotKind(spot);
   final isMotorbike = vehicle == TariffVehicle.motorbike;
+  final when = isLater ? '' : ' maintenant';
 
   CurbSpotStatus paidOrFree() {
     if (hasDisabledPermit) {
@@ -273,26 +308,25 @@ CurbSpotStatus curbSpotStatus(
     if (!ParisStreetParkingRules.isPaidAt(paris)) {
       return CurbSpotStatus(
         access: CurbSpotAccess.free,
-        headline: 'Gratuit maintenant',
-        detail: 'Payant à partir de ${_relative(change, paris)}.',
+        headline: 'Gratuit$when',
+        detail: 'Payant à partir de ${formatRelativeHour(change, paris)}.',
       );
     }
     final zone = tariffZoneOfArrondissement(spot.arrondissement);
-    final rates = tariff != null && zone != null && tariff.zone == zone
-        ? tariff.hourlyRates(
-            vehicle: vehicle,
-            saturday: paris.weekday == DateTime.saturday,
-          )
-        : const <double>[];
-    final rate = rates.isEmpty ? null : rates.first;
+    final rate = tariffOfSpot(spot, tariffs)
+        ?.hourlyRates(
+          vehicle: vehicle,
+          saturday: paris.weekday == DateTime.saturday,
+        )
+        .firstOrNull;
     final zoneLabel = zone == null ? '' : ' (zone $zone)';
     return CurbSpotStatus(
       access: CurbSpotAccess.paid,
       headline: rate == null
-          ? 'Payant maintenant$zoneLabel'
-          : 'Payant · ${_euros(rate)}/h$zoneLabel',
+          ? 'Payant$when$zoneLabel'
+          : 'Payant · ${formatEuros(rate)}/h$zoneLabel',
       detail:
-          'Gratuit à partir de ${_relative(change, paris)}. '
+          'Gratuit à partir de ${formatRelativeHour(change, paris)}. '
           '6 heures au plus pour un visiteur.',
       hourlyRate: rate,
     );
@@ -325,12 +359,14 @@ CurbSpotStatus curbSpotStatus(
       return sharedDeliveryOpenAt(paris)
           ? CurbSpotStatus(
               access: CurbSpotAccess.free,
-              headline: 'Ouverte à tous jusqu’à ${_relative(change, paris)}',
+              headline:
+                  'Ouverte à tous jusqu’à ${formatRelativeHour(change, paris)}',
               detail: rule,
             )
           : CurbSpotStatus(
               access: CurbSpotAccess.reserved,
-              headline: 'Livraisons jusqu’à ${_relative(change, paris)}',
+              headline:
+                  'Livraisons jusqu’à ${formatRelativeHour(change, paris)}',
               detail: rule,
             );
     case CurbSpotKind.deliveryOnly:
@@ -376,7 +412,12 @@ CurbSpotStatus curbSpotStatus(
         access: CurbSpotAccess.reserved,
         headline: 'Emplacement réservé',
       );
+    // Les trois derniers n'existent que sur un emplacement doté de ses propres
+    // règles, traité plus haut.
     case CurbSpotKind.unknown:
+    case CurbSpotKind.paid:
+    case CurbSpotKind.allowed:
+    case CurbSpotKind.forbidden:
       return const CurbSpotStatus(
         access: CurbSpotAccess.reserved,
         headline: 'Régime à vérifier sur place',
@@ -384,11 +425,152 @@ CurbSpotStatus curbSpotStatus(
   }
 }
 
+/// Places qu'un capteur dit libres, sur combien d'équipées ; null sans
+/// capteur, ou si le relevé est trop ancien pour décrire la rue où l'on
+/// arrive.
+({int vacant, int monitored})? curbOccupancy(ParkingSpot spot, DateTime now) {
+  final asOf = spot.occupancyAsOf;
+  final monitored = spot.monitoredSpaces;
+  if (asOf == null || monitored == 0) return null;
+  return LiveOccupancy(asOf: asOf, provider: '').isCurrentAt(now)
+      ? (vacant: spot.vacantSpaces, monitored: monitored)
+      : null;
+}
+
+/// Heure civile d'un emplacement à [instant] ; null si son fuseau est inconnu.
+DateTime? curbSpotLocalTime(ParkingSpot spot, DateTime instant) {
+  if (spot.origin == StreetRulesOrigin.parisData) return atParis(instant);
+  final zone = spot.timeZoneId;
+  return zone == null ? null : atZone(instant, zone);
+}
+
+/// Statut d'un emplacement qui porte ses propres règles.
+CurbSpotStatus _ruledStatus(
+  ParkingSpot spot,
+  CurbRules rules,
+  DateTime now, {
+  required bool isMotorbike,
+  required bool hasDisabledPermit,
+}) {
+  if (spot.regime == ParkingRegime.handicap) {
+    return hasDisabledPermit
+        ? const CurbSpotStatus(
+            access: CurbSpotAccess.conditional,
+            headline: 'Réservé PMR',
+            detail:
+                'Vérifiez sur place que votre carte est reconnue ici, et si la '
+                'place est payante.',
+          )
+        : const CurbSpotStatus(
+            access: CurbSpotAccess.reserved,
+            headline: 'Réservé aux titulaires d’une carte de stationnement',
+          );
+  }
+  if (spot.regime == ParkingRegime.moto && !isMotorbike) {
+    return const CurbSpotStatus(
+      access: CurbSpotAccess.reserved,
+      headline: 'Réservé aux deux-roues motorisés',
+    );
+  }
+
+  final wall = curbSpotLocalTime(spot, now);
+  final answer = rules.at(wall);
+  final until = wall == null ? null : answer.until;
+  final end = until == null ? null : formatRelativeHour(until, wall!);
+  // Une condition illisible, ou une heure inconnue : la règle de base est
+  // donnée, sans faire croire qu'elle vaut en ce moment.
+  final isTimely = answer.isCertain;
+  final price = switch (rules.charge) {
+    final charge? => chargeLabel(charge),
+    null => null,
+  };
+
+  final (access, headline) = switch (answer.permission) {
+    CurbPermission.free => (
+      CurbSpotAccess.free,
+      !isTimely
+          ? 'Gratuit, sauf horaires affichés'
+          : end == null
+          ? 'Gratuit'
+          : 'Gratuit jusqu’à $end',
+    ),
+    CurbPermission.paid => (
+      CurbSpotAccess.paid,
+      [
+        !isTimely || end == null ? 'Payant' : 'Payant jusqu’à $end',
+        ?price,
+      ].join(' · '),
+    ),
+    CurbPermission.allowed => (
+      CurbSpotAccess.allowed,
+      !isTimely || end == null
+          ? 'Autorisé · prix non précisé'
+          : 'Autorisé jusqu’à $end · prix non précisé',
+    ),
+    CurbPermission.chargingOnly => (
+      CurbSpotAccess.conditional,
+      end == null ? 'Réservé à la recharge' : 'Recharge jusqu’à $end',
+    ),
+    CurbPermission.loadingOnly => (
+      CurbSpotAccess.reserved,
+      end == null ? 'Livraisons uniquement' : 'Livraisons jusqu’à $end',
+    ),
+    CurbPermission.forbidden => (
+      CurbSpotAccess.forbidden,
+      end == null
+          ? 'Stationnement interdit'
+          : 'Stationnement interdit jusqu’à $end',
+    ),
+    CurbPermission.reserved => (
+      CurbSpotAccess.reserved,
+      [
+        'Réservé : ${answer.reservedFor ?? 'usage particulier'}',
+        ?(end == null ? null : 'jusqu’à $end'),
+      ].join(' '),
+    ),
+  };
+
+  final next = switch (answer.next) {
+    _ when end == null => null,
+    CurbPermission.free => 'Ensuite, gratuit.',
+    CurbPermission.paid => 'Ensuite, payant.',
+    CurbPermission.allowed => 'Ensuite, autorisé.',
+    CurbPermission.forbidden => 'Ensuite, stationnement interdit.',
+    CurbPermission.loadingOnly => 'Ensuite, livraisons uniquement.',
+    CurbPermission.chargingOnly => 'Ensuite, réservé à la recharge.',
+    CurbPermission.reserved => 'Ensuite, réservé.',
+    null => null,
+  };
+  final details = [
+    ?next,
+    if (access.isOpen && answer.maxStay != null) '${answer.maxStay} au plus.',
+    if (!isTimely)
+      wall == null
+          ? 'Heure locale inconnue : les horaires sont à lire sur place.'
+          : 'Une condition est à lire sur place.',
+    if (isMotorbike && spot.regime != ParkingRegime.moto && access.isOpen)
+      'Règle écrite pour les voitures : vérifiez-la pour votre deux-roues.',
+    if (hasDisabledPermit && access == CurbSpotAccess.paid)
+      'Avec une carte PMR, la gratuité dépend de la ville.',
+  ];
+  return CurbSpotStatus(
+    access: access,
+    headline: headline,
+    detail: details.isEmpty ? null : details.join(' '),
+  );
+}
+
 /// Filtres de la carte « Places ».
 enum CurbSpotFilter {
   all('Toutes'),
+
+  /// Places qu'un capteur dit libres en ce moment.
+  vacant('Libres'),
   free('Gratuites'),
   paid('Payantes'),
+
+  /// Stationnement permis, prix non précisé par la source.
+  allowed('Prix inconnu'),
   disabled('PMR'),
   delivery('Livraison'),
   charging('Recharge'),
@@ -401,15 +583,40 @@ enum CurbSpotFilter {
 
 /// Filtres proposés pour un véhicule : « Motos » n'a de sens qu'en
 /// deux-roues motorisé.
-List<CurbSpotFilter> curbSpotFiltersFor(TariffVehicle vehicle) => [
-  CurbSpotFilter.all,
-  CurbSpotFilter.free,
-  CurbSpotFilter.paid,
-  if (vehicle == TariffVehicle.motorbike) CurbSpotFilter.motorbike,
-  CurbSpotFilter.disabled,
-  CurbSpotFilter.delivery,
-  CurbSpotFilter.charging,
-];
+///
+/// À Paris ([spots] absent), la liste est fixe. Ailleurs, elle se limite à ce
+/// que la source décrit vraiment autour de la destination : un filtre
+/// toujours vide ferait croire à une absence, pas à un silence.
+List<CurbSpotFilter> curbSpotFiltersFor(
+  TariffVehicle vehicle, {
+  Iterable<ParkingSpot>? spots,
+}) {
+  if (spots == null) {
+    return [
+      CurbSpotFilter.all,
+      CurbSpotFilter.free,
+      CurbSpotFilter.paid,
+      if (vehicle == TariffVehicle.motorbike) CurbSpotFilter.motorbike,
+      CurbSpotFilter.disabled,
+      CurbSpotFilter.delivery,
+      CurbSpotFilter.charging,
+    ];
+  }
+  final kinds = {for (final spot in spots) curbSpotKind(spot)};
+  final statesPrice = spots.any((spot) => spot.rules?.statesFee ?? false);
+  return [
+    CurbSpotFilter.all,
+    if (spots.any((spot) => spot.monitoredSpaces > 0)) CurbSpotFilter.vacant,
+    if (statesPrice) ...[CurbSpotFilter.free, CurbSpotFilter.paid],
+    if (kinds.contains(CurbSpotKind.allowed)) CurbSpotFilter.allowed,
+    if (vehicle == TariffVehicle.motorbike &&
+        kinds.contains(CurbSpotKind.motorbike))
+      CurbSpotFilter.motorbike,
+    if (kinds.contains(CurbSpotKind.disabled)) CurbSpotFilter.disabled,
+    if (kinds.contains(CurbSpotKind.deliveryOnly)) CurbSpotFilter.delivery,
+    if (kinds.contains(CurbSpotKind.charging)) CurbSpotFilter.charging,
+  ];
+}
 
 /// Vrai si [spot] doit apparaître sous [filter].
 ///
@@ -438,18 +645,33 @@ bool curbSpotMatches(
       CurbSpotKind.free ||
       CurbSpotKind.disabled ||
       CurbSpotKind.deliveryShared ||
-      CurbSpotKind.charging => true,
+      CurbSpotKind.charging ||
+      CurbSpotKind.paid ||
+      CurbSpotKind.allowed => true,
       CurbSpotKind.motorbike => isMotorbike,
+      // Interdit ou réservé à certaines heures : à montrer, puisque la place
+      // peut s'ouvrir. En permanence : ce n'est pas une place.
+      CurbSpotKind.forbidden || CurbSpotKind.reserved => _mayOpen(spot),
       _ => false,
     },
+    CurbSpotFilter.vacant => (curbOccupancy(spot, now)?.vacant ?? 0) > 0,
     CurbSpotFilter.free => access() == CurbSpotAccess.free,
     CurbSpotFilter.paid => access() == CurbSpotAccess.paid,
+    CurbSpotFilter.allowed => access() == CurbSpotAccess.allowed,
     CurbSpotFilter.disabled => kind == CurbSpotKind.disabled,
     CurbSpotFilter.delivery =>
       kind == CurbSpotKind.deliveryShared || kind == CurbSpotKind.deliveryOnly,
     CurbSpotFilter.charging => kind == CurbSpotKind.charging,
     CurbSpotFilter.motorbike => kind == CurbSpotKind.motorbike,
   };
+}
+
+/// Vrai si une place interdite ou réservée peut s'ouvrir à tous à une autre
+/// heure, d'après ses propres règles.
+bool _mayOpen(ParkingSpot spot) {
+  final rules = spot.rules;
+  return rules != null &&
+      (rules.restriction.clauses.isNotEmpty || rules.access.clauses.isNotEmpty);
 }
 
 /// Nombre de places publiées dans [spots] (un emplacement sans capacité

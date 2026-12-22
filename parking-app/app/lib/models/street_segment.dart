@@ -42,12 +42,13 @@ class StreetSegment {
   /// Le moteur ne la réestime alors pas à partir de la longueur OSM.
   final int? knownCapacity;
 
-  /// Identifiant interne de l'enregistrement Paris Data ayant créé l'unité.
+  /// Clé des emplacements dont ce tronçon est tiré.
   ///
-  /// Lorsqu'il est présent, le garde-fou réglementaire doit réutiliser ce
-  /// même enregistrement plutôt qu'un emplacement voisin. Deux régimes
-  /// différents peuvent en effet être inventoriés à quelques mètres l'un de
-  /// l'autre sur une même bordure parisienne.
+  /// À Paris, l'enregistrement Paris Data ayant créé l'unité : le garde-fou
+  /// réglementaire doit le réutiliser plutôt qu'un emplacement voisin, deux
+  /// régimes différents pouvant être inventoriés à quelques mètres l'un de
+  /// l'autre sur une même bordure. Ailleurs, la portion de rue commune aux
+  /// deux trottoirs (`ParkingSpot.stretchKey`).
   final String? parkingSourceKey;
 
   static const Distance _distance = Distance();
@@ -65,8 +66,11 @@ class StreetSegment {
   }
 
   /// Point médian approximatif du tronçon (pour le routage).
-  LatLng get midpoint {
-    final target = lengthMeters / 2;
+  LatLng get midpoint => pointAt(0.5);
+
+  /// Point situé à la [fraction] de la longueur, entre 0 et 1.
+  LatLng pointAt(double fraction) {
+    final target = lengthMeters * fraction;
     var acc = 0.0;
     for (var i = 0; i < points.length - 1; i++) {
       final d = _distance(points[i], points[i + 1]);
@@ -173,6 +177,7 @@ class ScoredSegment {
     required this.capacity,
     required this.occupancy,
     required this.probabilityFree,
+    this.parts = const [],
   });
 
   final StreetSegment segment;
@@ -185,4 +190,10 @@ class ScoredSegment {
 
   /// Probabilité qu'au moins une place soit libre (0..1).
   final double probabilityFree;
+
+  /// Rangées réunies dans ce tronçon ; vide s'il n'en compte qu'une.
+  final List<StreetSegment> parts;
+
+  /// Rangées qui le composent.
+  List<StreetSegment> get rows => parts.isEmpty ? [segment] : parts;
 }

@@ -78,8 +78,38 @@ abstract interface class LocationService {
   Future<bool> openSettings();
 }
 
-class DeviceLocationService implements LocationService {
+/// Position lisible sans rien demander à l'utilisateur.
+abstract interface class QuietLocation {
+  /// Dernière position connue si l'app est déjà autorisée à la lire, sinon
+  /// null. N'affiche jamais de demande d'autorisation.
+  Future<LatLng?> lastKnown();
+}
+
+class DeviceLocationService implements LocationService, QuietLocation {
   const DeviceLocationService();
+
+  @override
+  Future<LatLng?> lastKnown() async {
+    try {
+      final permission = await Geolocator.checkPermission().timeout(
+        const Duration(seconds: 3),
+      );
+      if (permission != LocationPermission.always &&
+          permission != LocationPermission.whileInUse) {
+        return null;
+      }
+      final position = await Geolocator.getLastKnownPosition().timeout(
+        const Duration(seconds: 3),
+      );
+      return position == null
+          ? null
+          : LatLng(position.latitude, position.longitude);
+    } catch (_) {
+      // Non disponible (web, simulateur sans position) : la carte s'ouvre
+      // ailleurs, sans message.
+      return null;
+    }
+  }
 
   @override
   Future<LocationResult> current() async {

@@ -1,5 +1,8 @@
 import 'package:latlong2/latlong.dart';
 
+import '../services/readable_name.dart';
+import 'street_segment.dart';
+
 /// Objet OpenStreetMap utile au stationnement : rue, parking, borne…
 class OsmFeature {
   OsmFeature({
@@ -14,6 +17,9 @@ class OsmFeature {
   final String type;
   final int id;
   final Map<String, String> tags;
+
+  /// Nom à afficher et à dire, lisible dans notre alphabet si possible.
+  late final String? name = readableTag(tags);
 
   /// Tracés de l'objet : une ou plusieurs lignes, ou les contours extérieurs
   /// d'une surface. Un simple point donne une ligne d'un seul sommet.
@@ -77,6 +83,30 @@ class OsmArea {
         feature.lines.first.length > 1 &&
         streetTypes.contains(feature.tags['highway']),
   );
+
+  /// Nom de la rue la plus proche de [point], pour situer un lieu sans nom ;
+  /// null si aucune rue nommée de la zone n'est à moins de [withinMeters].
+  String? streetNameNear(LatLng point, {double withinMeters = 60}) {
+    String? nearest;
+    var shortest = withinMeters;
+    for (final street in streets) {
+      final name = street.name;
+      if (name == null) continue;
+      for (final line in street.lines) {
+        final distance = StreetSegment(
+          id: street.id,
+          name: name,
+          highwayType: '',
+          points: line,
+        ).distanceTo(point);
+        if (distance <= shortest) {
+          shortest = distance;
+          nearest = name;
+        }
+      }
+    }
+    return nearest;
+  }
 
   Iterable<OsmFeature> get curbsideBays => features.where(
     (feature) =>

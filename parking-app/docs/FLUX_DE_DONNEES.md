@@ -28,10 +28,87 @@ Les chemins sont relatifs à `parking-app/app/` sauf mention contraire.
 
 ---
 
-## 0. Mise à jour 1.4.0 (13 novembre 2026, soir)
+## 0. Mise à jour 1.5.0 (22 décembre 2026) — toutes les grandes villes
 
-Le reste de ce document décrit la 1.3.0 ; ses numéros de ligne datent de ce
-relevé. La 1.4.0 ne contacte **aucun nouvel hôte**. Ce qui change :
+L'app n'est plus limitée à Paris. Le tableau du § 1 est à jour ; les §§ 2 à 10
+gardent le relevé de la 1.3.0, complété ici.
+
+### 0.1 Destinataires nouveaux ou changés [V]
+
+| Sujet | Ce qui change | Ce qui sort de l'appareil |
+|---|---|---|
+| Recherche hors de France | moteur mondial Photon, `photon.komoot.io/api/` (`_askPhoton`, `lib/services/geocoding_service.dart`) | le texte saisi, 7 réponses au plus, la langue (`fr`) et un point de voisinage **arrondi au dixième de degré, environ 11 km**. Si une des cinq premières réponses n'a de nom que dans une écriture étrangère, la même question repart une fois en anglais. Après un échec, Photon n'est plus interrogé pendant 2 minutes. |
+| Recherche en France | l'IGN n'est plus limité à Paris (`citycode` retiré) | le point de voisinage n'est plus toujours le centre de Paris : c'est la destination affichée, sinon la dernière position connue, **arrondie au dixième de degré**. À Paris, c'est toujours le centre de la ville. |
+| Grandes villes | annuaire embarqué de 7 239 villes (`lib/services/world_city_index.dart`) | rien : la réponse vient de l'appareil |
+| Recherche de secours | si Photon ne répond pas et que la ville est connue, lecture d'OpenStreetMap par Postpass (`lib/services/osm_place_search.dart`) | les mots saisis, sans accents ni ponctuation, et **le centre public de la ville**, jamais la position |
+| Rues, règles, parkings, bornes | Postpass, `postpass.geofabrik.de/api/interpreter`, **remplace Overpass** (`lib/services/osm_area_service.dart`). Overpass ne sert plus que si `OVERPASS_URL` est renseigné. | une requête par destination : centre à 4 décimales (environ 11 m), carrés de 450 m (rues) et 1 000 m (parkings, bornes) |
+| Los Angeles | parcmètres et capteurs du LADOT, `data.lacity.org` (`lib/services/los_angeles_meters_service.dart`) | centre à 4 décimales, rayon 450 m ; puis les numéros des parcmètres reçus |
+| Nantes, Strasbourg, Gand | `data.nantesmetropole.fr`, `data.strasbourg.eu`, `data.stad.gent` (`lib/services/live_parking_service.dart`) | centre à 4 décimales, rayon 1 500 m |
+| Hong Kong | `api.data.gov.hk` | un rectangle de 1 500 m autour du centre, à 4 décimales |
+| Zone couverte par MobiData BW (Bade-Wurtemberg et villes voisines) | `api.mobidata-bw.de` | centre à 4 décimales, rayon 1 500 m |
+| Temps de conduite entre rues | service `table` du même serveur OSRM (`drivingTimes`, `lib/services/routing_service.dart`) | la **destination** et 16 points de rue au plus, à 5 décimales. **La position de l'utilisateur n'y figure pas.** Réponse gardée 1 h en mémoire. |
+| Nom officiel des rues de Paris | jeu `denominations-emprises-voies-actuelles` de Paris Data (`lib/services/paris_parking_service.dart`) | centre à 4 décimales |
+| Tarifs des deux zones de Paris | jeu des zones tarifaires, lu en entier (`fetchTariffs`) | rien de localisé |
+
+Chaque ville en direct n'est contactée **que pour une destination située dans
+sa zone**. Tant que l'écran montre un état en direct, il est relu toutes les
+2 minutes, 30 fois au plus (`_maxLiveRefreshes`), avec les mêmes paramètres.
+
+### 0.2 Autres changements [V]
+
+- **Ouverture de la carte** : elle s'ouvre sur la voiture garée, sinon sur la
+  dernière position que le téléphone connaît déjà (si l'autorisation a été
+  donnée), sinon sur le dernier lieu enregistré, sinon sur la plus grande
+  ville du pays réglé dans l'appareil (Paris en France). Aucune autorisation n'est demandée au lancement et le
+  GPS n'est pas allumé, mais les **tuiles de carte de cet endroit** sont
+  chargées dès l'ouverture.
+- **Communauté** : hors de Paris, aucune requête ne part. Le service refuse
+  toute coordonnée hors du rectangle parisien avant l'envoi
+  (`_validateReport`, `lib/services/community_service.dart`).
+- **Règles rappelées dans l'app** : elles viennent de l'inventaire officiel à
+  Paris et à Los Angeles, des contributeurs d'OpenStreetMap ailleurs. L'app le
+  dit dans chaque fiche.
+
+### 0.3 Vérifié et non vérifié
+
+- **[O]** Le 22/12/2026, la version web locale a été suivie dans un navigateur
+  sans fenêtre. Destination à Shibuya : `postpass.geofabrik.de` (1 requête) et
+  `tile.openstreetmap.org`. Destination à la Bastille : `opendata.paris.fr`,
+  `postpass.geofabrik.de`, `router.project-osrm.org`, le serveur Supabase et
+  `tile.openstreetmap.org`. Aucun autre hôte, aucune police chargée chez un
+  tiers.
+- **[V]** `test/data_minimization_test.dart` verrouille ces arrondis pour la
+  recherche, Postpass, Los Angeles, Paris Data, l'itinéraire, les temps de
+  conduite et la communauté. Il ne couvre pas les flux des villes en direct.
+- Non vérifié : aucune capture du trafic réseau d'un iPhone ou d'un Android ;
+  la durée de conservation des journaux chez Komoot (Photon), Geofabrik
+  (Postpass), le LADOT, les villes en direct et MobiData BW.
+
+### 0.4 Limites d'usage de Photon et de Postpass
+
+Pages lues le 22/12/2026 [S].
+
+- **Photon** (`https://github.com/komoot/photon`) : le serveur public est
+  offert pour des recherches « very occasional » ; pour le reste, la page
+  demande d'installer sa propre instance. Aucune garantie de disponibilité.
+- **Postpass** (`https://postpass.geofabrik.de/`) : gratuit, « au mieux », sans
+  garantie ni contrat ; l'accès peut être retiré à tout moment. La page demande
+  de ne pas envoyer de requêtes en parallèle, de garder les réponses en cache
+  et de s'identifier par le `User-Agent`. Une app appelée à devenir populaire
+  ne doit s'en servir que pour le développement et les essais. L'app garde
+  chaque zone 24 h en mémoire et n'envoie qu'une requête à la fois.
+- Aucune des deux pages ne publie de déclaration de confidentialité ni de
+  durée de conservation des journaux.
+- **Conséquence** : ces deux serveurs conviennent à un usage personnel ou à des
+  essais. Une diffusion publique demande des instances propres ou sous
+  contrat, à indiquer par `PHOTON_SEARCH_URL` et `POSTPASS_URL` : voir § 8.1.
+
+---
+
+## 0 bis. Mise à jour 1.4.0 (13 novembre 2026, soir)
+
+La suite de ce document décrit la 1.3.0 ; ses numéros de ligne datent de ce
+relevé. La 1.4.0 ne contactait **aucun nouvel hôte**. Ce qui changeait :
 
 | Sujet | Ce qui change | Ce qui sort de l'appareil |
 |---|---|---|
@@ -89,13 +166,15 @@ seulement leur lecture sur une réponse réelle enregistrée.
 
 | # | Destinataire (hôte) | Ce qui part | Quand | Précision |
 |---|---|---|---|---|
-| 1 | IGN — `data.geopf.fr` | texte de recherche | à chaque saisie stabilisée de 3 caractères ou plus | texte complet (200 caractères au plus) |
-| 2 | Overpass — `overpass-api.de` | coordonnées de la destination, rayon 400 m | au choix d'une destination | 4 décimales, environ 11 m |
-| 3 | Paris Data — `opendata.paris.fr` | coordonnées de la destination, rayons 250 à 1 200 m | au choix d'une destination (10 jeux) | 4 décimales, environ 11 m |
-| 4 | OSRM — `router.project-osrm.org` | point de départ, points de passage, destination | aperçu, départ du guidage, recalcul | 5 décimales, environ 1 m |
+| 1 | IGN — `data.geopf.fr` | texte de recherche, point de voisinage | à chaque saisie stabilisée de 3 caractères ou plus, en France | texte complet (200 caractères au plus) ; point au dixième de degré, environ 11 km (à Paris : centre de la ville) |
+| 1 bis | Photon — `photon.komoot.io` | texte de recherche, point de voisinage | même geste, quand le lieu cherché est ou semble être hors de France | comme l'IGN |
+| 2 | Postpass — `postpass.geofabrik.de` | coordonnées de la destination, carrés de 450 et 1 000 m | au choix d'une destination ; recherche de secours | 4 décimales, environ 11 m ; en secours, les mots saisis et le centre de la ville |
+| 3 | Paris Data — `opendata.paris.fr` | coordonnées de la destination, rayons 250 à 1 200 m | au choix d'une destination à Paris | 4 décimales, environ 11 m |
+| 3 bis | Villes en direct — `data.lacity.org`, `data.nantesmetropole.fr`, `data.strasbourg.eu`, `data.stad.gent`, `api.data.gov.hk`, `api.mobidata-bw.de` | coordonnées de la destination, rayons 450 à 1 500 m | au choix d'une destination dans leur zone, puis toutes les 2 min tant que l'état est affiché (30 fois au plus) | 4 décimales, environ 11 m |
+| 4 | OSRM — `router.project-osrm.org` | point de départ, points de passage, destination ; pour les temps de conduite, destination et rues seulement | au choix d'une destination (temps entre rues), aperçu, départ du guidage, recalcul | 5 décimales, environ 1 m |
 | 5 | OpenFreeMap — `tiles.openfreemap.org` | numéros des tuiles affichées | affichage de la carte (iOS, Android) | tuile d'environ 1,6 km au plus fin |
 | 6 | OpenStreetMap — `tile.openstreetmap.org` | numéros des tuiles affichées | carte de repli (web, démarrage, panne) | tuile d'environ 50 m au plus fin |
-| 7 | Supabase — `xkhsvwqzuzmrvdrghshv.supabase.co` (lecture) | rectangle autour de la destination | au choix d'une destination, puis toutes les 20 s tant que le service répond | rectangle calé sur une grille de 0,001° ; voir § 2.8 |
+| 7 | Supabase — `xkhsvwqzuzmrvdrghshv.supabase.co` (lecture) | rectangle autour de la destination | au choix d'une destination **à Paris**, puis toutes les 20 s tant que le service répond | rectangle calé sur une grille de 0,001° ; voir § 2.8 |
 | 8 | Supabase — même hôte (écriture) | type d'événement, zone arrondie, jeton d'installation | seulement si le service répond **et** si l'utilisateur choisit « Partager la zone » | 3 décimales (cellule d'environ 111 m × 73 m) |
 | 9 | App de cartes du téléphone | position de la voiture garée, ou destination | seulement au toucher de « Y aller à pied » ou de « Destination à … » (fiche de la voiture garée) | 6 décimales |
 | 10 | Navigateur | adresse ouverte | à la demande (liens) | — |
@@ -115,14 +194,17 @@ Ce qui **ne part jamais** [V] :
 - le contenu de la synthèse vocale.
 
 Un test du dépôt verrouille les arrondis et l'arrêt de l'interrogation
-communautaire : `test/data_minimization_test.dart`, 6 tests, tous verts le
-13/11/2026 [O].
+communautaire : `test/data_minimization_test.dart`, tous les tests verts le
+22/12/2026 [O].
 
 ---
 
 ## 2. Service par service
 
 ### 2.1 Recherche d'adresses — IGN Géoplateforme
+
+> Changé en 1.5.0 : toute la France, voisinage arrondi au dixième de degré ;
+> Photon répond pour le reste du monde. Voir § 0.1.
 
 - **Hôte** : `https://data.geopf.fr/geocodage/search` [V] `lib/config.dart`,
   `geocodingSearchUrl` (l. 38-41).
@@ -143,6 +225,9 @@ communautaire : `test/data_minimization_test.dart`, 6 tests, tous verts le
   journaux : **non trouvé à la source**.
 
 ### 2.2 Rues — API Overpass (OpenStreetMap)
+
+> Remplacé en 1.5.0 par Postpass. Ce paragraphe ne vaut plus que pour un build
+> où `OVERPASS_URL` est renseigné. Voir § 0.1.
 
 - **Hôte** : `https://overpass-api.de/api/interpreter` [V] `lib/config.dart`,
   `overpassUrl` (l. 45-48). Aucun second hôte sans configuration explicite
@@ -204,6 +289,9 @@ communautaire : `test/data_minimization_test.dart`, 6 tests, tous verts le
   l. 1008 ; `lib/services/parking_timer_store.dart`, champ `tariff`) [V].
 
 ### 2.5 Itinéraire — OSRM
+
+> Complété en 1.5.0 par les temps de conduite entre rues, sans la position de
+> l'utilisateur. Voir § 0.1.
 
 - **Hôte** : `https://router.project-osrm.org/route/v1/driving` [V]
   `lib/config.dart`, `osrmDrivingBaseUrl` (l. 55-58). Ce nom est un alias de
@@ -459,7 +547,11 @@ système et de la voix installée [H].
 | iOS | notifications (alerte et son), demandées au premier réglage d'une fin de ticket. **Notifications locales** : programmées sur l'appareil, aucun enregistrement aux notifications distantes, aucun fichier de droits. | `ios/Runner/AppDelegate.swift`, `ParkingReminders` (l. 44, 62) ; `lib/services/parking_reminder_service.dart`, l. 37-39 |
 | Android | `INTERNET`, `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`. Pas de position en arrière-plan. Les rappels n'y existent pas : seul le compte à rebours dans l'app. | `android/app/src/main/AndroidManifest.xml`, l. 2-4 |
 
-Texte affiché par iOS pour la position [V] : « ParkRadar utilise votre
+> Changé en 1.5.0 : le texte affiché par iOS cite aussi la recherche, et la
+> dernière position connue est relue à l'ouverture si elle est déjà autorisée.
+> Voir § 0.2 et `ios/Runner/Info.plist`.
+
+Texte affiché par iOS pour la position en 1.3.0 [V] : « ParkRadar utilise votre
 position pour calculer votre itinéraire et vous guider : elle est transmise,
 arrondie au mètre, au service d'itinéraire. Elle n'est partagée avec la
 communauté, sous forme de zone approximative, que si vous le choisissez. » Il
@@ -577,13 +669,14 @@ FOSSGIS, Overpass, et le lien « fix the map ».
    sans la communauté (§ 8.2, point 2). Dans les deux cas, **fermer l'ancienne
    table `parking_events`**, qui répond encore en lecture anonyme (§ 3.2).
 2. **Journaux des tiers** : durée de conservation non documentée pour l'IGN,
-   Opendatasoft, la fondation OpenStreetMap et Supabase ; déclaration de
-   FOSSGIS à lire à la main (§ 7.1).
+   Opendatasoft, la fondation OpenStreetMap, Supabase et, depuis la 1.5.0,
+   Komoot (Photon), Geofabrik (Postpass) et les villes en direct ; déclaration
+   de FOSSGIS à lire à la main (§ 7.1).
 3. **Services publics sans contrat** : serveur d'itinéraire (« One request per
    second max », « no heavy usage », requêtes journalisées), tuiles de repli
-   (blocage possible sans préavis), instance publique Overpass (« only running
-   your own instance sustainably serves your mission »). Prévoir un
-   fournisseur sous contrat ou une instance propre avant une diffusion large.
+   (blocage possible sans préavis), Photon et Postpass (usage occasionnel ou
+   essais seulement : § 0.4). Prévoir un fournisseur sous contrat ou des
+   instances propres avant une diffusion large.
 4. **Nom** : une app « Park Radar - … » existe déjà sur l'App Store coréen
    (identifiant 6744231809, trouvée par recherche web) ; vérifier la
    disponibilité de « ParkRadar » dans App Store Connect.

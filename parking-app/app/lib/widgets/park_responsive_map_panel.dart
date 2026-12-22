@@ -6,22 +6,34 @@ enum ParkMapPanelPlacement { bottom, side }
 
 /// Surface adaptative pour le contenu détaillé d'une carte.
 ///
-/// Sur téléphone, elle reste bornée en hauteur au bas de la carte. Sur grand
-/// écran ou téléphone en paysage, elle devient un panneau latéral de 420 px.
-/// Le parent peut remplacer cette présentation par une
-/// [DraggableScrollableSheet] tout en réutilisant [ParkMapPanelSurface].
+/// Sur téléphone, elle reste bornée en hauteur au bas de la carte, et peut se
+/// baisser pour la dégager. Sur grand écran ou téléphone en paysage, elle
+/// devient un panneau latéral de 420 px.
 class ParkResponsiveMapPanel extends StatelessWidget {
   const ParkResponsiveMapPanel({
     super.key,
     required this.child,
-    this.scrollController,
     this.sideAlignment = Alignment.centerLeft,
     this.aboveSheet,
+    this.expanded = true,
+    this.onExpandedChanged,
+    this.sheetKey,
   });
 
+  /// Contenu de la fiche, en général un [ParkSheetContent].
   final Widget child;
-  final ScrollController? scrollController;
+
+  /// Clé posée sur la fiche elle-même, pour mesurer ce qu'elle recouvre.
+  final Key? sheetKey;
   final Alignment sideAlignment;
+
+  /// Fiche déployée, ou baissée pour laisser voir la carte. Sans effet en
+  /// présentation latérale, où rien n'est caché.
+  final bool expanded;
+
+  /// Appelé quand on touche ou tire la poignée. Null : la fiche ne se baisse
+  /// pas, et sa poignée n'est qu'un repère visuel.
+  final ValueChanged<bool>? onExpandedChanged;
 
   /// Élément flottant rendu au-dessus de la feuille basse, aligné à gauche
   /// (ex. attribution cartographique). Ignoré en présentation latérale.
@@ -36,8 +48,10 @@ class ParkResponsiveMapPanel extends StatelessWidget {
             ? ParkMapPanelPlacement.side
             : ParkMapPanelPlacement.bottom;
         final panel = ParkMapPanelSurface(
+          key: sheetKey,
           placement: placement,
-          scrollController: scrollController,
+          expanded: expanded,
+          onExpandedChanged: onExpandedChanged,
           child: child,
         );
 
@@ -92,27 +106,104 @@ class ParkResponsiveMapPanel extends StatelessWidget {
   }
 }
 
-/// Surface scrollable et thémée, réutilisable dans un panneau latéral ou une
-/// `DraggableScrollableSheet`.
-class ParkMapPanelSurface extends StatelessWidget {
+/// Dit à [ParkSheetContent] si la fiche qui le porte est déployée.
+class _SheetScope extends InheritedWidget {
+  const _SheetScope({required this.expanded, required super.child});
+
+  final bool expanded;
+
+  static bool expandedOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_SheetScope>()?.expanded ??
+      true;
+
+  @override
+  bool updateShouldNotify(_SheetScope oldWidget) =>
+      expanded != oldWidget.expanded;
+}
+
+/// Surface thémée d'une fiche posée sur la carte, avec sa poignée.
+class ParkMapPanelSurface extends StatefulWidget {
   const ParkMapPanelSurface({
     super.key,
     required this.child,
     this.placement = ParkMapPanelPlacement.bottom,
-    this.scrollController,
+    this.expanded = true,
+    this.onExpandedChanged,
   });
 
   final Widget child;
   final ParkMapPanelPlacement placement;
-  final ScrollController? scrollController;
+  final bool expanded;
+  final ValueChanged<bool>? onExpandedChanged;
+
+  @override
+  State<ParkMapPanelSurface> createState() => _ParkMapPanelSurfaceState();
+}
+
+class _ParkMapPanelSurfaceState extends State<ParkMapPanelSurface> {
+  /// Course du doigt au-delà de laquelle la fiche change d'état.
+  static const double _dragThreshold = 28;
+
+  double _dragged = 0;
+
+  bool get _canMove =>
+      widget.onExpandedChanged != null &&
+      widget.placement == ParkMapPanelPlacement.bottom;
+
+  void _setExpanded(bool expanded) {
+    if (_canMove && expanded != widget.expanded) {
+      widget.onExpandedChanged!(expanded);
+    }
+  }
+
+  void _onDragEnd(DragEndDetails details) {
+    final velocity = details.primaryVelocity ?? 0;
+    if (_dragged > _dragThreshold || velocity > 400) {
+      _setExpanded(false);
+    } else if (_dragged < -_dragThreshold || velocity < -400) {
+      _setExpanded(true);
+    }
+  }
+
+  /// Tirer vers le bas une liste déjà en haut baisse la fiche, comme dans
+  /// les applications de cartes.
+  bool _onScroll(ScrollNotification notification) {
+    if (notification.metrics.axis != Axis.vertical) return false;
+    final pulled = switch (notification) {
+      // iOS : la liste dépasse son début sous le doigt.
+      ScrollUpdateNotification(:final metrics, :final dragDetails?)
+          when dragDetails.delta.dy > 0 =>
+        metrics.minScrollExtent - metrics.pixels,
+      // Android, web : elle s'arrête net et signale le dépassement.
+      OverscrollNotification(:final overscroll, dragDetails: _?) =>
+        overscroll < -8 ? _dragThreshold + 1 : 0.0,
+      _ => 0.0,
+    };
+    if (pulled > _dragThreshold) _setExpanded(false);
+    return false;
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
-    final isBottom = placement == ParkMapPanelPlacement.bottom;
+    final isBottom = widget.placement == ParkMapPanelPlacement.bottom;
     final borderRadius = isBottom ? ParkRadarRadii.sheet : ParkRadarRadii.panel;
+    final expanded = !isBottom || widget.expanded;
+
+    Widget content = _SheetScope(expanded: expanded, child: widget.child);
+    if (_canMove) {
+      content = GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onVerticalDragStart: (_) => _dragged = 0,
+        onVerticalDragUpdate: (details) => _dragged += details.delta.dy,
+        onVerticalDragEnd: _onDragEnd,
+        child: NotificationListener<ScrollNotification>(
+          onNotification: _onScroll,
+          child: content,
+        ),
+      );
+    }
 
     return Container(
       decoration: BoxDecoration(
@@ -152,35 +243,164 @@ class ParkMapPanelSurface extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (isBottom)
-                Padding(
-                  padding: const EdgeInsets.only(top: ParkRadarSpacing.xs),
-                  child: Container(
-                    width: ParkRadarSizes.grabHandleWidth,
-                    height: ParkRadarSizes.grabHandleHeight,
-                    decoration: BoxDecoration(
-                      color: scheme.outlineVariant.withValues(
-                        alpha: isDark ? 0.9 : 0.8,
-                      ),
-                      borderRadius: ParkRadarRadii.pill,
-                    ),
-                  ),
-                ),
-              Flexible(
-                child: SingleChildScrollView(
-                  controller: scrollController,
-                  padding: const EdgeInsets.fromLTRB(
-                    ParkRadarSpacing.md,
-                    ParkRadarSpacing.sm,
-                    ParkRadarSpacing.md,
-                    ParkRadarSpacing.md,
-                  ),
-                  child: child,
-                ),
-              ),
+                _GrabHandle(
+                  expanded: widget.expanded,
+                  onToggle: _canMove
+                      ? () => _setExpanded(!widget.expanded)
+                      : null,
+                )
+              else
+                const SizedBox(height: ParkRadarSpacing.sm),
+              Flexible(child: content),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Poignée de la fiche : la toucher la baisse ou la relève.
+class _GrabHandle extends StatelessWidget {
+  const _GrabHandle({required this.expanded, required this.onToggle});
+
+  final bool expanded;
+  final VoidCallback? onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final bar = Container(
+      width: ParkRadarSizes.grabHandleWidth,
+      height: ParkRadarSizes.grabHandleHeight,
+      decoration: BoxDecoration(
+        color: theme.colorScheme.outlineVariant.withValues(
+          alpha: theme.brightness == Brightness.dark ? 0.9 : 0.8,
+        ),
+        borderRadius: ParkRadarRadii.pill,
+      ),
+    );
+    if (onToggle == null) {
+      return Padding(
+        padding: const EdgeInsets.only(top: ParkRadarSpacing.xs),
+        child: bar,
+      );
+    }
+    return Semantics(
+      button: true,
+      label: expanded ? 'Réduire la fiche' : 'Agrandir la fiche',
+      child: GestureDetector(
+        key: const Key('sheet-handle'),
+        behavior: HitTestBehavior.opaque,
+        onTap: onToggle,
+        // Toute la largeur répond, et un peu plus haut que la barre.
+        child: SizedBox(
+          width: double.infinity,
+          height: 22,
+          child: Center(child: bar),
+        ),
+      ),
+    );
+  }
+}
+
+/// Contenu d'une fiche : titre et actions restent en vue, le reste défile.
+/// Fiche baissée, seuls le titre et les actions sont montrés.
+///
+/// Texte très agrandi, écran bas ou clavier ouvert : un titre figé ne
+/// laisserait plus de place au reste. Il défile alors avec lui.
+class ParkSheetContent extends StatelessWidget {
+  const ParkSheetContent({
+    super.key,
+    this.header,
+    required this.body,
+    this.footer,
+  });
+
+  final Widget? header;
+  final Widget body;
+  final Widget? footer;
+
+  static const _side = EdgeInsets.symmetric(horizontal: ParkRadarSpacing.md);
+
+  /// Hauteur de fiche à partir de laquelle un titre figé laisse voir au moins
+  /// une ligne du reste.
+  static const double _fixedHeaderMinHeight = 250;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => _content(
+      context,
+      isHeaderFixed:
+          !ParkRadarBreakpoints.usesLargeText(context) &&
+          constraints.maxHeight >= _fixedHeaderMinHeight,
+    ),
+  );
+
+  Widget _content(BuildContext context, {required bool isHeaderFixed}) {
+    final expanded = _SheetScope.expandedOf(context);
+    final header = this.header;
+    final footer = this.footer;
+    final isHeaderScrolling = header != null && !isHeaderFixed;
+    final scrollable = SingleChildScrollView(
+      primary: false,
+      padding: EdgeInsets.fromLTRB(
+        ParkRadarSpacing.md,
+        header == null ? ParkRadarSpacing.sm : 0,
+        ParkRadarSpacing.md,
+        footer == null ? ParkRadarSpacing.md : ParkRadarSpacing.xs,
+      ),
+      child: isHeaderScrolling
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                header,
+                if (expanded) ...[const SizedBox(height: 10), body],
+              ],
+            )
+          : body,
+    );
+    if (header == null && footer == null) return scrollable;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (header != null && isHeaderFixed)
+          Padding(
+            padding: _side.copyWith(top: ParkRadarSpacing.xxs, bottom: 10),
+            child: header,
+          ),
+        if (isHeaderScrolling)
+          Flexible(child: scrollable)
+        else
+          Flexible(
+            child: ClipRect(
+              child: AnimatedAlign(
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : ParkRadarMotion.panel,
+                curve: ParkRadarMotion.enter,
+                alignment: Alignment.topCenter,
+                heightFactor: expanded ? 1 : 0,
+                child: ExcludeFocus(
+                  excluding: !expanded,
+                  child: ExcludeSemantics(
+                    excluding: !expanded,
+                    child: scrollable,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        if (footer != null)
+          Padding(
+            padding: _side.copyWith(
+              top: ParkRadarSpacing.xs,
+              bottom: ParkRadarSpacing.sm,
+            ),
+            child: footer,
+          ),
+      ],
     );
   }
 }

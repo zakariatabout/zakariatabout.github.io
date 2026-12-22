@@ -6,7 +6,7 @@ import '../design_system/design_system.dart';
 ///
 /// Quatre idées, pas une de plus : ce que fait l'app, comment elle guide, ce
 /// qu'elle ne promet pas, et ce qu'elle fait de la position. Le ton est
-/// celui du reste de l'app : des estimations, jamais une garantie.
+/// celui du reste de l'app : des indications, jamais une garantie.
 class ParkOnboardingSheet extends StatelessWidget {
   const ParkOnboardingSheet({super.key, required this.onStart, this.onAbout});
 
@@ -21,30 +21,32 @@ class ParkOnboardingSheet extends StatelessWidget {
       icon: Icons.search,
       title: 'Dites où vous allez',
       body:
-          'ParkRadar repère, près de votre destination, les rues où une '
-          'place est la plus probable, et vous indique le tarif du quartier.',
+          'Une adresse, dans n’importe quelle ville : ParkRadar montre les '
+          'rues où se garer et leurs règles, les parkings et leurs prix, les '
+          'bornes de recharge.',
     ),
     (
       icon: Icons.navigation,
       title: 'Laissez-vous guider',
       body:
-          'Un guidage vocal vous mène de rue en rue, puis vers un parking '
-          'couvert si la voirie ne donne rien.',
+          'Un guidage vocal vous mène de rue en rue, puis vers un parking si '
+          'la rue ne donne rien.',
     ),
     (
       icon: Icons.info_outline,
-      title: 'Des estimations, pas des garanties',
+      title: 'Des indications, pas des garanties',
       body:
-          'Aucune place n’est réservée ni vérifiée en direct. La '
-          'signalisation sur place prévaut toujours.',
+          'Les villes ne publient pas toutes les mêmes données : ParkRadar '
+          'dit ce qu’il sait, et ce qu’il ne sait pas. Aucune place n’est '
+          'réservée, et le panneau sur place prévaut toujours.',
     ),
     (
       icon: Icons.lock_outline,
-      title: 'Vos données restent chez vous',
+      title: 'Sans compte ni publicité',
       body:
-          'Pas de compte, pas de publicité. Votre position sert à vous '
-          'situer et à vous guider ; vos lieux et votre stationnement sont '
-          'gardés sur cet appareil.',
+          'Vos lieux et votre stationnement sont gardés sur cet appareil. '
+          'Votre position sert à vous situer et à vous guider ; elle part '
+          'arrondie vers les services qui répondent.',
     ),
   ];
 
@@ -75,7 +77,7 @@ class ParkOnboardingSheet extends StatelessWidget {
               ),
               const SizedBox(height: ParkRadarSpacing.xxs),
               Text(
-                'Chercher une place à Paris, sans tourner au hasard.',
+                'Se garer en ville, sans tourner au hasard.',
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),

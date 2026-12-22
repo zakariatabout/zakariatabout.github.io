@@ -23,17 +23,22 @@ faut `git`, `cmake` et `python3`.
 
 Le projet utilise par défaut :
 
-- IGN Géoplateforme pour la recherche d'adresses et de lieux parisiens ;
-- Overpass/OpenStreetMap pour les rues ;
-- Paris Data pour un garde-fou conservateur sur les régimes en voirie ;
-- OSRM pour les itinéraires ;
+- Photon (OpenStreetMap) pour la recherche de lieux dans le monde entier, IGN
+  Géoplateforme pour les adresses en France, et un annuaire embarqué de 7 239
+  villes qui répond sans réseau ;
+- Postpass (OpenStreetMap interrogé en SQL) pour les rues, leurs règles de
+  stationnement, les parkings et les bornes ;
+- Paris Data et LADOT (Los Angeles) pour les inventaires officiels de voirie ;
+- les flux ouverts des villes qui publient les places libres de leurs
+  parkings (liste dans `lib/services/world_city_data_service.dart`) ;
+- OSRM pour les itinéraires et les temps de conduite entre rues ;
 - Supabase pour des signalements communautaires agrégés et interrogés par
   polling.
 
 Ces services et le fond de carte peuvent être remplacés par `dart-define`,
-notamment `GEOCODING_SEARCH_URL`, `PARIS_DATA_BASE_URL`, `OVERPASS_URL`,
-`OVERPASS_FALLBACK_URL`, `OSRM_DRIVING_BASE_URL`, `MAP_TILE_URL_TEMPLATE` et
-`MAP_TILE_ATTRIBUTION`. Voir la liste complète dans
+notamment `PHOTON_SEARCH_URL`, `GEOCODING_SEARCH_URL`, `POSTPASS_URL`,
+`OVERPASS_URL`, `PARIS_DATA_BASE_URL`, `OSRM_DRIVING_BASE_URL`,
+`MAP_TILE_URL_TEMPLATE` et `MAP_TILE_ATTRIBUTION`. Voir la liste complète dans
 [`lib/config.dart`](lib/config.dart).
 
 ## Contrats produit à préserver

@@ -26,10 +26,10 @@ class ParkNavBottomBar extends StatelessWidget {
     this.onTertiary,
   });
 
-  /// « 18h42 », ou null tant qu'aucune position n'a été reçue.
+  /// « 18 h 42 », ou null tant qu'aucune position n'a été reçue.
   final String? etaLabel;
 
-  /// « 6 min · 2.4 km ».
+  /// « 6 min · 2,4 km ».
   final String? remainingLabel;
   final VoidCallback onStop;
   final VoidCallback onToggleMute;
@@ -39,7 +39,8 @@ class ParkNavBottomBar extends StatelessWidget {
   final VoidCallback? onPrimary;
   final bool primaryBusy;
 
-  /// Ligne d'aide au-dessus de l'action (« Visez Rue X »), ou null.
+  /// Ligne d'aide au-dessus de l'action (« Gratuit · 3 min à pied »), ou
+  /// null.
   final String? caption;
   final String? secondaryLabel;
   final VoidCallback? onSecondary;
@@ -114,7 +115,7 @@ class ParkNavBottomBar extends StatelessWidget {
           const SizedBox(height: ParkRadarSpacing.xs),
           Text(
             caption!,
-            maxLines: 1,
+            maxLines: 2,
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
             style: const TextStyle(
