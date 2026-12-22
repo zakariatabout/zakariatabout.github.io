@@ -1,5 +1,6 @@
+import '../models/parking_spot.dart';
 import '../models/street_segment.dart';
-import 'paris_parking_service.dart';
+import 'curb_rules.dart';
 
 enum VehicleKind { car, motorcycle, bicycle, coach }
 
@@ -33,7 +34,10 @@ class SegmentEligibility {
   bool get canRecommend => status == EligibilityStatus.eligible;
 }
 
-/// Rapproche les unités candidates de l'inventaire des régimes Paris Data.
+/// Dit quels emplacements conviennent au véhicule de l'utilisateur.
+///
+/// À Paris, rapproche les unités candidates de l'inventaire Paris Data ;
+/// ailleurs, [assessRules] lit les règles propres à chaque emplacement.
 ///
 /// Cette jointure locale est volontairement conservative : l'absence de
 /// donnée devient `unknown`, jamais une autorisation implicite. Le futur
@@ -104,6 +108,21 @@ class ParkingEligibilityService {
     StreetSegment segment,
     Iterable<ParkingSpot> spots,
     ParkingUserProfile profile,
+  ) => _assess(segment, spots, _bySourceKey(spots), profile);
+
+  Map<String, ParkingSpot> _bySourceKey(Iterable<ParkingSpot> spots) {
+    final result = <String, ParkingSpot>{};
+    for (final spot in spots) {
+      result.putIfAbsent(_spotSourceKey(spot), () => spot);
+    }
+    return result;
+  }
+
+  SegmentEligibility _assess(
+    StreetSegment segment,
+    Iterable<ParkingSpot> spots,
+    Map<String, ParkingSpot> bySourceKey,
+    ParkingUserProfile profile,
   ) {
     if (segment.parkingForbidden || segment.parkingSides == 0) {
       return const SegmentEligibility(
@@ -121,12 +140,9 @@ class ParkingEligibilityService {
       // Les unités créées depuis Paris Data restent liées à leur propre
       // régime. Un emplacement deux-roues ou livraison ne doit jamais hériter
       // du régime payant d'un voisin situé à quelques mètres.
-      for (final spot in spots) {
-        if (_spotSourceKey(spot) == sourceKey) {
-          matched.add(spot);
-          nearest = 0;
-          break;
-        }
+      if (bySourceKey[sourceKey] case final spot?) {
+        matched.add(spot);
+        nearest = 0;
       }
     } else {
       // Compatibilité pour d'éventuels segments externes : la proximité reste
@@ -184,11 +200,90 @@ class ParkingEligibilityService {
     Iterable<ParkingSpot> spots,
     ParkingUserProfile profile,
   ) {
+    final bySourceKey = _bySourceKey(spots);
     return {
       for (final segment in segments)
-        segment.id: assess(segment, spots, profile),
+        segment.id: _assess(segment, spots, bySourceKey, profile),
     };
   }
+
+  /// Une règle qui change dans moins d'une heure ne laisse pas le temps de
+  /// se garer : l'emplacement n'est pas conseillé.
+  static const Duration _minimumStay = Duration(minutes: 60);
+
+  /// Durée maximale trop courte pour quelqu'un qui cherche à se garer.
+  static const int _shortestUsefulStayMinutes = 30;
+
+  /// Peut-on conseiller [spot] à une arrivée à l'heure murale [arrival] ?
+  ///
+  /// Pour les lieux où chaque emplacement porte ses propres règles. Tout doute
+  /// écarte l'emplacement : règle illisible, heure du lieu inconnue alors que
+  /// la règle dépend de l'heure, changement proche.
+  SegmentEligibility assessRules(
+    ParkingSpot spot,
+    ParkingUserProfile profile,
+    DateTime? arrival,
+  ) {
+    SegmentEligibility verdict(EligibilityStatus status, String reason) =>
+        SegmentEligibility(
+          status: status,
+          regimes: {spot.regime},
+          reason: reason,
+          nearestDataMeters: 0,
+        );
+
+    if (profile.vehicleKind == VehicleKind.motorcycle) {
+      return spot.regime == ParkingRegime.moto
+          ? verdict(EligibilityStatus.eligible, 'Emplacement deux-roues')
+          : verdict(EligibilityStatus.unknown, 'Règle deux-roues non publiée');
+    }
+    if (profile.vehicleKind != VehicleKind.car) {
+      return verdict(EligibilityStatus.unknown, 'Véhicule non pris en charge');
+    }
+    if (spot.regime == ParkingRegime.moto ||
+        spot.regime == ParkingRegime.interdit) {
+      return verdict(EligibilityStatus.ineligible, 'Interdit aux voitures');
+    }
+    if (spot.regime == ParkingRegime.handicap && !profile.hasPmrPermit) {
+      return verdict(EligibilityStatus.ineligible, 'Réservé PMR');
+    }
+    final rules = spot.rules;
+    if (rules == null) {
+      return verdict(EligibilityStatus.unknown, 'Règle non publiée');
+    }
+    final timed = [rules.restriction, rules.access];
+    if (timed.any((value) => value.hasOpaqueClause) ||
+        (arrival == null && timed.any((value) => value.clauses.isNotEmpty))) {
+      return verdict(EligibilityStatus.unknown, 'Règle à lire sur place');
+    }
+    final answer = rules.at(arrival);
+    if (!_mayPark(answer.permission)) {
+      return verdict(EligibilityStatus.ineligible, 'Interdit à cette heure');
+    }
+    final until = answer.until;
+    final next = answer.next;
+    if (arrival != null &&
+        until != null &&
+        next != null &&
+        !_mayPark(next) &&
+        until.difference(arrival) < _minimumStay) {
+      return verdict(EligibilityStatus.ineligible, 'Interdit d’ici une heure');
+    }
+    final limit = CurbRules.maxStayMinutes(
+      arrival == null ? rules.maxStay.base : rules.maxStay.at(arrival),
+    );
+    if (limit != null && limit < _shortestUsefulStayMinutes) {
+      return verdict(EligibilityStatus.ineligible, 'Arrêt trop court');
+    }
+    return verdict(EligibilityStatus.eligible, 'Stationnement permis');
+  }
+
+  static bool _mayPark(CurbPermission permission) => switch (permission) {
+    CurbPermission.free ||
+    CurbPermission.paid ||
+    CurbPermission.allowed => true,
+    _ => false,
+  };
 
   List<ScoredSegment> applyToScores(
     Iterable<ScoredSegment> scores,

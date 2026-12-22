@@ -42,15 +42,27 @@ class AppConfig {
   static const String _legacyNominatimSearchUrl = String.fromEnvironment(
     'NOMINATIM_SEARCH_URL',
   );
-  static const String overpassUrl = String.fromEnvironment(
-    'OVERPASS_URL',
-    defaultValue: 'https://overpass-api.de/api/interpreter',
+
+  /// Base OpenStreetMap mondiale interrogée en SQL (Postpass, Geofabrik) :
+  /// rues, parkings et bornes autour d'une destination. Service public « au
+  /// mieux », prévu pour un usage modéré : pour une diffusion large, héberger
+  /// sa propre instance et la donner ici.
+  static const String postpassUrl = String.fromEnvironment(
+    'POSTPASS_URL',
+    defaultValue: 'https://postpass.geofabrik.de/api/interpreter',
   );
-  static const String overpassFallbackUrl = String.fromEnvironment(
-    'OVERPASS_FALLBACK_URL',
-    // Aucun second opérateur ne reçoit la destination sans configuration
-    // explicite. Injecter ici un service contractuel ou autohébergé.
-    defaultValue: '',
+
+  /// Instance Overpass contractuelle ou autohébergée : renseignée, elle
+  /// remplace Postpass. Vide par défaut — l'instance publique
+  /// overpass-api.de déconseille l'usage par des applications et répond
+  /// « saturée » aux heures chargées.
+  static const String overpassUrl = String.fromEnvironment('OVERPASS_URL');
+
+  /// Recherche mondiale de lieux (Photon, données OpenStreetMap). Usage
+  /// raisonnable seulement, même remarque que pour [postpassUrl].
+  static const String photonSearchUrl = String.fromEnvironment(
+    'PHOTON_SEARCH_URL',
+    defaultValue: 'https://photon.komoot.io/api/',
   );
   static const String osrmDrivingBaseUrl = String.fromEnvironment(
     'OSRM_DRIVING_BASE_URL',

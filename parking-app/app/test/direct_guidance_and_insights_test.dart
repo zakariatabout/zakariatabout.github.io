@@ -2,11 +2,11 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:parking_app/models/parking_spot.dart';
 import 'package:parking_app/controllers/parking_map_controller.dart';
 import 'package:parking_app/models/city_insights.dart';
 import 'package:parking_app/models/street_segment.dart';
 import 'package:parking_app/services/geocoding_service.dart';
-import 'package:parking_app/services/paris_parking_service.dart';
 import 'package:parking_app/services/routing_service.dart';
 
 const _paris = LatLng(48.8566, 2.3522);
@@ -270,12 +270,12 @@ void main() {
       },
     );
 
-    test('hors de Paris, aucune requête de quartier n’est émise', () async {
-      var calls = 0;
+    test('hors de Paris, les données de quartier se chargent aussi', () async {
+      final centers = <LatLng>[];
       final map = _controller(
-        fetchInsights: (_) async {
-          calls++;
-          return const CityInsights.empty();
+        fetchInsights: (center) async {
+          centers.add(center);
+          return const CityInsights(garages: [_garage]);
         },
       );
       addTearDown(map.dispose);
@@ -286,9 +286,10 @@ void main() {
           location: const LatLng(45.7640, 4.8357),
         ),
       );
+      await Future<void>.delayed(Duration.zero);
 
-      expect(calls, 0);
-      expect(map.state.insightsStatus, DataLayerStatus.idle);
+      expect(centers, [const LatLng(45.7640, 4.8357)]);
+      expect(map.state.insights!.garages, hasLength(1));
     });
 
     test('changer de destination repart sans les anciennes données', () async {

@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
+import '../models/parking_spot.dart';
 import '../config.dart';
 import '../controllers/parking_map_controller.dart';
 import '../design_system/design_system.dart';
@@ -29,7 +30,8 @@ import '../services/geocoding_service.dart';
 import '../services/haptics_service.dart';
 import '../services/location_service.dart';
 import '../services/map_camera_animator.dart';
-import '../services/overpass_service.dart';
+import '../services/los_angeles_meters_service.dart';
+import '../services/osm_area_service.dart';
 import '../services/paris_city_data_service.dart';
 import '../services/paris_parking_rules.dart';
 import '../services/paris_parking_service.dart';
@@ -43,9 +45,12 @@ import '../services/probability_engine.dart';
 import '../services/route_progress_tracker.dart';
 import '../services/routing_service.dart';
 import '../services/saved_places_store.dart';
+import '../services/place_context.dart';
 import '../services/search_outcome_store.dart';
 import '../services/street_names.dart';
+import '../services/street_rules_service.dart';
 import '../services/voice_guidance_service.dart';
+import '../services/world_city_data_service.dart';
 import '../widgets/park_curb_spots.dart';
 import '../widgets/park_about_sheet.dart';
 import '../widgets/park_insights.dart';
@@ -151,11 +156,13 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   bool _destinationOverParked = false;
 
   GeocodingService? _ownedGeocoding;
-  OverpassService? _ownedOverpass;
+  OsmAreaService? _ownedOsmArea;
   RoutingService? _ownedRouting;
   CommunityService? _ownedCommunity;
   ParisParkingService? _ownedParisParking;
+  LosAngelesMetersService? _ownedLosAngeles;
   ParisCityDataService? _ownedCityData;
+  WorldCityDataService? _ownedWorldData;
 
   StreamSubscription<LocationSample>? _positionSubscription;
   int _trackingGeneration = 0;
@@ -274,23 +281,37 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       _controller = injected;
     } else {
       final geocoding = _ownedGeocoding = GeocodingService();
-      final overpass = _ownedOverpass = OverpassService();
+      // Une seule lecture d'OpenStreetMap par destination : les règles de
+      // rue, les parkings et les bornes viennent de la même réponse.
+      final osmArea = _ownedOsmArea = OsmAreaService();
       final routing = _ownedRouting = RoutingService();
       final community = _ownedCommunity = CommunityService();
       final parisParking = _ownedParisParking = ParisParkingService();
+      final losAngeles = _ownedLosAngeles = LosAngelesMetersService();
+      final streetRules = StreetRulesService(
+        osmArea: osmArea,
+        paris: parisParking,
+        losAngeles: losAngeles,
+      );
       // Données de quartier : facultatives, donc délai court — une source
       // lente ne doit pas retenir la fiche de destination.
-      final cityData = _ownedCityData = ParisCityDataService(
+      final parisData = _ownedCityData = ParisCityDataService(
+        osmArea: osmArea,
         timeout: const Duration(seconds: 8),
+      );
+      final worldData = _ownedWorldData = WorldCityDataService(
+        osmArea: osmArea,
       );
 
       _controller = ParkingMapController(
         searchAddresses: geocoding.search,
-        fetchSegments: (center) => overpass.fetchSegments(center),
-        fetchSpots: (center) => parisParking.fetchSpotsOrThrow(center),
+        fetchSegments: streetRules.fetchStreets,
+        fetchSpots: streetRules.fetchSpots,
         fetchEvents: (center) => community.recentEventsNearOrThrow(center),
         fetchRoute: routing.route,
-        fetchInsights: cityData.fetchInsights,
+        fetchInsights: (center) => PlaceContext.of(center).isParis
+            ? parisData.fetchInsights(center)
+            : worldData.fetchInsights(center),
         reportEvent: (type, position) async {
           await community.reportOrThrow(type, position);
           return true;
@@ -342,11 +363,13 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     if (_ownsController) {
       _controller.dispose();
       _ownedGeocoding?.close();
-      _ownedOverpass?.close();
+      _ownedOsmArea?.close();
       _ownedRouting?.close();
       _ownedCommunity?.close();
       _ownedParisParking?.close();
+      _ownedLosAngeles?.close();
       _ownedCityData?.close();
+      _ownedWorldData?.close();
     }
     _mapController.dispose();
     _searchController.dispose();
@@ -746,7 +769,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   void _capturePendingSearch() {
     final state = _controller.state;
     final loop = state.loop;
-    if (loop == null) return;
+    // Sans estimation, il n'y a rien à confronter à l'issue.
+    if (loop == null || !loop.isEstimated) return;
     _pendingSearch = PendingSearchContext(
       startedAt: DateTime.now(),
       predictedProbability: loop.cumulativeProbability,
@@ -1969,7 +1993,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
 
   /// Emplacements à montrer sous le filtre courant.
   List<ParkingSpot> _visibleSpots(ParkingMapState state, DateTime now) => [
-    for (final spot in state.parisSpots)
+    for (final spot in state.curbSpots)
       if (curbSpotMatches(
         spot,
         _spotFilter,
@@ -1987,7 +2011,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final slot = now.millisecondsSinceEpoch ~/ (15 * 60 * 1000);
     final tariff = state.insights?.tariff;
     final key = (
-      state.parisSpots,
+      state.curbSpots,
       _spotFilter,
       _spotsCompact,
       _tariffVehicle,
@@ -2650,12 +2674,12 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     // est déjà garée : la colonne de boutons ne doit pas descendre sous la
     // fiche.
     final spotsAroundMe =
-        state.parisSpots.isEmpty &&
+        state.curbSpots.isEmpty &&
         state.destination == null &&
         state.parkedPosition == null &&
         state.phase == ParkingMapPhase.idle;
     final showLegalToggle =
-        (state.parisSpots.isNotEmpty || spotsAroundMe) &&
+        (state.curbSpots.isNotEmpty || spotsAroundMe) &&
         state.phase != ParkingMapPhase.preview &&
         !guiding;
     return Align(
@@ -3063,12 +3087,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   /// quart d'heure (le statut d'une place ne change qu'à heure fixe).
   Map<CurbSpotFilter, int> _spotCounts(ParkingMapState state, DateTime now) {
     final slot = now.millisecondsSinceEpoch ~/ (15 * 60 * 1000);
-    final key = (
-      state.parisSpots,
-      _tariffVehicle,
-      _settings.hasPmrPermit,
-      slot,
-    );
+    final key = (state.curbSpots, _tariffVehicle, _settings.hasPmrPermit, slot);
     final previous = _memoSpotCountsKey;
     if (previous == null ||
         !identical(previous.$1, key.$1) ||
@@ -3078,7 +3097,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       _memoSpotCounts = {
         for (final filter in CurbSpotFilter.values)
           filter: curbSpotPlaces(
-            state.parisSpots.where(
+            state.curbSpots.where(
               (spot) => curbSpotMatches(
                 spot,
                 filter,
@@ -3122,7 +3141,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       // Carte « Places » : un résumé court, pour laisser la carte visible.
       _
           when _layerMode(state) == _MapLayerMode.legal &&
-              state.parisSpots.isNotEmpty =>
+              state.curbSpots.isNotEmpty =>
         ('spots', _buildSpotsPanel(state)),
       _ when state.parkedPosition != null && !_destinationOverParked => (
         'parked',
@@ -3355,7 +3374,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     );
     if (!mounted) return;
     final state = _controller.state;
-    if (state.parisSpots.isEmpty) {
+    if (state.curbSpots.isEmpty) {
       _showSnack('Aucun emplacement publié autour de vous pour le moment.');
       return;
     }
@@ -3661,7 +3680,10 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '${difficulty.label} · ${difficulty.expectedTimeLabel}',
+                    difficulty == null
+                        ? '${loop.places} places permises'
+                        : '${difficulty.label} · '
+                              '${difficulty.expectedTimeLabel}',
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                   const SizedBox(height: ParkRadarSpacing.xxs),
@@ -3888,7 +3910,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final age = state.legalDataAgeAt(DateTime.now());
     final coverage = (state.legalDataTimestampCoverage * 100).round();
     final detail = age == null
-        ? state.parisSpots.isEmpty
+        ? state.curbSpots.isEmpty
               ? 'source métier absente'
               : 'date source incomplète · $coverage % horodaté'
         : 'source métier ${_formatDataAge(age)}';
@@ -3924,7 +3946,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final eligible = state.eligibility.values
         .where((item) => item.status == EligibilityStatus.eligible)
         .length;
-    final regimes = state.parisSpots.map((spot) => spot.regime.label).toSet();
+    final regimes = state.curbSpots.map((spot) => spot.regime.label).toSet();
     final regimeText = regimes.take(5).join(', ');
     final age = state.legalDataAgeAt(DateTime.now());
     final timestampCoverage = (state.legalDataTimestampCoverage * 100).round();
@@ -4061,7 +4083,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
 
   /// La légende n'apparaît que quand elle décode réellement l'écran :
   /// - réglementation : dès qu'il existe des tronçons officiels (la couche
-  ///   dessinée lit parisSpots, pas scoredSegments) ;
+  ///   dessinée lit curbSpots, pas scoredSegments) ;
   /// - disponibilité : seulement si au moins un trait est dessiné ;
   /// - aperçu/guidage (mode route) : jamais — choix produit façon Waze,
   ///   pastilles numérotées, triple trait et feuille basse portent déjà
@@ -4069,7 +4091,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   bool _legendVisible(ParkingMapState state, _MapLayerMode mode) {
     if (_tileUnavailable || state.suggestions.isNotEmpty) return false;
     return switch (mode) {
-      _MapLayerMode.legal => state.parisSpots.isNotEmpty,
+      _MapLayerMode.legal => state.curbSpots.isNotEmpty,
       _MapLayerMode.availability =>
         _visibleNotice(state) == null &&
             state.scoredSegments.any(

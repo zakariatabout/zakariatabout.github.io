@@ -26,9 +26,9 @@
 
 import 'package:flutter/foundation.dart';
 
+import '../models/parking_spot.dart';
 import '../models/city_insights.dart';
 import 'paris_parking_rules.dart';
-import 'paris_parking_service.dart';
 import 'paris_time.dart';
 
 /// Nature d'un emplacement, lue dans `regpri` / `regpar`.

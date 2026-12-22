@@ -12,6 +12,7 @@ class StreetSegment {
     this.isOneWay = false,
     this.parkingForbidden = false,
     this.parkingSides,
+    this.describedSides = 0,
     this.knownCapacity,
     this.parkingSourceKey,
   });
@@ -30,6 +31,9 @@ class StreetSegment {
   /// Nombre de côtés où le stationnement est explicitement autorisé
   /// d'après les tags `parking:lane:*` (null si inconnu).
   final int? parkingSides;
+
+  /// Nombre de côtés (0 à 2) dont la source dit si l'on peut s'y garer.
+  final int describedSides;
 
   /// Capacité issue d'un référentiel officiel lorsqu'elle est connue.
   /// Le moteur ne la réestime alors pas à partir de la longueur OSM.
@@ -140,6 +144,7 @@ class StreetSegment {
     bool? isOneWay,
     bool? parkingForbidden,
     int? parkingSides,
+    int? describedSides,
     int? knownCapacity,
     String? parkingSourceKey,
   }) {
@@ -151,6 +156,7 @@ class StreetSegment {
       isOneWay: isOneWay ?? this.isOneWay,
       parkingForbidden: parkingForbidden ?? this.parkingForbidden,
       parkingSides: parkingSides ?? this.parkingSides,
+      describedSides: describedSides ?? this.describedSides,
       knownCapacity: knownCapacity ?? this.knownCapacity,
       parkingSourceKey: parkingSourceKey ?? this.parkingSourceKey,
     );

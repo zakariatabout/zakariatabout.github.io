@@ -7,15 +7,17 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../models/parking_spot.dart';
 import '../models/availability_estimate.dart';
 import '../models/city_insights.dart';
 import '../models/street_segment.dart';
 import '../services/community_adjuster.dart';
 import '../services/community_service.dart';
 import '../services/geocoding_service.dart';
-import '../services/paris_parking_service.dart';
+import '../services/osm_curb_parser.dart';
 import '../services/paris_time.dart';
 import '../services/parking_eligibility_service.dart';
+import '../services/place_context.dart';
 import '../services/probability_engine.dart';
 import '../services/routing_service.dart';
 import '../services/search_loop_planner.dart';
@@ -23,6 +25,22 @@ import '../services/search_loop_planner.dart';
 enum ParkingMapPhase { idle, loading, ready, preview, guiding, failure }
 
 enum DataLayerStatus { idle, loading, fresh, stale, unavailable, unsupported }
+
+/// Ce que valent les règles de rue chargées, pour conseiller une place.
+enum StreetRulesTrust {
+  /// Aucune règle chargée ou publiée ici.
+  none,
+
+  /// Quelques rues renseignées seulement : on les montre, sans conseiller de
+  /// tour.
+  partial,
+
+  /// Quartier bien renseigné par les contributeurs d'OpenStreetMap.
+  contributors,
+
+  /// Inventaire publié par la ville.
+  official,
+}
 
 typedef AddressSearch = Future<List<GeocodingResult>> Function(String query);
 typedef SegmentFetcher = Future<List<StreetSegment>> Function(LatLng center);
@@ -49,7 +67,9 @@ class ParkingMapState {
     this.eligibility = const {},
     this.loop,
     this.route,
-    this.parisSpots = const [],
+    this.place,
+    this.curbSpots = const [],
+    this.coverage = StreetRulesCoverage.none,
     this.legalDataAsOf,
     this.legalDatedSpotCount = 0,
     this.communityEvents = const [],
@@ -86,7 +106,16 @@ class ParkingMapState {
   final Map<int, SegmentEligibility> eligibility;
   final SearchLoop? loop;
   final DrivingRoute? route;
-  final List<ParkingSpot> parisSpots;
+
+  /// Ville de la destination : son heure, et la source de ses règles.
+  final PlaceContext? place;
+
+  /// Rangées de places de voirie autour de la destination.
+  final List<ParkingSpot> curbSpots;
+
+  /// Part des rues du quartier dont le stationnement est renseigné. Mesurée
+  /// hors de Paris, où la source n'est pas un inventaire complet.
+  final StreetRulesCoverage coverage;
   final DateTime? legalDataAsOf;
   final int legalDatedSpotCount;
   final List<ParkingEvent> communityEvents;
@@ -115,16 +144,40 @@ class ParkingMapState {
   final DataLayerStatus insightsStatus;
 
   bool get isNow => plannedArrival == null;
-  bool get hasVerifiedLegalCoverage =>
-      parisSpots.isNotEmpty &&
-      (legalStatus == DataLayerStatus.fresh ||
-          legalStatus == DataLayerStatus.stale);
+
+  /// Vrai à Paris, et avant tout choix de destination.
+  bool get isParis => place?.isParis ?? true;
+
+  StreetRulesTrust get trust {
+    if (curbSpots.isEmpty ||
+        (legalStatus != DataLayerStatus.fresh &&
+            legalStatus != DataLayerStatus.stale)) {
+      return StreetRulesTrust.none;
+    }
+    if (curbSpots.any(
+      (spot) => spot.origin != StreetRulesOrigin.openStreetMap,
+    )) {
+      return StreetRulesTrust.official;
+    }
+    return coverage.isUsable
+        ? StreetRulesTrust.contributors
+        : StreetRulesTrust.partial;
+  }
+
+  /// Vrai si les règles viennent d'un inventaire publié par la ville.
+  bool get hasVerifiedLegalCoverage => trust == StreetRulesTrust.official;
+
+  /// Vrai si les règles sont assez complètes pour conseiller un tour de rues.
+  bool get canSuggestLoop => switch (trust) {
+    StreetRulesTrust.official || StreetRulesTrust.contributors => true,
+    StreetRulesTrust.none || StreetRulesTrust.partial => false,
+  };
   bool get hasKnownLegalDataAsOf =>
       legalDataAsOf != null &&
-      parisSpots.isNotEmpty &&
-      legalDatedSpotCount == parisSpots.length;
+      curbSpots.isNotEmpty &&
+      legalDatedSpotCount == curbSpots.length;
   double get legalDataTimestampCoverage =>
-      parisSpots.isEmpty ? 0 : legalDatedSpotCount / parisSpots.length;
+      curbSpots.isEmpty ? 0 : legalDatedSpotCount / curbSpots.length;
   DateTime? get predictionGeneratedAt => availabilityEstimates.isEmpty
       ? null
       : availabilityEstimates.values.first.generatedAt;
@@ -162,8 +215,7 @@ class ParkingMapState {
 
   AvailabilityEstimate? estimateForSegment(int segmentId) =>
       availabilityEstimates[segmentId];
-  bool get canStartGuidance =>
-      loop != null && hasVerifiedLegalCoverage && !routing;
+  bool get canStartGuidance => loop != null && canSuggestLoop && !routing;
 
   ParkingMapState copyWith({
     ParkingMapPhase? phase,
@@ -181,7 +233,8 @@ class ParkingMapState {
     Map<int, SegmentEligibility>? eligibility,
     Object? loop = _unset,
     Object? route = _unset,
-    List<ParkingSpot>? parisSpots,
+    List<ParkingSpot>? curbSpots,
+    StreetRulesCoverage? coverage,
     Object? legalDataAsOf = _unset,
     int? legalDatedSpotCount,
     List<ParkingEvent>? communityEvents,
@@ -224,7 +277,9 @@ class ParkingMapState {
       eligibility: eligibility ?? this.eligibility,
       loop: loop == _unset ? this.loop : loop as SearchLoop?,
       route: route == _unset ? this.route : route as DrivingRoute?,
-      parisSpots: parisSpots ?? this.parisSpots,
+      place: place,
+      curbSpots: curbSpots ?? this.curbSpots,
+      coverage: coverage ?? this.coverage,
       legalDataAsOf: legalDataAsOf == _unset
           ? this.legalDataAsOf
           : legalDataAsOf as DateTime?,
@@ -279,6 +334,8 @@ class ParkingMapController extends ChangeNotifier {
     this.searchDebounce = const Duration(milliseconds: 550),
     this.communityPollInterval = const Duration(seconds: 20),
     this.streetLoadBudget = const Duration(seconds: 6),
+    this.worldLoadBudget = const Duration(seconds: 20),
+    this.liveRefreshInterval = const Duration(minutes: 2),
     this.legalDataFreshnessWindow = const Duration(days: 30),
     this.insightsRetryDelay = const Duration(seconds: 15),
   }) : _searchAddresses = searchAddresses,
@@ -310,7 +367,15 @@ class ParkingMapController extends ChangeNotifier {
   final DateTime Function() _clock;
   final Duration searchDebounce;
   final Duration communityPollInterval;
+
+  /// Patience pour le réseau de rues à Paris, où il ne sert que de repli.
   final Duration streetLoadBudget;
+
+  /// Patience ailleurs, où les règles viennent de la même réponse.
+  final Duration worldLoadBudget;
+
+  /// Rythme de relecture des places libres publiées en direct.
+  final Duration liveRefreshInterval;
   final Duration legalDataFreshnessWindow;
 
   /// Délai avant l'unique relecture des données de quartier, quand les
@@ -323,6 +388,11 @@ class ParkingMapController extends ChangeNotifier {
   Timer? _searchTimer;
   Timer? _communityTimer;
   Timer? _insightsRetryTimer;
+  Timer? _liveTimer;
+  var _liveRefreshes = 0;
+
+  /// Rues autour de la destination hors de Paris, pour mesurer la couverture.
+  List<StreetSegment> _streets = const [];
   var _searchGeneration = 0;
   var _destinationGeneration = 0;
   var _routeGeneration = 0;
@@ -402,6 +472,8 @@ class ParkingMapController extends ChangeNotifier {
     _destinationGeneration++;
     _routeGeneration++;
     _insightsRetryTimer?.cancel();
+    _stopLiveRefresh();
+    _streets = const [];
     _searchTimer?.cancel();
     _communityTimer?.cancel();
     _emit(
@@ -431,23 +503,27 @@ class ParkingMapController extends ChangeNotifier {
     _routeGeneration++;
     _communityTimer?.cancel();
     _insightsRetryTimer?.cancel();
-    final inParis = ParisParkingService.isInParis(result.location);
+    _stopLiveRefresh();
+    _streets = const [];
+    final place = PlaceContext.of(result.location);
+    final planned = _state.plannedArrival;
     _emit(
       ParkingMapState(
         phase: ParkingMapPhase.loading,
         query: _primaryAddressLabel(result.displayName),
         destination: result.location,
         destinationLabel: result.displayName,
+        place: place,
         streetStatus: DataLayerStatus.loading,
-        legalStatus: inParis
-            ? DataLayerStatus.loading
-            : DataLayerStatus.unsupported,
+        legalStatus: DataLayerStatus.loading,
         communityStatus: DataLayerStatus.loading,
-        plannedArrival: _state.plannedArrival,
+        // « 18 h » reste 18 h, à l'heure de la nouvelle ville.
+        plannedArrival: planned == null
+            ? null
+            : place.nextHour(_clock(), planned.hour),
         parkedPosition: _state.parkedPosition,
         parkedAt: _state.parkedAt,
-        notice: inParis ? null : 'Destination hors de la couverture Paris.',
-        insightsStatus: _fetchInsights != null && inParis
+        insightsStatus: _fetchInsights != null
             ? DataLayerStatus.loading
             : DataLayerStatus.idle,
       ),
@@ -455,26 +531,25 @@ class ParkingMapController extends ChangeNotifier {
     // Données de quartier : chargées en parallèle, jamais attendues. Elles
     // enrichissent la fiche quand elles arrivent ; en panne, la recherche de
     // place fonctionne exactement comme avant.
-    if (inParis) unawaited(_loadInsights(result.location, generation));
+    unawaited(_loadInsights(result.location, generation));
 
     final streetsFuture = _capture(
-      () => _fetchSegments(result.location).timeout(streetLoadBudget),
+      () => _fetchSegments(
+        result.location,
+      ).timeout(place.isParis ? streetLoadBudget : worldLoadBudget),
     );
-    final spotsFuture = inParis
-        ? _capture(() => _fetchSpots(result.location))
-        : Future.value(const _Captured<List<ParkingSpot>>(value: []));
+    final spotsFuture = _capture(() => _fetchSpots(result.location));
     final eventsFuture = _capture(() => _fetchEvents(result.location));
 
     // Chaque couche publie son résultat dès qu'elle arrive. Paris Data peut
-    // ainsi rendre la recherche utilisable sans attendre un Overpass lent, et
-    // la communauté optionnelle ne bloque jamais la réglementation.
+    // ainsi rendre la recherche utilisable sans attendre un OpenStreetMap
+    // lent, et la communauté optionnelle ne bloque jamais la réglementation.
     await Future.wait<void>([
       streetsFuture.then(
         (value) => _applyStreetLayer(value, generation: generation),
       ),
       spotsFuture.then(
-        (value) =>
-            _applyLegalLayer(value, inParis: inParis, generation: generation),
+        (value) => _applyLegalLayer(value, generation: generation),
       ),
       eventsFuture.then(
         (value) => _applyCommunityLayer(value, generation: generation),
@@ -482,7 +557,12 @@ class ParkingMapController extends ChangeNotifier {
     ]);
     if (_disposed || generation != _destinationGeneration) return;
 
-    if (_state.rawSegments.isEmpty) {
+    // Hors de Paris, un lieu sans rue ni règle est une réponse valable : les
+    // parkings alentour restent à montrer. Seule une panne est un échec.
+    final failed = place.isParis
+        ? _state.rawSegments.isEmpty
+        : _state.phase == ParkingMapPhase.loading;
+    if (failed) {
       _emit(
         _state.copyWith(
           phase: ParkingMapPhase.failure,
@@ -518,6 +598,7 @@ class ParkingMapController extends ChangeNotifier {
         insightsStatus: DataLayerStatus.fresh,
       ),
     );
+    _scheduleLiveRefresh(generation);
     // Les parkings privés d'OpenStreetMap arrivent parfois après le délai
     // de patience du service : leur réponse est alors en cache. Une seule
     // relecture, plus tard, les fait apparaître sans rien changer d'autre.
@@ -530,12 +611,82 @@ class ParkingMapController extends ChangeNotifier {
     }
   }
 
+  /// Vrai si quelque chose, à l'écran, est mesuré en direct.
+  bool get _showsLiveData =>
+      (_state.insights?.garages.any((garage) => garage.live != null) ??
+          false) ||
+      _state.curbSpots.any((spot) => spot.occupancyAsOf != null);
+
+  /// Une heure de relecture au plus : au-delà, plus personne ne regarde.
+  static const int _maxLiveRefreshes = 30;
+
+  void _scheduleLiveRefresh(int generation) {
+    if (_liveTimer != null ||
+        liveRefreshInterval <= Duration.zero ||
+        _liveRefreshes >= _maxLiveRefreshes ||
+        !_showsLiveData) {
+      return;
+    }
+    _liveTimer = Timer(liveRefreshInterval, () async {
+      _liveRefreshes++;
+      await refreshLiveData();
+      _liveTimer = null;
+      if (_disposed || generation != _destinationGeneration) return;
+      _scheduleLiveRefresh(generation);
+    });
+  }
+
+  void _stopLiveRefresh() {
+    _liveTimer?.cancel();
+    _liveTimer = null;
+    _liveRefreshes = 0;
+  }
+
+  /// Relit les places libres. Une relecture ratée laisse l'affichage tel
+  /// quel : chaque relevé porte sa date, et cesse seul d'être montré comme
+  /// actuel.
+  Future<void> refreshLiveData() async {
+    final destination = _state.destination;
+    if (destination == null) return;
+    final generation = _destinationGeneration;
+    final hasSensors = _state.curbSpots.any(
+      (spot) => spot.occupancyAsOf != null,
+    );
+    final results = await Future.wait([
+      _loadInsights(destination, generation, isRetry: true).then((_) => null),
+      if (hasSensors) _capture(() => _fetchSpots(destination)),
+    ]);
+    if (_disposed || generation != _destinationGeneration || !hasSensors) {
+      return;
+    }
+    final spots = results.last?.value;
+    if (spots == null || spots.isEmpty) return;
+    _emit(_state.copyWith(curbSpots: spots));
+    _recompute();
+  }
+
   void _applyStreetLayer(
     _Captured<List<StreetSegment>> result, {
     required int generation,
   }) {
     if (_disposed || generation != _destinationGeneration) return;
     final segments = result.value ?? const <StreetSegment>[];
+    if (!_state.isParis) {
+      if (result.error != null) {
+        _emit(_state.copyWith(streetStatus: DataLayerStatus.unavailable));
+        return;
+      }
+      _streets = segments;
+      _emit(
+        _state.copyWith(
+          phase: ParkingMapPhase.ready,
+          rawSegments: segments,
+          streetStatus: DataLayerStatus.fresh,
+        ),
+      );
+      _recompute();
+      return;
+    }
     if (result.error != null || segments.isEmpty) {
       if (_state.rawSegments.isEmpty) {
         _emit(_state.copyWith(streetStatus: DataLayerStatus.unavailable));
@@ -547,7 +698,6 @@ class ParkingMapController extends ChangeNotifier {
     // jamais transformer un seul emplacement proche en autorisation pour
     // toute une rue.
     if (_state.hasVerifiedLegalCoverage &&
-        _state.parisSpots.isNotEmpty &&
         _state.rawSegments.any((segment) => segment.id.isNegative)) {
       return;
     }
@@ -565,12 +715,31 @@ class ParkingMapController extends ChangeNotifier {
 
   void _applyLegalLayer(
     _Captured<List<ParkingSpot>> result, {
-    required bool inParis,
     required int generation,
   }) {
     if (_disposed || generation != _destinationGeneration) return;
-    if (!inParis) return;
     final spots = result.value ?? const <ParkingSpot>[];
+    if (!_state.isParis) {
+      if (result.error != null) {
+        _emit(_state.copyWith(legalStatus: DataLayerStatus.unavailable));
+        return;
+      }
+      _emit(
+        _state.copyWith(
+          phase: ParkingMapPhase.ready,
+          curbSpots: spots,
+          // La source ne date pas ses règles : jamais présentées comme
+          // fraîches. Une liste vide n'est pas une panne, elle dit que
+          // personne n'a encore renseigné ces rues.
+          legalStatus: spots.isEmpty
+              ? DataLayerStatus.unsupported
+              : DataLayerStatus.stale,
+        ),
+      );
+      _recompute();
+      _scheduleLiveRefresh(generation);
+      return;
+    }
     if (result.error != null || spots.isEmpty) {
       _emit(
         _state.copyWith(
@@ -618,7 +787,7 @@ class ParkingMapController extends ChangeNotifier {
       _state.copyWith(
         phase: ParkingMapPhase.ready,
         rawSegments: segments,
-        parisSpots: spots,
+        curbSpots: spots,
         legalDataAsOf: legalDataAsOf,
         legalDatedSpotCount: datedSpots.length,
         streetStatus: DataLayerStatus.fresh,
@@ -654,7 +823,10 @@ class ParkingMapController extends ChangeNotifier {
   void setArrivalHour(int? hour) {
     DateTime? planned;
     if (hour != null) {
-      planned = nextParisHour(_clock(), hour);
+      final place = _state.place;
+      planned = place == null
+          ? nextParisHour(_clock(), hour)
+          : place.nextHour(_clock(), hour);
     }
     _emit(_state.copyWith(plannedArrival: planned, route: null));
     _recompute();
@@ -893,7 +1065,7 @@ class ParkingMapController extends ChangeNotifier {
     final loop = _state.loop;
     final destination = _state.destination;
     if (origin == null || destination == null || loop == null) return false;
-    if (!_state.hasVerifiedLegalCoverage) {
+    if (!_state.canSuggestLoop) {
       _emit(
         _state.copyWith(
           notice:
@@ -1008,9 +1180,93 @@ class ParkingMapController extends ChangeNotifier {
     );
   }
 
+  /// Vrai tant qu'un itinéraire est affiché ou suivi : le tour en cours ne
+  /// change pas sous les roues du conducteur.
+  bool get _keepsActivePlan =>
+      _state.route != null &&
+      (_state.phase == ParkingMapPhase.preview ||
+          _state.phase == ParkingMapPhase.guiding);
+
+  /// Hors de Paris : couverture mesurée sur place, et tour construit sur les
+  /// seules règles. Aucune estimation de disponibilité, faute de modèle pour
+  /// ces villes.
+  void _recomputeFromRules(PlaceContext place, LatLng destination) {
+    final spots = _state.curbSpots;
+    final coverage = StreetRulesCoverage.of(_streets, spots);
+    _emit(_state.copyWith(coverage: coverage));
+    if (_keepsActivePlan) return;
+    _planGeneration++;
+    _emit(
+      _state.copyWith(
+        loop: _state.canSuggestLoop
+            ? _planner.planByPlaces(
+                _loopCandidates(place, spots, coverage),
+                destination,
+              )
+            : null,
+      ),
+    );
+  }
+
+  /// Portions de rue où l'on peut se garer à l'arrivée, les deux trottoirs
+  /// réunis.
+  List<LoopCandidate> _loopCandidates(
+    PlaceContext place,
+    List<ParkingSpot> spots,
+    StreetRulesCoverage coverage,
+  ) {
+    final arrival = _state.plannedArrival ?? place.localTime(_clock());
+    final groups = <String, List<ParkingSpot>>{};
+    for (final (index, spot) in spots.indexed) {
+      // Un inventaire officiel se suffit ; les étiquettes de contributeurs
+      // seulement là où le quartier est assez renseigné.
+      if (spot.origin == StreetRulesOrigin.openStreetMap &&
+          !coverage.isUsable) {
+        continue;
+      }
+      if (!_eligibilityService
+          .assessRules(spot, _profile, arrival)
+          .canRecommend) {
+        continue;
+      }
+      groups
+          .putIfAbsent(spot.block?.id ?? spot.sourceId ?? '$index', () => [])
+          .add(spot);
+    }
+    return [
+      for (final (index, group) in groups.values.indexed)
+        LoopCandidate(
+          segment: StreetSegment(
+            id: -1 - index,
+            name: group.first.streetName ?? 'Rue sans nom',
+            highwayType: 'residential',
+            points: group.first.block?.points ?? group.first.points,
+            isOneWay: group.first.block?.isOneWay ?? false,
+          ),
+          places: group.fold(0, (sum, spot) => sum + (spot.capacity ?? 1)),
+          // Un capteur ne dit rien d'une arrivée plus tard dans la journée.
+          vacantPlaces: _state.isNow
+              ? group.fold(0, (sum, spot) => sum + spot.vacantSpaces)
+              : 0,
+          occupiedPlaces: _state.isNow
+              ? group.fold(
+                  0,
+                  (sum, spot) => sum + spot.monitoredSpaces - spot.vacantSpaces,
+                )
+              : 0,
+        ),
+    ];
+  }
+
   void _recompute() {
     final destination = _state.destination;
-    if (destination == null || _state.rawSegments.isEmpty) return;
+    if (destination == null) return;
+    final place = _state.place;
+    if (place != null && !place.isParis) {
+      _recomputeFromRules(place, destination);
+      return;
+    }
+    if (_state.rawSegments.isEmpty) return;
     final arrival = _state.plannedArrival ?? atParis(_clock());
     final generatedAt = _clock().toUtc();
     final sourceDataAsOf = _state.predictionDataAsOf;
@@ -1042,7 +1298,7 @@ class ParkingMapController extends ChangeNotifier {
     if (_state.hasVerifiedLegalCoverage) {
       assessments = _eligibilityService.assessAll(
         _state.rawSegments,
-        _state.parisSpots,
+        _state.curbSpots,
         _profile,
       );
       scores = _eligibilityService.applyToScores(scores, assessments);
@@ -1080,10 +1336,7 @@ class ParkingMapController extends ChangeNotifier {
     final recomputedLoop = scores.any((score) => score.probabilityFree > 0.01)
         ? _planner.plan(scores, destination)
         : null;
-    final keepActivePlan =
-        _state.route != null &&
-        (_state.phase == ParkingMapPhase.preview ||
-            _state.phase == ParkingMapPhase.guiding);
+    final keepActivePlan = _keepsActivePlan;
     final loop = keepActivePlan ? _state.loop : recomputedLoop;
     if (!keepActivePlan) _planGeneration++;
     _emit(
@@ -1133,6 +1386,7 @@ class ParkingMapController extends ChangeNotifier {
     _searchTimer?.cancel();
     _communityTimer?.cancel();
     _insightsRetryTimer?.cancel();
+    _liveTimer?.cancel();
     super.dispose();
   }
 }

@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../models/parking_spot.dart';
 import '../design_system/design_system.dart';
 import '../models/city_insights.dart';
 import '../services/curb_spot_rules.dart';
-import '../services/paris_parking_service.dart';
 import '../services/street_names.dart';
 import 'park_glass.dart';
 

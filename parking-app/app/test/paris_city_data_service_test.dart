@@ -8,8 +8,10 @@ import 'package:latlong2/latlong.dart';
 import 'package:parking_app/config.dart';
 import 'package:parking_app/models/city_insights.dart';
 import 'package:parking_app/services/network_client.dart';
-import 'package:parking_app/services/osm_parking_service.dart';
+import 'package:parking_app/services/osm_area_service.dart';
 import 'package:parking_app/services/paris_city_data_service.dart';
+
+import 'support/osm.dart';
 
 const paris = LatLng(48.8566, 2.3522); // Hôtel de Ville
 const ailleurs = LatLng(43.2965, 5.3698); // Marseille
@@ -66,7 +68,7 @@ Map<String, dynamic> garage(
   'geo_point_2d': {'lon': lon, 'lat': lat},
 };
 
-/// Parking OpenStreetMap tel que rendu par Overpass (`out center tags`).
+/// Parking OpenStreetMap, un point et ses étiquettes.
 Map<String, dynamic> osmParking(
   int id,
   String name,
@@ -103,8 +105,8 @@ List<Object?> osmNeighbourhood() => [
   osmParking(2, 'Parking Zenpark Rivoli', 48.8560, 2.3560, access: 'customers'),
   // À ~15 m de « PARKING PROCHE » (48.8554, 2.3461) : même ouvrage.
   osmParking(3, 'Lutèce', 48.8555, 2.3462),
-  // À ~230 m de « PARKING LOIN » (48.8631, 2.3396), mais même nom.
-  osmParking(4, 'Parking Loin', 48.8611, 2.3404),
+  // À ~240 m de « PARKING LOIN » (48.8631, 2.3396), mais même nom.
+  osmParking(4, 'Parking Loin', 48.8611, 2.3409),
 ];
 
 Map<String, dynamic> chargingPoint(
@@ -304,7 +306,7 @@ class FakeParisData {
   final List<Object?> osmElements;
   bool osmFailing;
 
-  /// Si fourni, Overpass ne répond qu'une fois ce futur terminé.
+  /// Si fourni, OpenStreetMap ne répond qu'une fois ce futur terminé.
   final Future<void>? osmGate;
   final List<http.Request> osmRequests = [];
 
@@ -313,7 +315,7 @@ class FakeParisData {
       osmRequests.add(request);
       await osmGate;
       if (osmFailing) return http.Response('# 502 Gateway Timeout', 502);
-      return jsonResponse({'version': 0.6, 'elements': osmElements});
+      return jsonResponse(postpassPayload(osmElements));
     }
     requests.add(request);
     final dataset = datasetOf(request.url);
@@ -537,16 +539,14 @@ void main() {
         );
         expect(garageSelect.toSet(), hasLength(garageSelect.length));
 
-        // Parkings privés : un seul appel Overpass, centre arrondi, rayon
-        // plus court que celui de la Ville.
+        // Parkings privés : un seul appel à OpenStreetMap, centre arrondi.
         final osmRequest = api.osmRequests.single;
-        expect(osmRequest.url.toString(), AppConfig.overpassUrl);
+        expect(osmRequest.url.toString(), AppConfig.postpassUrl);
         expect(osmRequest.headers['User-Agent'], kUserAgent);
         expect(
           osmRequest.bodyFields['data'],
-          OsmParkingService.buildQuery(paris, 1000),
+          OsmAreaService.postpassQuery(paris),
         );
-        expect(osmRequest.bodyFields['data'], contains('48.8566,2.3522'));
         expect(
           api.requestFor(charging).url.queryParameters['select'],
           'id_pdc,statut_pdc,last_updated,adresse_station,coordonneesxy',
@@ -598,7 +598,7 @@ void main() {
     );
 
     test('chaque source peut tomber seule', () async {
-      // `null` : la source ne vient pas de Paris Data mais d'Overpass.
+      // `null` : la source ne vient pas de Paris Data mais d'OpenStreetMap.
       const datasetBySource = <CityDataSource, String?>{
         CityDataSource.garages: garages,
         CityDataSource.osmGarages: null,
@@ -610,7 +610,11 @@ void main() {
         CityDataSource.residentialSector: residential,
         CityDataSource.meters: meters,
       };
-      expect(datasetBySource.keys.toSet(), CityDataSource.values.toSet());
+      expect(
+        datasetBySource.keys.toSet(),
+        CityDataSource.values.toSet()..remove(CityDataSource.liveOccupancy),
+        reason: 'aucune occupation en direct publiée à Paris',
+      );
 
       for (final entry in datasetBySource.entries) {
         final api = FakeParisData(
@@ -662,7 +666,10 @@ void main() {
 
         final insights = await service.fetchInsights(paris);
 
-        expect(insights.unavailableSources, CityDataSource.values.toSet());
+        expect(
+          insights.unavailableSources,
+          CityDataSource.values.toSet()..remove(CityDataSource.liveOccupancy),
+        );
         expect(insights.garages, isEmpty);
         expect(insights.tariff, isNull);
         expect(insights.residentialSector, isNull);
@@ -676,7 +683,10 @@ void main() {
 
       final insights = await service.fetchInsights(paris);
 
-      expect(insights.unavailableSources, CityDataSource.values.toSet());
+      expect(
+        insights.unavailableSources,
+        CityDataSource.values.toSet()..remove(CityDataSource.liveOccupancy),
+      );
       expect(api.requests, isEmpty);
       expect(api.osmRequests, isEmpty);
     });
@@ -751,33 +761,40 @@ void main() {
       },
     );
 
-    test('Overpass en panne : les parkings de la Ville restent là', () async {
-      final api = FakeParisData(
-        fullNeighbourhood(),
-        osmElements: osmNeighbourhood(),
-        osmFailing: true,
-      );
-      final service = ParisCityDataService(
-        client: api.client,
-        clock: () => now,
-      );
+    test(
+      'OpenStreetMap en panne : les parkings de la Ville restent là',
+      () async {
+        final api = FakeParisData(
+          fullNeighbourhood(),
+          osmElements: osmNeighbourhood(),
+          osmFailing: true,
+        );
+        final service = ParisCityDataService(
+          client: api.client,
+          clock: () => now,
+        );
 
-      final insights = await service.fetchInsights(paris);
+        final insights = await service.fetchInsights(paris);
 
-      expect(insights.unavailableSources, {CityDataSource.osmGarages});
-      expect(insights.isAvailable(CityDataSource.garages), isTrue);
-      expect(insights.garages.map((g) => g.id), ['ABONNES', 'PROCHE', 'LOIN']);
-      expect(insights.tariff, isNotNull);
+        expect(insights.unavailableSources, {CityDataSource.osmGarages});
+        expect(insights.isAvailable(CityDataSource.garages), isTrue);
+        expect(insights.garages.map((g) => g.id), [
+          'ABONNES',
+          'PROCHE',
+          'LOIN',
+        ]);
+        expect(insights.tariff, isNotNull);
 
-      // La panne n'est pas mémorisée : au prochain essai, tout revient.
-      api.osmFailing = false;
-      final repaired = await service.fetchInsights(paris);
-      expect(repaired.unavailableSources, isEmpty);
-      expect(repaired.garages, hasLength(5));
-      expect(api.osmRequests, hasLength(2));
-      // Paris Data, lui, était en cache.
-      expect(api.requests, hasLength(9));
-    });
+        // La panne n'est pas mémorisée : au prochain essai, tout revient.
+        api.osmFailing = false;
+        final repaired = await service.fetchInsights(paris);
+        expect(repaired.unavailableSources, isEmpty);
+        expect(repaired.garages, hasLength(5));
+        expect(api.osmRequests, hasLength(2));
+        // Paris Data, lui, était en cache.
+        expect(api.requests, hasLength(9));
+      },
+    );
 
     test('Paris Data en panne : les parkings privés restent là', () async {
       final api = FakeParisData(
@@ -803,7 +820,7 @@ void main() {
     });
 
     test(
-      'Overpass trop lent : la Ville n attend pas, le cache se remplit',
+      'OpenStreetMap trop lent : la Ville n attend pas, le cache se remplit',
       () async {
         final gate = Completer<void>();
         final api = FakeParisData(
@@ -838,7 +855,7 @@ void main() {
       },
     );
 
-    test('Overpass lent puis en panne : aucune erreur ne fuit', () async {
+    test('OpenStreetMap lent puis en panne : aucune erreur ne fuit', () async {
       final gate = Completer<void>();
       final api = FakeParisData(
         fullNeighbourhood(),
@@ -860,30 +877,33 @@ void main() {
       expect(service.osmPatience, Duration.zero);
     });
 
-    test('délai de patience par défaut : court devant celui d Overpass', () {
-      final service = ParisCityDataService(client: FakeParisData({}).client);
+    test(
+      'délai de patience par défaut : court devant celui d OpenStreetMap',
+      () {
+        final service = ParisCityDataService(client: FakeParisData({}).client);
 
-      expect(service.osmPatience, ParisCityDataService.defaultOsmPatience);
-      expect(
-        ParisCityDataService.defaultOsmPatience,
-        lessThan(AppConfig.overpassTimeout),
-      );
-      // Rayon plus court que celui de la Ville, de la marge de
-      // dédoublonnage au moins : pas de doublon en lisière de zone.
-      expect(
-        ParisCityDataService.defaultPrivateGarageRadiusMeters,
-        lessThanOrEqualTo(
-          ParisCityDataService.defaultGarageRadiusMeters -
-              ParkingGarage.duplicateRadiusMeters,
-        ),
-      );
-    });
+        expect(service.osmPatience, ParisCityDataService.defaultOsmPatience);
+        expect(
+          ParisCityDataService.defaultOsmPatience,
+          lessThan(AppConfig.overpassTimeout),
+        );
+        // Rayon plus court que celui de la Ville, de la marge de
+        // dédoublonnage au moins : pas de doublon en lisière de zone.
+        expect(
+          ParisCityDataService.defaultPrivateGarageRadiusMeters,
+          lessThanOrEqualTo(
+            ParisCityDataService.defaultGarageRadiusMeters -
+                ParkingGarage.duplicateRadiusMeters,
+          ),
+        );
+      },
+    );
 
     test('fetchPrivateGarages : parkings bruts, erreur typée', () async {
       final api = FakeParisData({}, osmElements: osmNeighbourhood());
       final service = ParisCityDataService(client: api.client);
 
-      final found = await service.fetchPrivateGarages(paris, radiusMeters: 600);
+      final found = await service.fetchPrivateGarages(paris);
 
       // Sans fusion : les doublons de la Ville sont encore là.
       expect(found.map((g) => g.id), [
@@ -892,14 +912,14 @@ void main() {
         'osm:node/3',
         'osm:node/4',
       ]);
-      expect(
-        api.osmRequests.single.bodyFields['data'],
-        contains('around:600,48.8566,2.3522'),
-      );
+      // Un rayon plus court se lit dans la même réponse.
+      final near = await service.fetchPrivateGarages(paris, radiusMeters: 300);
+      expect(near.map((g) => g.id), ['osm:node/1', 'osm:node/2']);
+      expect(api.osmRequests, hasLength(1));
 
       api.osmFailing = true;
       await expectLater(
-        service.fetchPrivateGarages(paris, radiusMeters: 700),
+        service.fetchPrivateGarages(const LatLng(48.8600, 2.3400)),
         throwsA(isA<NetworkHttpException>()),
       );
       await expectLater(
@@ -911,30 +931,30 @@ void main() {
 
     test('service OpenStreetMap injecté : utilisé, et laissé ouvert', () async {
       final osmCalls = <Uri>[];
-      final osm = OsmParkingService(
+      final osm = OsmAreaService(
         client: MockClient((request) async {
           osmCalls.add(request.url);
-          return jsonResponse({'elements': osmNeighbourhood()});
+          return jsonResponse(postpassPayload(osmNeighbourhood()));
         }),
-        endpoint: 'https://overpass.example.test/api/interpreter',
+        postpassUrl: 'https://postpass.example.test/api/interpreter',
       );
       addTearDown(osm.close);
       final api = FakeParisData(fullNeighbourhood());
       final service = ParisCityDataService(
         client: api.client,
         clock: () => now,
-        osmParking: osm,
+        osmArea: osm,
       );
 
       final insights = await service.fetchInsights(paris);
 
       expect(insights.garages, hasLength(5));
-      expect(osmCalls.single.host, 'overpass.example.test');
+      expect(osmCalls.single.host, 'postpass.example.test');
       expect(api.osmRequests, isEmpty);
 
       // Le service injecté appartient à l'appelant : `close` n'y touche pas.
       service.close();
-      expect(await osm.fetchParkings(paris), hasLength(4));
+      expect((await osm.fetch(paris)).features, hasLength(4));
     });
   });
 

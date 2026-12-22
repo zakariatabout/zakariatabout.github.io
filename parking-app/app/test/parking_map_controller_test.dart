@@ -2,12 +2,12 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:parking_app/models/parking_spot.dart';
 import 'package:parking_app/controllers/parking_map_controller.dart';
 import 'package:parking_app/models/availability_estimate.dart';
 import 'package:parking_app/models/street_segment.dart';
 import 'package:parking_app/services/community_service.dart';
 import 'package:parking_app/services/geocoding_service.dart';
-import 'package:parking_app/services/paris_parking_service.dart';
 import 'package:parking_app/services/routing_service.dart';
 
 const firstPoint = LatLng(48.8566, 2.3522);

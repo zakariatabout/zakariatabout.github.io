@@ -1,7 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:parking_app/models/parking_spot.dart';
 import 'package:parking_app/models/street_segment.dart';
-import 'package:parking_app/services/paris_parking_service.dart';
+import 'package:parking_app/services/curb_rules.dart';
 import 'package:parking_app/services/parking_eligibility_service.dart';
 
 StreetSegment street({bool forbidden = false}) => StreetSegment(
@@ -121,5 +122,111 @@ void main() {
     expect(segments.first.knownCapacity, 20);
     expect(eligible.status, EligibilityStatus.eligible);
     expect(eligible.regimes, {ParkingRegime.payant});
+  });
+
+  group('règles propres à chaque rangée', () {
+    // Mardi 22 décembre 2026, 15 h.
+    final tuesday = DateTime(2026, 12, 22, 15);
+
+    ParkingSpot ruled(
+      Map<String, String> tags, {
+      ParkingRegime regime = ParkingRegime.payant,
+    }) => ParkingSpot(
+      origin: StreetRulesOrigin.openStreetMap,
+      regime: regime,
+      points: const [LatLng(52.48, 13.42), LatLng(52.481, 13.42)],
+      rules: CurbRules.fromTags((attribute) => tags[attribute]),
+    );
+
+    EligibilityStatus status(
+      ParkingSpot spot, {
+      ParkingUserProfile profile = visitor,
+      DateTime? arrival,
+      bool unknownTime = false,
+    }) => service
+        .assessRules(spot, profile, unknownTime ? null : arrival ?? tuesday)
+        .status;
+
+    test('permis, payant ou de prix inconnu : conseillé', () {
+      for (final tags in [
+        {'fee': 'no'},
+        {'fee': 'yes'},
+        <String, String>{},
+      ]) {
+        expect(status(ruled(tags)), EligibilityStatus.eligible);
+      }
+    });
+
+    test('interdit, réservé, livraison ou recharge : jamais', () {
+      for (final tags in [
+        {'restriction': 'no_parking'},
+        {'restriction': 'loading_only'},
+        {'restriction': 'charging_only'},
+        {'access': 'private', 'private': 'residents'},
+        {'access': 'customers'},
+      ]) {
+        expect(status(ruled(tags)), EligibilityStatus.ineligible);
+      }
+    });
+
+    test('la règle suit l’heure d’arrivée', () {
+      final spot = ruled({
+        'fee': 'no',
+        'restriction:conditional': 'no_parking @ (Mo-Fr 16:00-18:00)',
+      });
+      expect(
+        status(spot, arrival: DateTime(2026, 12, 22, 9)),
+        EligibilityStatus.eligible,
+      );
+      expect(
+        status(spot, arrival: DateTime(2026, 12, 22, 15, 30)),
+        EligibilityStatus.ineligible,
+        reason: 'interdit dans une demi-heure',
+      );
+      expect(
+        status(spot, arrival: DateTime(2026, 12, 22, 17)),
+        EligibilityStatus.ineligible,
+      );
+      expect(
+        status(spot, arrival: DateTime(2026, 12, 26, 17)),
+        EligibilityStatus.eligible,
+        reason: 'samedi',
+      );
+      expect(status(spot, unknownTime: true), EligibilityStatus.unknown);
+    });
+
+    test('une règle illisible écarte la rangée', () {
+      expect(
+        status(
+          ruled({'restriction:conditional': 'no_parking @ (school days)'}),
+        ),
+        EligibilityStatus.unknown,
+      );
+    });
+
+    test('un arrêt de quelques minutes n’est pas une place', () {
+      expect(
+        status(ruled({'maxstay': '15 minutes'})),
+        EligibilityStatus.ineligible,
+      );
+      expect(status(ruled({'maxstay': '2 hours'})), EligibilityStatus.eligible);
+    });
+
+    test('moto et place réservée aux handicapés', () {
+      const moto = ParkingUserProfile(vehicleKind: VehicleKind.motorcycle);
+      const card = ParkingUserProfile(hasPmrPermit: true);
+      expect(
+        status(ruled({}, regime: ParkingRegime.moto), profile: moto),
+        EligibilityStatus.eligible,
+      );
+      expect(status(ruled({}), profile: moto), EligibilityStatus.unknown);
+      expect(
+        status(ruled({}, regime: ParkingRegime.moto)),
+        EligibilityStatus.ineligible,
+      );
+      final reserved = ruled({}, regime: ParkingRegime.handicap);
+      expect(status(reserved), EligibilityStatus.ineligible);
+      expect(status(reserved, profile: card), EligibilityStatus.eligible);
+    });
   });
 }

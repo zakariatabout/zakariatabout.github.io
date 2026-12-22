@@ -1,22 +1,15 @@
-import 'dart:async';
-import 'dart:convert';
-
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:parking_app/config.dart';
 import 'package:parking_app/models/city_insights.dart';
-import 'package:parking_app/services/network_client.dart';
-import 'package:parking_app/services/osm_parking_service.dart';
+import 'package:parking_app/models/osm_area.dart';
+import 'package:parking_app/services/osm_area_service.dart';
+import 'package:parking_app/services/osm_garage_parser.dart';
 
 /// Place de la Bastille : repère public utilisé pour valider la requête.
 const bastille = LatLng(48.8532, 2.3692);
 
 /// Position au décimètre, telle que la donne un GPS.
 const precise = LatLng(48.856613579, 2.352221987);
-
-const testEndpoint = 'https://overpass.example.test/api/interpreter';
 
 /// Réponse réelle d'Overpass (overpass-api.de) à la requête du service,
 /// 1 000 m autour de la place de la Bastille, relevée le 13/11/2026 :
@@ -365,20 +358,6 @@ const List<Map<String, Object?>> bastilleCityRecords = [
   },
 ];
 
-http.Response overpassResponse(Object? elements, {Object? remark}) =>
-    http.Response.bytes(
-      utf8.encode(
-        jsonEncode({
-          'version': 0.6,
-          'generator': 'Overpass API 0.7.62.11 87bfad18',
-          'elements': elements,
-          'remark': ?remark,
-        }),
-      ),
-      200,
-      headers: {'content-type': 'application/json'},
-    );
-
 Map<String, Object?> parking(
   int id, {
   double lat = 48.8566,
@@ -400,121 +379,26 @@ Map<String, Object?> parking(
   },
 };
 
-/// Service branché sur un faux Overpass qui compte les appels.
-({OsmParkingService service, List<http.Request> requests}) fakeOverpass(
-  FutureOr<http.Response> Function(http.Request request) respond, {
-  String? fallbackEndpoint,
-  DateTime Function()? clock,
-}) {
-  final requests = <http.Request>[];
-  final service = OsmParkingService(
-    client: MockClient((request) async {
-      requests.add(request);
-      return respond(request);
-    }),
-    endpoint: testEndpoint,
-    fallbackEndpoint: fallbackEndpoint,
-    clock: clock,
-  );
-  addTearDown(service.close);
-  return (service: service, requests: requests);
-}
+/// Lit [elements] (format Overpass) comme le fait l'app à Paris : parkings
+/// couverts seulement, sauf [everywhere].
+List<ParkingGarage> parse(
+  List<Object?> elements,
+  LatLng center, {
+  bool everywhere = false,
+}) => OsmGarageParser.parse(
+  OsmArea(
+    center: center,
+    features: OsmAreaService.parseOverpass({'elements': elements}),
+  ),
+  center,
+  coveredOnly: !everywhere,
+);
 
 void main() {
-  group('requête Overpass', () {
-    test('cible les parkings couverts ouverts au public', () async {
-      final api = fakeOverpass((_) => overpassResponse(const <Object>[]));
-
-      await api.service.fetchParkings(bastille);
-
-      final request = api.requests.single;
-      expect(request.method, 'POST');
-      expect(request.url.toString(), testEndpoint);
-      expect(request.headers['User-Agent'], kUserAgent);
-      final query = request.bodyFields['data']!;
-      expect(query, OsmParkingService.buildQuery(bastille, 1000));
-      expect(query, startsWith('[out:json][timeout:25];'));
-      expect(
-        query,
-        contains(
-          'nwr(around:1000,48.8532,2.3692)["amenity"="parking"]'
-          r'["parking"~"^(underground|multi-storey)$"]'
-          r'["access"!~"^(private|no)$"];',
-        ),
-      );
-      expect(
-        query,
-        contains(
-          'node(around:1000,48.8532,2.3692)["amenity"="parking_entrance"]'
-          r'["access"~"^(yes|permissive|customers)$"];',
-        ),
-      );
-      // Une position par élément, sans géométrie ni métadonnées d'auteur.
-      expect(query, contains('out center tags;'));
-      expect(query, isNot(contains('meta')));
-    });
-
-    test('confidentialité : centre arrondi à ~11 m', () async {
-      final api = fakeOverpass((_) => overpassResponse(const <Object>[]));
-
-      await api.service.fetchParkings(precise, radiusMeters: 600);
-
-      final body = Uri.decodeQueryComponent(api.requests.single.body);
-      expect(body, contains('around:600,48.8566,2.3522)'));
-      expect(body, isNot(contains('48.85661')));
-      expect(body, isNot(contains('2.35222')));
-      // Rien d'autre que la requête ne part : ni identifiant, ni adresse.
-      expect(api.requests.single.bodyFields.keys, ['data']);
-      expect(api.requests.single.url.hasQuery, isFalse);
-    });
-
-    test('par défaut : endpoint de la configuration', () async {
-      final hosts = <String>[];
-      final service = OsmParkingService(
-        client: MockClient((request) async {
-          hosts.add(request.url.toString());
-          return overpassResponse(const <Object>[]);
-        }),
-      );
-      addTearDown(service.close);
-
-      await service.fetchParkings(bastille);
-
-      expect(hosts, [AppConfig.overpassUrl]);
-    });
-
-    test('centre ou rayon invalide : refusé avant tout appel', () async {
-      final api = fakeOverpass((_) => overpassResponse(const <Object>[]));
-
-      for (final radius in [0, 49, 2001, -5]) {
-        await expectLater(
-          api.service.fetchParkings(bastille, radiusMeters: radius),
-          throwsArgumentError,
-          reason: '$radius m',
-        );
-      }
-      for (final center in const [
-        LatLng(91, 2.35),
-        LatLng(48.85, 181),
-        LatLng(double.nan, 2.35),
-        LatLng(48.85, double.infinity),
-      ]) {
-        await expectLater(
-          api.service.fetchParkings(center),
-          throwsArgumentError,
-          reason: '$center',
-        );
-      }
-      expect(api.requests, isEmpty);
-    });
-  });
-
   group('lecture de la réponse', () {
     test('réponse réelle autour de la Bastille : 9 parkings sur 16 éléments, '
-        'aucun tarif', () async {
-      final api = fakeOverpass((_) => overpassResponse(bastilleElements));
-
-      final parkings = await api.service.fetchParkings(bastille);
+        'aucun tarif', () {
+      final parkings = parse(bastilleElements, bastille);
 
       // Du plus proche au plus éloigné ; les fiches en double (deux Q-Park
       // de même page web, deux « Parking Ledru Rollin », les entrées
@@ -600,7 +484,7 @@ void main() {
         for (final record in bastilleCityRecords)
           ParkingGarage.fromRecord({...record})!,
       ];
-      final osm = OsmParkingService.parseElements(bastilleElements, bastille);
+      final osm = parse(bastilleElements, bastille);
 
       final merged = mergeGarages(city, osm, origin: bastille);
 
@@ -657,7 +541,7 @@ void main() {
     });
 
     test('un ouvrage et son entrée : une seule fiche, la plus renseignée', () {
-      final parkings = OsmParkingService.parseElements([
+      final parkings = parse([
         // L'entrée est listée en premier et plus près du centre…
         {
           'type': 'node',
@@ -687,7 +571,7 @@ void main() {
     });
 
     test('deux fiches du même nom : la plus détaillée est gardée', () {
-      final parkings = OsmParkingService.parseElements([
+      final parkings = parse([
         parking(1, lat: 48.8570, lon: 2.3530, name: 'Parking Ledru Rollin'),
         parking(
           2,
@@ -708,7 +592,7 @@ void main() {
     });
 
     test('accès privé ou restreint : jamais rendu', () {
-      final parkings = OsmParkingService.parseElements([
+      final parkings = parse([
         for (final (index, access) in const [
           'private',
           'no',
@@ -737,7 +621,7 @@ void main() {
     });
 
     test('chemins et relations : position lue dans « center »', () {
-      final parkings = OsmParkingService.parseElements([
+      final parkings = parse([
         {
           'type': 'relation',
           'id': 7510227,
@@ -772,7 +656,7 @@ void main() {
     });
 
     test('élément malformé : ignoré, les autres sont gardés', () {
-      final parkings = OsmParkingService.parseElements([
+      final parkings = parse([
         'oops',
         null,
         42,
@@ -807,25 +691,21 @@ void main() {
       expect(parkings.single.name, 'Parking valide');
     });
 
-    test('gratuité déclarée et tarif saisi : de simples remarques', () async {
-      final api = fakeOverpass(
-        (_) => overpassResponse([
-          parking(
-            1,
-            name: 'Parking du Marché',
-            access: 'customers',
-            tags: const {'fee': 'no'},
-          ),
-          parking(
-            2,
-            lat: 48.8600,
-            name: 'Parking Temple',
-            tags: const {'fee': 'yes', 'charge': '3 EUR/hour'},
-          ),
-        ]),
-      );
-
-      final parkings = await api.service.fetchParkings(precise);
+    test('gratuité déclarée et tarif saisi : de simples remarques', () {
+      final parkings = parse([
+        parking(
+          1,
+          name: 'Parking du Marché',
+          access: 'customers',
+          tags: const {'fee': 'no'},
+        ),
+        parking(
+          2,
+          lat: 48.8600,
+          name: 'Parking Temple',
+          tags: const {'fee': 'yes', 'charge': '3 EUR/hour'},
+        ),
+      ], precise);
 
       // Ni la gratuité ni le tarif d'un contributeur ne deviennent un prix :
       // ce sont des remarques, attribuées à OpenStreetMap.
@@ -842,244 +722,75 @@ void main() {
     });
   });
 
-  group('pannes', () {
-    test('erreur HTTP : NetworkHttpException typée', () async {
-      final api = fakeOverpass(
-        (_) => http.Response('# 502 Gateway Timeout\n\nat capacity', 502),
-      );
+  group('hors de Paris : tous les parkings', () {
+    Map<String, Object?> lot(int id, double lat, Map<String, Object?> tags) => {
+      'type': 'way',
+      'id': id,
+      'center': {'lat': lat, 'lon': 2.3522},
+      'tags': {'amenity': 'parking', ...tags},
+    };
 
-      await expectLater(
-        api.service.fetchParkings(bastille),
-        throwsA(
-          isA<NetworkHttpException>().having(
-            (error) => error.statusCode,
-            'statusCode',
-            502,
-          ),
-        ),
-      );
-      // Un POST n'est jamais rejoué.
-      expect(api.requests, hasLength(1));
+    test('un parking en surface est gardé, sans être dit public', () {
+      final elements = [
+        lot(1, 48.8570, const {'parking': 'surface'}),
+        lot(2, 48.8590, const {'parking': 'surface', 'access': 'yes'}),
+        lot(3, 48.8610, const {}),
+      ];
+      final parkings = parse(elements, precise, everywhere: true);
+
+      expect(parkings.map((g) => g.name), [
+        'Parking en surface',
+        'Parking en surface',
+        'Parking',
+      ]);
+      expect(parkings.map((g) => g.isPublic), [false, true, false]);
+      expect(parkings.map((g) => g.isAccessKnown), [false, true, false]);
+      expect(parkings.first.kind, GarageKind.surface);
+      // À Paris, la même réponse ne garde que les parkings couverts.
+      expect(parse(elements, precise), isEmpty);
     });
 
-    test('charge utile invalide : NetworkPayloadException typée', () async {
-      for (final response in [
-        http.Response('<html>rate limited</html>', 200),
-        overpassResponse('oops'),
-        overpassResponse(null),
-        http.Response('[1, 2, 3]', 200),
-      ]) {
-        final api = fakeOverpass((_) => response);
-
-        await expectLater(
-          api.service.fetchParkings(bastille),
-          throwsA(isA<NetworkPayloadException>()),
-          reason: response.body,
-        );
-      }
-    });
-
-    test('requête interrompue côté serveur (remark) : une erreur, pas '
-        '« aucun parking »', () async {
-      var failing = true;
-      final api = fakeOverpass(
-        (_) => failing
-            ? overpassResponse(
-                const <Object>[],
-                remark:
-                    'runtime error: Query timed out in "query" at line 3 '
-                    'after 26 seconds.',
-              )
-            : overpassResponse([parking(1, name: 'Parking valide')]),
+    test('un box, un carport ou un parking privé reste écarté', () {
+      final parkings = parse(
+        [
+          lot(1, 48.8570, const {'parking': 'garage_boxes', 'access': 'yes'}),
+          lot(2, 48.8590, const {'parking': 'carports'}),
+          lot(3, 48.8610, const {'parking': 'surface', 'access': 'private'}),
+          // Un ouvrage couvert anonyme : peut-être un garage d'immeuble.
+          lot(4, 48.8630, const {'parking': 'underground'}),
+        ],
+        precise,
+        everywhere: true,
       );
 
-      await expectLater(
-        api.service.fetchParkings(bastille),
-        throwsA(isA<NetworkPayloadException>()),
-      );
-      // L'échec n'a pas été mémorisé comme une liste vide.
-      failing = false;
-      expect(await api.service.fetchParkings(bastille), hasLength(1));
-      expect(api.requests, hasLength(2));
+      expect(parkings, isEmpty);
     });
 
-    test('une remarque sans erreur ne bloque pas la réponse', () async {
-      final api = fakeOverpass(
-        (_) => overpassResponse([
-          parking(1, name: 'Parking valide'),
-        ], remark: 'Results may be incomplete in sparse areas.'),
+    test('payant, gratuit ou non précisé : la déclaration, pas un prix', () {
+      final parkings = parse(
+        [
+          lot(1, 48.8570, const {'fee': 'yes', 'charge': 'US\$4/hour'}),
+          lot(2, 48.8590, const {'fee': 'no'}),
+          lot(3, 48.8610, const {}),
+        ],
+        precise,
+        everywhere: true,
       );
 
-      expect(await api.service.fetchParkings(bastille), hasLength(1));
-    });
-
-    test('bascule sur le secours après une panne du principal', () async {
-      final hosts = <String>[];
-      final api = fakeOverpass((request) {
-        hosts.add(request.url.host);
-        return request.url.host == 'overpass.example.test'
-            ? http.Response('indisponible', 504)
-            : overpassResponse([parking(1, name: 'Parking valide')]);
-      }, fallbackEndpoint: 'https://backup.example.test/api/interpreter');
-
-      final parkings = await api.service.fetchParkings(bastille);
-
-      expect(hosts, ['overpass.example.test', 'backup.example.test']);
-      expect(parkings.single.name, 'Parking valide');
-    });
-
-    test('un endpoint injecté ne contacte aucun secours implicite', () async {
-      final api = fakeOverpass((_) => http.Response('indisponible', 503));
-
-      await expectLater(
-        api.service.fetchParkings(bastille),
-        throwsA(isA<NetworkHttpException>()),
-      );
-      expect(api.requests, hasLength(1));
-    });
-
-    test('secours identique au principal : un seul appel', () async {
-      final api = fakeOverpass(
-        (_) => http.Response('indisponible', 503),
-        fallbackEndpoint: testEndpoint,
-      );
-
-      await expectLater(
-        api.service.fetchParkings(bastille),
-        throwsA(isA<NetworkHttpException>()),
-      );
-      expect(api.requests, hasLength(1));
-    });
-
-    test('endpoint non sécurisé refusé', () {
+      expect(parkings.map((g) => g.hasFee), [true, false, null]);
+      expect(parkings.first.chargeLabel, r'US$4/hour');
+      expect(parkings.every((g) => !g.isFree), isTrue);
       expect(
-        () => OsmParkingService(endpoint: 'http://overpass.example.test/api'),
-        throwsA(isA<NetworkConfigurationException>()),
+        parkings.every((g) => g.costFor(const Duration(hours: 1)) == null),
+        isTrue,
       );
+    });
+
+    test('au-delà du rayon demandé, rien', () {
       expect(
-        () => OsmParkingService(
-          endpoint: testEndpoint,
-          fallbackEndpoint: 'ftp://backup.example.test',
-        ),
-        throwsA(isA<NetworkConfigurationException>()),
+        parse([lot(1, 48.8700, const {})], precise, everywhere: true),
+        isEmpty,
       );
     });
-
-    test('après close ou dispose : erreur typée, aucun appel', () async {
-      final api = fakeOverpass((_) => overpassResponse(const <Object>[]));
-      api.service.dispose();
-
-      await expectLater(
-        api.service.fetchParkings(bastille),
-        throwsA(isA<NetworkClientClosedException>()),
-      );
-      expect(api.requests, isEmpty);
-    });
-  });
-
-  group('cache', () {
-    test('un deuxième appel ne déclenche aucune requête', () async {
-      final api = fakeOverpass((_) => overpassResponse(bastilleElements));
-
-      final first = await api.service.fetchParkings(bastille);
-      final second = await api.service.fetchParkings(bastille);
-
-      expect(api.requests, hasLength(1));
-      expect(second, same(first));
-    });
-
-    test('la clé absorbe le bruit de géocodage, pas un autre quartier ni un '
-        'autre rayon', () async {
-      final api = fakeOverpass((_) => overpassResponse(const <Object>[]));
-
-      await api.service.fetchParkings(const LatLng(48.8532, 2.3692));
-      await api.service.fetchParkings(const LatLng(48.85321, 2.36918));
-      expect(api.requests, hasLength(1));
-
-      await api.service.fetchParkings(const LatLng(48.8542, 2.3692));
-      expect(api.requests, hasLength(2));
-      await api.service.fetchParkings(bastille, radiusMeters: 600);
-      expect(api.requests, hasLength(3));
-    });
-
-    test('expire après 24 h', () async {
-      var now = DateTime.utc(2026, 11, 13, 9);
-      final api = fakeOverpass(
-        (_) => overpassResponse(const <Object>[]),
-        clock: () => now,
-      );
-
-      await api.service.fetchParkings(bastille);
-      now = now.add(const Duration(hours: 23, minutes: 59));
-      await api.service.fetchParkings(bastille);
-      expect(api.requests, hasLength(1));
-
-      now = now.add(const Duration(minutes: 2));
-      await api.service.fetchParkings(bastille);
-      expect(api.requests, hasLength(2));
-    });
-
-    test('une erreur n est jamais mémorisée', () async {
-      var failing = true;
-      final api = fakeOverpass(
-        (_) => failing
-            ? http.Response('indisponible', 504)
-            : overpassResponse([parking(1, name: 'Parking valide')]),
-      );
-
-      await expectLater(
-        api.service.fetchParkings(bastille),
-        throwsA(isA<NetworkHttpException>()),
-      );
-      failing = false;
-
-      expect(await api.service.fetchParkings(bastille), hasLength(1));
-      expect(api.requests, hasLength(2));
-    });
-
-    test('deux appels simultanés partagent la même requête lente', () async {
-      final gate = Completer<http.Response>();
-      final api = fakeOverpass((_) => gate.future);
-
-      final first = api.service.fetchParkings(bastille);
-      final second = api.service.fetchParkings(bastille);
-      await pumpEventQueue();
-      expect(api.requests, hasLength(1));
-
-      gate.complete(overpassResponse([parking(1, name: 'Parking valide')]));
-      final results = await Future.wait([first, second]);
-
-      expect(results.first, same(results.last));
-      expect(api.requests, hasLength(1));
-    });
-
-    test(
-      'deux appels simultanés partagent aussi l échec, sans le mémoriser',
-      () async {
-        final gate = Completer<http.Response>();
-        var healthy = false;
-        final api = fakeOverpass(
-          (_) => healthy ? overpassResponse(const <Object>[]) : gate.future,
-        );
-
-        final first = api.service.fetchParkings(bastille);
-        final second = api.service.fetchParkings(bastille);
-        final firstFailure = expectLater(
-          first,
-          throwsA(isA<NetworkHttpException>()),
-        );
-        final secondFailure = expectLater(
-          second,
-          throwsA(isA<NetworkHttpException>()),
-        );
-        gate.complete(http.Response('indisponible', 504));
-        await Future.wait([firstFailure, secondFailure]);
-        expect(api.requests, hasLength(1));
-
-        healthy = true;
-        expect(await api.service.fetchParkings(bastille), isEmpty);
-        expect(api.requests, hasLength(2));
-      },
-    );
   });
 }

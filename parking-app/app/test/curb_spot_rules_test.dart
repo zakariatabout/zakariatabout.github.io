@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:parking_app/models/parking_spot.dart';
 import 'package:parking_app/design_system/design_system.dart';
 import 'package:parking_app/models/city_insights.dart';
 import 'package:parking_app/services/curb_spot_rules.dart';
-import 'package:parking_app/services/paris_parking_service.dart';
 import 'package:parking_app/widgets/park_curb_spots.dart';
 
 ParkingSpot _spot(

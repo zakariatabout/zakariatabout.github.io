@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:parking_app/models/parking_spot.dart';
 import 'package:parking_app/services/network_client.dart';
 import 'package:parking_app/services/paris_parking_service.dart';
 

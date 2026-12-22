@@ -3,6 +3,8 @@ import 'package:latlong2/latlong.dart';
 import 'package:parking_app/models/city_insights.dart';
 import 'package:parking_app/services/paris_time.dart';
 
+import 'support/osm.dart';
+
 // Extraits réels de Paris Data, relevés le 13/11/2026 (champs utiles
 // uniquement).
 
@@ -761,9 +763,9 @@ void main() {
     });
   });
 
-  group('ParkingGarage.fromOsmElement', () {
+  group('garageFromOsm', () {
     test('lit un parking privé réel, sans inventer de tarif', () {
-      final garage = ParkingGarage.fromOsmElement(osmQPark())!;
+      final garage = garageFromOsm(osmQPark())!;
 
       expect(garage.id, 'osm:node/3992830925');
       expect(garage.source, GarageSource.openStreetMap);
@@ -788,7 +790,7 @@ void main() {
     });
 
     test('lit capacité, hauteur, horaires, contact et adresse', () {
-      final garage = ParkingGarage.fromOsmElement({
+      final garage = garageFromOsm({
         'type': 'way',
         'id': 517221110,
         'center': {'lat': 48.8571, 'lon': 2.3531},
@@ -835,7 +837,7 @@ void main() {
 
     test('accès : privé écarté, clients étiquetés, inconnu non public', () {
       ParkingGarage? withAccess(String? access, {String? name = 'Parking X'}) =>
-          ParkingGarage.fromOsmElement(
+          garageFromOsm(
             osmNode(1, {
               'amenity': 'parking',
               'parking': 'underground',
@@ -872,9 +874,7 @@ void main() {
 
     test('entrées de parking : accès explicite exigé, sorties écartées', () {
       ParkingGarage? entrance(Map<String, Object?> tags) =>
-          ParkingGarage.fromOsmElement(
-            osmNode(2, {'amenity': 'parking_entrance', ...tags}),
-          );
+          garageFromOsm(osmNode(2, {'amenity': 'parking_entrance', ...tags}));
 
       final open = entrance({'access': 'yes', 'fee': 'yes'})!;
       expect(open.name, 'Parking couvert');
@@ -894,7 +894,7 @@ void main() {
 
     test('ce qui n est pas un parking couvert est écarté', () {
       ParkingGarage? of(Map<String, Object?> tags) =>
-          ParkingGarage.fromOsmElement(osmNode(3, tags));
+          garageFromOsm(osmNode(3, tags));
 
       expect(
         of({'amenity': 'parking', 'parking': 'surface', 'access': 'yes'}),
@@ -909,7 +909,7 @@ void main() {
     });
 
     test('gratuité, horaires 24/7 et valeurs illisibles', () {
-      final garage = ParkingGarage.fromOsmElement(
+      final garage = garageFromOsm(
         osmNode(4, {
           'amenity': 'parking',
           'parking': 'underground',
@@ -940,7 +940,7 @@ void main() {
     });
 
     test('hauteur : mètres par défaut, valeurs douteuses ignorées', () {
-      int? height(String raw) => ParkingGarage.fromOsmElement(
+      int? height(String raw) => garageFromOsm(
         osmNode(5, {
           'amenity': 'parking',
           'parking': 'underground',
@@ -962,15 +962,14 @@ void main() {
     });
 
     test('adresse : voie seule, puis « addr » avant « contact »', () {
-      String? address(Map<String, Object?> tags) =>
-          ParkingGarage.fromOsmElement(
-            osmNode(6, {
-              'amenity': 'parking',
-              'parking': 'underground',
-              'access': 'yes',
-              ...tags,
-            }),
-          )!.address;
+      String? address(Map<String, Object?> tags) => garageFromOsm(
+        osmNode(6, {
+          'amenity': 'parking',
+          'parking': 'underground',
+          'access': 'yes',
+          ...tags,
+        }),
+      )!.address;
 
       expect(address({'addr:street': 'Rue de Chalon'}), 'Rue de Chalon');
       expect(
@@ -988,15 +987,15 @@ void main() {
     test('élément malformé : null, jamais d exception', () {
       final good = osmQPark();
 
-      expect(ParkingGarage.fromOsmElement(const {}), isNull);
-      expect(ParkingGarage.fromOsmElement({...good, 'tags': 'oops'}), isNull);
-      expect(ParkingGarage.fromOsmElement({...good}..remove('tags')), isNull);
-      expect(ParkingGarage.fromOsmElement({...good, 'id': null}), isNull);
-      expect(ParkingGarage.fromOsmElement({...good, 'id': 'abc'}), isNull);
-      expect(ParkingGarage.fromOsmElement({...good}..remove('type')), isNull);
-      expect(ParkingGarage.fromOsmElement({...good, 'lat': 148.0}), isNull);
+      expect(garageFromOsm(const {}), isNull);
+      expect(garageFromOsm({...good, 'tags': 'oops'}), isNull);
+      expect(garageFromOsm({...good}..remove('tags')), isNull);
+      expect(garageFromOsm({...good, 'id': null}), isNull);
+      expect(garageFromOsm({...good, 'id': 'abc'}), isNull);
+      expect(garageFromOsm({...good}..remove('type')), isNull);
+      expect(garageFromOsm({...good, 'lat': 148.0}), isNull);
       expect(
-        ParkingGarage.fromOsmElement(
+        garageFromOsm(
           {...good}
             ..remove('lat')
             ..remove('lon'),
@@ -1005,7 +1004,7 @@ void main() {
       );
       // Un chemin sans « center » n'a pas de position exploitable.
       expect(
-        ParkingGarage.fromOsmElement(
+        garageFromOsm(
           {...good, 'type': 'way'}
             ..remove('lat')
             ..remove('lon'),
@@ -1013,7 +1012,7 @@ void main() {
         isNull,
       );
       // Valeurs de mauvais type dans les tags : ignorées.
-      final odd = ParkingGarage.fromOsmElement({
+      final odd = garageFromOsm({
         ...good,
         'tags': {
           ...good['tags'] as Map,
@@ -1038,7 +1037,7 @@ void main() {
       required double lon,
       String? operator,
       String? website,
-    }) => ParkingGarage.fromOsmElement(
+    }) => garageFromOsm(
       osmNode(
         id,
         {
@@ -1169,7 +1168,7 @@ void main() {
         lat: 48.84962,
         lon: 2.36802,
       );
-      final qPark = ParkingGarage.fromOsmElement(osmQPark())!;
+      final qPark = garageFromOsm(osmQPark())!;
       final ledruA = osm(
         9896315787,
         'Parking Ledru Rollin',
@@ -1196,7 +1195,7 @@ void main() {
 
     test('mergeGarages trie par distance quand une origine est donnée', () {
       const placeDeLaBastille = LatLng(48.8532, 2.3692);
-      final qPark = ParkingGarage.fromOsmElement(osmQPark())!;
+      final qPark = garageFromOsm(osmQPark())!;
 
       final merged = mergeGarages(
         [bastille],
@@ -2027,7 +2026,7 @@ void main() {
     });
 
     test('un parking réservé aux clients n est jamais « le plus proche »', () {
-      final customers = ParkingGarage.fromOsmElement(
+      final customers = garageFromOsm(
         osmNode(
           2923543701,
           {

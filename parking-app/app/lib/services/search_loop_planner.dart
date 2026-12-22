@@ -33,6 +33,7 @@ class SearchLoop {
     required this.orderedSegments,
     required this.cumulativeProbability,
     this.isCalibrated = false,
+    this.isEstimated = true,
   });
 
   /// Tronçons à parcourir, dans l'ordre conseillé.
@@ -47,11 +48,20 @@ class SearchLoop {
   final double cumulativeProbability;
   final bool isCalibrated;
 
+  /// Faux pour un tour construit sur les seules règles de rue, sans modèle de
+  /// disponibilité : ni durée ni difficulté ne peuvent alors être annoncées.
+  final bool isEstimated;
+
+  /// Places où le stationnement est permis le long du tour, libres ou non.
+  int get places =>
+      orderedSegments.fold(0, (total, segment) => total + segment.capacity);
+
   static const Distance _distance = Distance();
 
   /// Temps de recherche espéré (minutes) le long de la boucle, en supposant
-  /// ~15 km/h de vitesse de croisière en recherche.
-  double get expectedSearchMinutes {
+  /// ~15 km/h de vitesse de croisière en recherche. Null sans estimation.
+  double? get expectedSearchMinutes {
+    if (!isEstimated) return null;
     const cruiseSpeedMs = 15 * 1000 / 3600;
     var expected = 0.0;
     var probStillSearching = 1.0;
@@ -74,9 +84,30 @@ class SearchLoop {
     return math.max(expected / 60.0, 0);
   }
 
-  /// Difficulté produit dérivée du temps espéré.
-  SearchDifficulty get difficulty =>
-      SearchDifficulty.fromMinutes(expectedSearchMinutes);
+  /// Difficulté produit dérivée du temps espéré ; null sans estimation.
+  SearchDifficulty? get difficulty => switch (expectedSearchMinutes) {
+    final minutes? => SearchDifficulty.fromMinutes(minutes),
+    null => null,
+  };
+}
+
+/// Portion de rue où le stationnement est permis à l'arrivée.
+class LoopCandidate {
+  const LoopCandidate({
+    required this.segment,
+    required this.places,
+    this.occupiedPlaces = 0,
+    this.vacantPlaces = 0,
+  });
+
+  final StreetSegment segment;
+
+  /// Places permises, libres ou non.
+  final int places;
+
+  /// Parmi elles, places que des capteurs disent occupées ou libres.
+  final int occupiedPlaces;
+  final int vacantPlaces;
 }
 
 /// Construit la boucle de recherche : la séquence de rues qui maximise les
@@ -143,6 +174,50 @@ class SearchLoopPlanner {
     );
   }
 
+  /// Au-delà, une portion de rue plus longue n'attire pas davantage : mieux
+  /// vaut une autre rue, plus proche.
+  static const int _usefulPlaces = 15;
+
+  /// Tour des rues où le stationnement est permis, sans modèle de
+  /// disponibilité : d'abord les places que des capteurs disent libres, puis
+  /// les rangées les plus fournies à courte distance de marche.
+  ///
+  /// L'ordre est une commodité de conduite, pas une probabilité : le résultat
+  /// n'en porte aucune.
+  SearchLoop? planByPlaces(List<LoopCandidate> candidates, LatLng destination) {
+    double value(LoopCandidate candidate) {
+      final walk = candidate.segment.distanceTo(destination);
+      if (walk > maxWalkMeters) return 0;
+      final open = candidate.places - candidate.occupiedPlaces;
+      if (open <= 0) return 0;
+      final proximity = 1 + math.pow(walk / 200, 2);
+      return (math.min(open, _usefulPlaces) +
+              (candidate.vacantPlaces > 0 ? _usefulPlaces : 0)) /
+          proximity;
+    }
+
+    final ranked =
+        candidates
+            .map((candidate) => (candidate, value(candidate)))
+            .where((entry) => entry.$2 > 0)
+            .toList()
+          ..sort((a, b) => b.$2.compareTo(a.$2));
+    if (ranked.isEmpty) return null;
+    return SearchLoop(
+      orderedSegments: _nearestNeighborOrder([
+        for (final (candidate, _) in ranked.take(maxSegments))
+          ScoredSegment(
+            segment: candidate.segment,
+            capacity: candidate.places,
+            occupancy: 0,
+            probabilityFree: 0,
+          ),
+      ], destination),
+      cumulativeProbability: 0,
+      isEstimated: false,
+    );
+  }
+
   double _correlationDiscount(
     ScoredSegment candidate,
     Iterable<ScoredSegment> alreadySelected,
@@ -187,8 +262,4 @@ class SearchLoopPlanner {
     }
     return ordered;
   }
-
-  /// Temps de recherche espéré (minutes). Conservé pour compatibilité :
-  /// le calcul vit désormais sur [SearchLoop.expectedSearchMinutes].
-  double expectedSearchMinutes(SearchLoop loop) => loop.expectedSearchMinutes;
 }

@@ -74,10 +74,8 @@ void main() {
     final loop = planner.plan([
       for (var i = 0; i < 5; i++) scored(id: i, pFree: 0.4),
     ], dest);
-    final minutes = planner.expectedSearchMinutes(loop);
-    expect(minutes, greaterThan(0));
-    expect(minutes, lessThan(30));
-    expect(loop.expectedSearchMinutes, minutes);
+    expect(loop.expectedSearchMinutes, greaterThan(0));
+    expect(loop.expectedSearchMinutes, lessThan(30));
   });
 
   test('la difficulté produit suit les seuils de temps de recherche', () {
@@ -93,5 +91,57 @@ void main() {
   test('une boucle facile expose une difficulté facile', () {
     final loop = planner.plan([scored(id: 1, pFree: 0.9)], dest);
     expect(loop.difficulty, SearchDifficulty.easy);
+  });
+
+  group('tour sans modèle de disponibilité', () {
+    LoopCandidate street(
+      int id, {
+      int places = 10,
+      int occupied = 0,
+      int vacant = 0,
+      double offsetDegrees = 0.001,
+    }) => LoopCandidate(
+      segment: scored(id: id, pFree: 0, offsetDegrees: offsetDegrees).segment,
+      places: places,
+      occupiedPlaces: occupied,
+      vacantPlaces: vacant,
+    );
+
+    List<int> ids(SearchLoop? loop) => [
+      for (final segment in loop!.orderedSegments) segment.segment.id,
+    ];
+
+    test('ni durée, ni difficulté, ni probabilité', () {
+      final loop = planner.planByPlaces([street(1), street(2)], dest)!;
+
+      expect(loop.isEstimated, isFalse);
+      expect(loop.expectedSearchMinutes, isNull);
+      expect(loop.difficulty, isNull);
+      expect(loop.cumulativeProbability, 0);
+      expect(loop.places, 20);
+    });
+
+    test('six rues au plus, les plus fournies et les plus proches', () {
+      final loop = planner.planByPlaces([
+        for (var i = 0; i < 10; i++) street(i, places: i < 6 ? 12 : 1),
+        street(20, places: 200, offsetDegrees: 0.02),
+      ], dest);
+
+      expect(ids(loop).toSet(), {0, 1, 2, 3, 4, 5});
+    });
+
+    test('une place vue libre par un capteur passe devant', () {
+      final loop = const SearchLoopPlanner(maxSegments: 1).planByPlaces([
+        street(1, places: 15),
+        street(2, places: 3, occupied: 2, vacant: 1),
+      ], dest);
+
+      expect(ids(loop), [2]);
+    });
+
+    test('tout occupé d après les capteurs : rue écartée', () {
+      expect(planner.planByPlaces([street(1, occupied: 10)], dest), isNull);
+      expect(planner.planByPlaces(const [], dest), isNull);
+    });
   });
 }

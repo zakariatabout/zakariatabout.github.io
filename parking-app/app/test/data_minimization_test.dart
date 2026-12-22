@@ -4,11 +4,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:parking_app/models/parking_spot.dart';
 import 'package:parking_app/controllers/parking_map_controller.dart';
 import 'package:parking_app/models/street_segment.dart';
 import 'package:parking_app/services/community_service.dart';
 import 'package:parking_app/services/geocoding_service.dart';
-import 'package:parking_app/services/overpass_service.dart';
+import 'package:parking_app/services/osm_area_service.dart';
 import 'package:parking_app/services/paris_parking_service.dart';
 import 'package:parking_app/services/routing_service.dart';
 
@@ -37,20 +38,26 @@ void main() {
     },
   );
 
-  test('rues OpenStreetMap : centre arrondi à ~11 m', () async {
+  test('OpenStreetMap : centre arrondi à ~11 m', () async {
     late String body;
-    final service = OverpassService(
-      endpoint: 'https://overpass.example.test/api/interpreter',
+    final service = OsmAreaService(
+      postpassUrl: 'https://postpass.example.test/api/interpreter',
+      overpassUrl: '',
       client: MockClient((request) async {
         body = Uri.decodeQueryComponent(request.body);
-        return http.Response(jsonEncode({'elements': <Object>[]}), 200);
+        return http.Response(jsonEncode({'features': <Object>[]}), 200);
       }),
     );
 
-    await service.fetchSegments(_precise).catchError((_) => <StreetSegment>[]);
+    await service.fetch(_precise);
 
-    expect(body, contains('48.8566,2.3522)'));
-    expect(body, isNot(contains('48.85661')));
+    expect(body, contains('ST_MakeEnvelope('));
+    // Le même carré que pour le centre arrondi : la position exacte ne peut
+    // pas être retrouvée depuis la requête.
+    expect(
+      body,
+      contains(OsmAreaService.postpassQuery(const LatLng(48.8566, 2.3522))),
+    );
   });
 
   test('inventaire Paris Data : centre arrondi à ~11 m', () async {

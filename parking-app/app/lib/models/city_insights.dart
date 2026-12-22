@@ -1,12 +1,15 @@
-// Données de quartier issues des jeux officiels Paris Data (Opendatasoft
-// Explore v2.1) : parkings en ouvrage, bornes Belib', chantiers perturbants,
-// zone tarifaire, marchés découverts, zones à circulation restreinte, secteur
-// résidentiel et horodateurs.
+// Données de quartier autour d'une destination.
+//
+// À Paris, elles viennent des jeux officiels Paris Data (Opendatasoft Explore
+// v2.1) : parkings en ouvrage, bornes Belib', chantiers perturbants, zone
+// tarifaire, marchés découverts, zones à circulation restreinte, secteur
+// résidentiel et horodateurs. Partout ailleurs : parkings et bornes
+// d'OpenStreetMap, et places libres en direct là où la ville les publie.
 //
 // Ce fichier ne contient que des modèles immuables et de la logique pure :
 // aucun appel réseau, aucune règle qui ne figure pas dans la donnée publiée.
-// Le chargement est assuré par `ParisCityDataService` ; les parkings privés
-// hors concession viennent d'OpenStreetMap (`OsmParkingService`).
+// Le chargement est assuré par `ParisCityDataService` et
+// `WorldCityDataService`.
 
 import 'dart:math' as math;
 
@@ -14,6 +17,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:timezone/timezone.dart' as timezone;
 
 import '../services/paris_time.dart';
+import 'osm_area.dart';
 
 /// Sources agrégées dans [CityInsights] : les jeux officiels de la Ville,
 /// plus OpenStreetMap pour les parkings privés.
@@ -28,11 +32,13 @@ enum CityDataSource {
   residentialSector,
   meters,
 
-  /// Parkings privés hors concession, relevés dans OpenStreetMap. Quand
-  /// cette source manque, [CityInsights.garages] ne contient que les
-  /// parkings de la Ville. (Ajoutée en dernier : l'ordre des sources
-  /// officielles est inchangé.)
+  /// Parkings relevés dans OpenStreetMap : à Paris les parkings privés hors
+  /// concession, ailleurs tous les parkings. (Ajoutée après les sources
+  /// officielles de Paris : leur ordre est inchangé.)
   osmGarages,
+
+  /// Places libres publiées en direct par la ville ou les exploitants.
+  liveOccupancy,
 }
 
 /// Catégorie de véhicule visiteur de la grille tarifaire de voirie.
@@ -71,14 +77,52 @@ enum ChargingPointStatus {
 
 // ── Parkings en ouvrage ────────────────────────────────────────────────────
 
-/// Provenance d'un parking couvert.
+/// Provenance de la fiche d'un parking.
 enum GarageSource {
   /// Jeu `stationnement-en-ouvrage` de la Ville de Paris : parcs concédés.
   parisData,
 
-  /// OpenStreetMap (via Overpass) : parkings privés, hors concession. Les
+  /// OpenStreetMap : tous les autres parkings, dans le monde entier. Les
   /// contributeurs n'y publient presque jamais de tarif.
   openStreetMap,
+
+  /// Jeu en direct d'une ville ou d'un exploitant (voir [LiveOccupancy]).
+  liveFeed,
+}
+
+/// Où se trouvent les places d'un parking.
+enum GarageKind { surface, multiStorey, underground, rooftop }
+
+/// Places libres d'un parking, telles que la source les publie à [asOf].
+class LiveOccupancy {
+  const LiveOccupancy({
+    required this.asOf,
+    required this.provider,
+    this.freeSpaces,
+    this.isFull = false,
+    this.isClosed = false,
+  });
+
+  /// Heure du relevé, publiée par la source.
+  final DateTime asOf;
+
+  /// Nom de la source, prêt à afficher (« Nantes Métropole »).
+  final String provider;
+
+  /// Places libres ; null si la source ne dit que « ouvert » ou « complet ».
+  final int? freeSpaces;
+  final bool isFull;
+  final bool isClosed;
+
+  /// Au-delà de cet âge, un relevé ne décrit plus le parking où l'on arrive.
+  static const Duration maxAge = Duration(minutes: 15);
+
+  /// Vrai si le relevé peut être présenté comme actuel à [now]. Une horloge
+  /// de téléphone un peu en retard sur la source est tolérée.
+  bool isCurrentAt(DateTime now) {
+    final age = now.difference(asOf);
+    return age <= maxAge && age > const Duration(minutes: -5);
+  }
 }
 
 /// Palier d'une grille tarifaire : prix TOTAL publié pour une durée de
@@ -102,9 +146,9 @@ class GarageRate {
   String toString() => 'GarageRate(${duration.inMinutes} min, $price €)';
 }
 
-/// Parking couvert : parc concédé du jeu `stationnement-en-ouvrage` de la
-/// Ville de Paris, ou parking privé relevé dans OpenStreetMap (voir
-/// [source]).
+/// Parking hors voirie : parc concédé du jeu `stationnement-en-ouvrage` de la
+/// Ville de Paris, parking relevé dans OpenStreetMap, ou parking d'une ville
+/// qui publie ses places libres (voir [source]).
 class ParkingGarage {
   const ParkingGarage({
     required this.id,
@@ -140,6 +184,11 @@ class ParkingGarage {
     this.monthlyResident,
     this.monthlyNonResident,
     this.ratesDate,
+    this.kind,
+    this.hasFee,
+    this.chargeLabel,
+    this.live,
+    this.isNameGenerated = false,
   });
 
   /// Deux fiches à moins de cette distance décrivent le même ouvrage.
@@ -239,6 +288,69 @@ class ParkingGarage {
   /// Paris stocké à minuit UTC ; `null` si la source ne le publie pas.
   final DateTime? ratesDate;
 
+  /// Surface, à étages, souterrain… ; null si la source ne le dit pas.
+  final GarageKind? kind;
+
+  /// Vrai si la source dit le parking payant, faux si elle le dit gratuit,
+  /// null si elle n'en dit rien. Une déclaration, pas un tarif.
+  final bool? hasFee;
+
+  /// Tarif tel qu'écrit par la source, dans sa monnaie (« 3 EUR/hour »).
+  final String? chargeLabel;
+
+  /// Places libres publiées en direct, ou null.
+  final LiveOccupancy? live;
+
+  /// Vrai si la source ne donne pas de nom : [name] est alors une description
+  /// (« Parking en surface »), que deux parkings distincts peuvent partager.
+  final bool isNameGenerated;
+
+  /// Vrai si la source dit à qui le parking est ouvert.
+  bool get isAccessKnown => isPublic || isCustomersOnly || isSubscribersOnly;
+
+  /// Complète cette fiche avec ce que [other], fiche du même parking dans une
+  /// autre source, est seule à publier (hauteur, horaires, adresse…).
+  ParkingGarage completedBy(ParkingGarage other) => ParkingGarage(
+    id: id,
+    name: name,
+    position: position,
+    address: address ?? other.address,
+    isPublic: isPublic,
+    isFree: isFree,
+    totalSpaces: totalSpaces ?? other.totalSpaces,
+    pmrSpaces: pmrSpaces ?? other.pmrSpaces,
+    evSpaces: evSpaces ?? other.evSpaces,
+    motorbikeSpaces: motorbikeSpaces ?? other.motorbikeSpaces,
+    heightLimitCm: heightLimitCm ?? other.heightLimitCm,
+    price15min: price15min,
+    price30min: price30min,
+    price1h: price1h,
+    price2h: price2h,
+    price24h: price24h,
+    hoursLabel: hoursLabel ?? other.hoursLabel,
+    operatorName: operatorName ?? other.operatorName,
+    phone: phone ?? other.phone,
+    url: url ?? other.url,
+    isParkAndRide: isParkAndRide || other.isParkAndRide,
+    notes: notes.isEmpty ? other.notes : notes,
+    sourceUpdatedAt: sourceUpdatedAt,
+    source: source,
+    isSubscribersOnly: isSubscribersOnly,
+    isCustomersOnly: isCustomersOnly,
+    bikeSpaces: bikeSpaces ?? other.bikeSpaces,
+    carRates: carRates,
+    motorbikeRates: motorbikeRates,
+    motorbikePassHourly: motorbikePassHourly,
+    monthlyResident: monthlyResident,
+    monthlyNonResident: monthlyNonResident,
+    ratesDate: ratesDate,
+    kind: kind ?? other.kind,
+    hasFee: hasFee ?? other.hasFee,
+    chargeLabel: chargeLabel ?? other.chargeLabel,
+    live: live ?? other.live,
+    isNameGenerated: isNameGenerated,
+  );
+
   /// Distance à vol d'oiseau, en mètres.
   double distanceTo(LatLng origin) => _distance(origin, position);
 
@@ -317,6 +429,7 @@ class ParkingGarage {
     if (distance > sameNameMaxDistanceMeters) return false;
     final page = _pageKey(url);
     if (page != null && page == _pageKey(other.url)) return true;
+    if (isNameGenerated || other.isNameGenerated) return false;
     final key = _garageNameKey(name);
     if (key.isEmpty || key != _garageNameKey(other.name)) return false;
     final mine = operatorLabel;
@@ -467,43 +580,57 @@ class ParkingGarage {
     );
   }
 
-  /// Parking hors voirie décrit par un élément OpenStreetMap (réponse
-  /// Overpass `out center tags`) : `amenity=parking` souterrain ou à étages,
-  /// ou `amenity=parking_entrance`.
+  /// Parking hors voirie décrit dans OpenStreetMap : `amenity=parking` ou
+  /// `amenity=parking_entrance`.
   ///
-  /// Retourne `null` — jamais d'exception — si l'élément n'est pas un
-  /// parking couvert, n'a pas de position, ou n'est pas ouvert au public de
-  /// passage :
+  /// Retourne `null` — jamais d'exception — si l'objet n'est pas un parking
+  /// hors voirie, ou n'est pas ouvert au public de passage :
   /// - `access=yes` / `permissive` : ouvert à tous ([isPublic]) ;
   /// - `access=customers` : gardé, étiqueté [isCustomersOnly] ;
-  /// - accès non précisé : gardé seulement s'il est identifiable (nom ou
-  ///   exploitant), sans être présenté comme public ;
+  /// - accès non précisé : gardé seulement si quelque chose l'identifie, sans
+  ///   être présenté comme public ;
   /// - toute autre valeur (`private`, `no`, `permit`, `residents`…) : écarté.
+  ///
+  /// Avec [coveredOnly], seuls les parkings souterrains ou à étages sont
+  /// gardés (Paris, où la surface est l'affaire de l'inventaire de voirie).
   ///
   /// Aucun prix n'est déduit : sans grille publiée, [costFor] rend `null`.
   /// Un tarif (`charge`) ou une gratuité (`fee=no`) saisis par un
-  /// contributeur ne sont repris que comme remarques, en clair.
-  static ParkingGarage? fromOsmElement(Map<String, dynamic> element) {
-    final type = _text(element['type']);
-    final rawId = _number(element['id']);
-    final rawTags = element['tags'];
-    if (type == null || rawId == null || rawTags is! Map) return null;
-    final position = _osmPosition(element);
-    if (position == null) return null;
-    String? tag(String key) => _text(rawTags[key]);
+  /// contributeur ne sont repris que comme déclarations, en clair.
+  static ParkingGarage? fromOsm(
+    OsmFeature feature, {
+    bool coveredOnly = false,
+  }) {
+    String? tag(String key) => _text(feature.tags[key]);
 
     final amenity = tag('amenity');
     final isEntrance = amenity == 'parking_entrance';
     if (amenity != 'parking' && !isEntrance) return null;
-    final kind = tag('parking');
+    final rawKind = tag('parking');
+    final kind = switch (rawKind) {
+      'underground' => GarageKind.underground,
+      'multi-storey' => GarageKind.multiStorey,
+      'rooftop' => GarageKind.rooftop,
+      'surface' => GarageKind.surface,
+      _ => null,
+    };
+    // Boxes, carports, places le long d'une rue : pas un parking public.
+    if (kind == null && rawKind != null && !isEntrance) return null;
     if (isEntrance) {
       if (tag('entrance') == 'exit') return null;
-    } else if (kind != 'underground' && kind != 'multi-storey') {
+    } else if (coveredOnly &&
+        kind != GarageKind.underground &&
+        kind != GarageKind.multiStorey) {
       return null;
     }
 
     final operatorName = tag('operator') ?? tag('brand');
     final rawName = tag('name');
+    final hasFee = switch (_fold(tag('fee') ?? '')) {
+      'yes' => true,
+      'no' => false,
+      _ => null,
+    };
     final bool isPublic;
     final bool isCustomersOnly;
     switch (_fold(tag('access') ?? '')) {
@@ -514,11 +641,15 @@ class ParkingGarage {
         isPublic = false;
         isCustomersOnly = true;
       case '':
-        // Une simple entrée, ou un ouvrage sans nom ni exploitant : rien ne
-        // permet de dire qu'un visiteur peut y entrer.
-        if (isEntrance || (rawName == null && operatorName == null)) {
-          return null;
-        }
+        // Une simple entrée, ou un ouvrage couvert sans nom ni exploitant :
+        // rien ne permet de dire qu'un visiteur peut y entrer. À l'air
+        // libre, le parking se voit de la rue : il est gardé, sans être
+        // présenté comme public.
+        final isAnonymous = rawName == null && operatorName == null;
+        final isObvious =
+            !coveredOnly &&
+            (kind == null || kind == GarageKind.surface || hasFee == true);
+        if (isEntrance || (isAnonymous && !isObvious)) return null;
         isPublic = false;
         isCustomersOnly = false;
       default:
@@ -528,17 +659,19 @@ class ParkingGarage {
     final operatorLabel = operatorLabelFor(operatorName);
     final charge = tag('charge');
     return ParkingGarage(
-      id: 'osm:$type/${rawId.round()}',
+      id: 'osm:${feature.ref}',
       name:
           rawName ??
           (operatorLabel != null
               ? 'Parking $operatorLabel'
               : switch (kind) {
-                  'multi-storey' => 'Parking à étages',
-                  'underground' => 'Parking souterrain',
-                  _ => 'Parking couvert',
+                  GarageKind.multiStorey => 'Parking à étages',
+                  GarageKind.underground => 'Parking souterrain',
+                  GarageKind.rooftop => 'Parking sur toit',
+                  GarageKind.surface => 'Parking en surface',
+                  null => isEntrance ? 'Parking couvert' : 'Parking',
                 }),
-      position: position,
+      position: feature.center,
       address: _osmAddress(tag),
       isPublic: isPublic,
       totalSpaces: _positiveCount(tag('capacity')),
@@ -556,40 +689,59 @@ class ParkingGarage {
           _httpUrl(tag('website')) ??
           _httpUrl(tag('contact:website')) ??
           _httpUrl(tag('url')),
+      isParkAndRide: const {
+        'yes',
+        'bus',
+        'train',
+        'tram',
+        'metro',
+      }.contains(tag('park_ride')),
       notes: List.unmodifiable([
-        if (_fold(tag('fee') ?? '') == 'no')
+        if (hasFee == false)
           'Gratuit d’après OpenStreetMap, à vérifier sur place',
         if (charge != null) 'Tarif indiqué par OpenStreetMap : $charge',
       ]),
       source: GarageSource.openStreetMap,
       isCustomersOnly: isCustomersOnly,
+      kind: kind,
+      hasFee: hasFee,
+      chargeLabel: charge,
+      isNameGenerated: rawName == null,
     );
   }
 }
 
-/// Réunit les parkings de la Ville ([official], tous gardés) et ceux d'une
+/// Réunit les parkings de la ville ([official], tous gardés) et ceux d'une
 /// source complémentaire ([others], OpenStreetMap) : un parking de [others]
-/// n'est ajouté que s'il ne doublonne ni un parking de la Ville, ni un
+/// n'est ajouté que s'il ne doublonne ni un parking de la ville, ni un
 /// parking complémentaire déjà retenu (voir
 /// [ParkingGarage.isSameFacilityAs]).
 ///
+/// Avec [completing], la fiche de la ville reçoit ce que son doublon est seul
+/// à publier (hauteur maximale, horaires, site…).
+///
 /// Avec [origin], le résultat est trié du plus proche au plus éloigné ;
-/// sinon l'ordre d'entrée est conservé, la Ville d'abord.
+/// sinon l'ordre d'entrée est conservé, la ville d'abord.
 List<ParkingGarage> mergeGarages(
   List<ParkingGarage> official,
   List<ParkingGarage> others, {
   LatLng? origin,
   double duplicateRadiusMeters = ParkingGarage.duplicateRadiusMeters,
+  bool completing = false,
 }) {
   final merged = [...official];
   for (final candidate in others) {
-    final isDuplicate = merged.any(
+    final index = merged.indexWhere(
       (kept) => kept.isSameFacilityAs(
         candidate,
         maxDistanceMeters: duplicateRadiusMeters,
       ),
     );
-    if (!isDuplicate) merged.add(candidate);
+    if (index < 0) {
+      merged.add(candidate);
+    } else if (completing && index < official.length) {
+      merged[index] = merged[index].completedBy(candidate);
+    }
   }
   if (origin != null) {
     final distances = {
@@ -600,7 +752,7 @@ List<ParkingGarage> mergeGarages(
   return List.unmodifiable(merged);
 }
 
-// ── Bornes de recharge Belib' ──────────────────────────────────────────────
+// ── Bornes de recharge ─────────────────────────────────────────────────────
 
 /// Un point de charge Belib' (une ligne du jeu temps réel).
 class ChargingPoint {
@@ -649,8 +801,9 @@ class ChargingPoint {
   }
 }
 
-/// Station Belib' : agrégat des points de charge partageant la même
-/// `adresse_station`.
+/// Station de recharge : à Paris, agrégat des points Belib' partageant la même
+/// `adresse_station` ; ailleurs, borne relevée dans OpenStreetMap, sans état
+/// en direct ([hasLiveStatus] faux).
 class ChargingStation {
   const ChargingStation({
     required this.address,
@@ -660,10 +813,16 @@ class ChargingStation {
     required this.occupiedPoints,
     required this.unavailablePoints,
     this.lastUpdated,
+    this.hasLiveStatus = true,
+    this.connectors = const [],
+    this.maxPowerKw,
   });
 
+  /// Adresse à Paris ; nom ou exploitant de la borne ailleurs.
   final String address;
   final LatLng position;
+
+  /// Nombre de points de charge ; 0 si la source ne le publie pas.
   final int totalPoints;
   final int availablePoints;
   final int occupiedPoints;
@@ -673,6 +832,15 @@ class ChargingStation {
 
   /// Relevé le plus récent parmi les points de la station.
   final DateTime? lastUpdated;
+
+  /// Faux quand la source ne dit pas si les points sont libres.
+  final bool hasLiveStatus;
+
+  /// Prises déclarées (« Type 2 », « CCS »…).
+  final List<String> connectors;
+
+  /// Puissance la plus haute déclarée, en kilowatts.
+  final double? maxPowerKw;
 
   bool get hasAvailablePoint => availablePoints > 0;
 
@@ -707,6 +875,73 @@ class ChargingStation {
       for (final group in groups.values) _aggregate(group),
     ]);
   }
+
+  /// Borne pour voitures décrite dans OpenStreetMap ; null si elle est
+  /// privée ou réservée aux vélos.
+  static ChargingStation? fromOsm(OsmFeature feature) {
+    final tags = feature.tags;
+    if (tags['amenity'] != 'charging_station') return null;
+    if (const {'private', 'no', 'residents'}.contains(tags['access'])) {
+      return null;
+    }
+    final cars = tags['motorcar'] ?? tags['car'];
+    if (cars == 'no' || (tags['bicycle'] == 'yes' && cars == null)) return null;
+    final connectors = <String>{};
+    double? power;
+    for (final MapEntry(:key, :value) in tags.entries) {
+      if (!key.startsWith('socket:') || value == 'no' || value == '0') continue;
+      final parts = key.split(':');
+      if (parts.length == 2) {
+        if (_connectorLabels[parts[1]] case final label?) connectors.add(label);
+      } else if (parts.length == 3 && parts[2] == 'output') {
+        final match = RegExp(
+          r'^(\d+(?:[.,]\d+)?)\s*(kw|kva)?$',
+          caseSensitive: false,
+        ).firstMatch(value.trim());
+        final kw = double.tryParse(
+          (match?.group(1) ?? '').replaceAll(',', '.'),
+        );
+        if (kw != null && kw <= 400 && (power == null || kw > power)) {
+          power = kw;
+        }
+      }
+    }
+    return ChargingStation(
+      address:
+          _text(tags['name']) ??
+          _text(tags['operator']) ??
+          _text(tags['network']) ??
+          _text(tags['brand']) ??
+          'Borne de recharge',
+      position: feature.center,
+      totalPoints: _positiveCount(tags['capacity']) ?? 0,
+      availablePoints: 0,
+      occupiedPoints: 0,
+      unavailablePoints: 0,
+      hasLiveStatus: false,
+      connectors: List.unmodifiable(connectors),
+      maxPowerKw: power,
+    );
+  }
+
+  static const _connectorLabels = {
+    'type2': 'Type 2',
+    'type2_cable': 'Type 2 avec câble',
+    'type2_combo': 'CCS',
+    'type1': 'Type 1',
+    'type1_combo': 'CCS',
+    'chademo': 'CHAdeMO',
+    'nacs': 'NACS',
+    'tesla_supercharger': 'Tesla',
+    'tesla_supercharger_ccs': 'CCS',
+    'tesla_destination': 'Tesla',
+    'gb_ac': 'GB/T',
+    'gb_dc': 'GB/T',
+    'schuko': 'Prise domestique',
+    'typee': 'Prise domestique',
+    'bs1363': 'Prise domestique',
+    'nema_5_15': 'Prise domestique',
+  };
 
   static ChargingStation _aggregate(List<ChargingPoint> points) {
     var available = 0;
@@ -1405,9 +1640,10 @@ class CityInsights {
     this.meters = const [],
     this.unavailableSources = const {},
     this.fetchedAt,
+    this.attributions = const [],
   });
 
-  /// Agrégat vide : hors de Paris, ou avant tout chargement.
+  /// Agrégat vide, avant tout chargement.
   const CityInsights.empty() : this();
 
   final List<ParkingGarage> garages;
@@ -1432,6 +1668,18 @@ class CityInsights {
 
   /// Instant du chargement ; `null` pour [CityInsights.empty].
   final DateTime? fetchedAt;
+
+  /// Sources à citer à l'écran (« Nantes Métropole, ODbL »), hors Paris Data
+  /// et OpenStreetMap, déjà cités par la carte.
+  final List<String> attributions;
+
+  /// Parkings où un visiteur peut entrer, ou dont l'accès n'est pas précisé :
+  /// ni abonnés seulement, ni clients seulement.
+  List<ParkingGarage> get visitorGarages => List.unmodifiable(
+    garages.where(
+      (garage) => !garage.isSubscribersOnly && !garage.isCustomersOnly,
+    ),
+  );
 
   /// Vrai si la source a répondu (une liste vide est alors une vraie
   /// absence).
@@ -1537,11 +1785,6 @@ DateTime? _parisDay(Object? raw) {
   return DateTime.utc(paris.year, paris.month, paris.day);
 }
 
-/// Position d'un élément OpenStreetMap : `lat`/`lon` d'un nœud, sinon le
-/// `center` calculé par Overpass pour un chemin ou une relation.
-LatLng? _osmPosition(Map<String, dynamic> element) =>
-    _point(element) ?? _point(element['center']);
-
 /// Adresse d'un élément OpenStreetMap (« 33 Rue de la Roquette, 75011
 /// Paris »), lue dans `addr:*` puis `contact:*` ; `null` sans nom de voie.
 String? _osmAddress(String? Function(String key) tag) {
@@ -1605,6 +1848,20 @@ String _garageNameKey(String name) {
     'au',
     'aux',
     'et',
+    // Allemand, anglais, néerlandais, espagnol, portugais, italien.
+    'parkhaus',
+    'parkgarage',
+    'tiefgarage',
+    'parkplatz',
+    'car',
+    'park',
+    'carpark',
+    'lot',
+    'parkeergarage',
+    'estacionamiento',
+    'aparcamiento',
+    'estacionamento',
+    'parcheggio',
   };
   return _fold(name)
       .split(RegExp('[^a-z0-9]+'))
