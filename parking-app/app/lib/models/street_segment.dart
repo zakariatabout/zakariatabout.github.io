@@ -17,6 +17,9 @@ class StreetSegment {
     this.parkingSourceKey,
   });
 
+  /// Nom donné à une voie dont la source ne publie pas le nom.
+  static const unnamed = 'Rue sans nom';
+
   final int id;
   final String name;
 

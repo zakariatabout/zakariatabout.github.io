@@ -21,6 +21,7 @@ import '../services/place_context.dart';
 import '../services/probability_engine.dart';
 import '../services/routing_service.dart';
 import '../services/search_loop_planner.dart';
+import '../services/street_names.dart';
 
 enum ParkingMapPhase { idle, loading, ready, preview, guiding, failure }
 
@@ -43,6 +44,9 @@ enum StreetRulesTrust {
 }
 
 typedef AddressSearch = Future<List<GeocodingResult>> Function(String query);
+
+/// Suggestions connues sans réseau, affichées dès la frappe.
+typedef InstantSearch = List<GeocodingResult> Function(String query);
 typedef SegmentFetcher = Future<List<StreetSegment>> Function(LatLng center);
 typedef SpotFetcher = Future<List<ParkingSpot>> Function(LatLng center);
 typedef EventFetcher = Future<List<ParkingEvent>> Function(LatLng center);
@@ -58,6 +62,7 @@ class ParkingMapState {
     this.suggestions = const [],
     this.destination,
     this.destinationLabel,
+    this.destinationKind = GeocodingKind.place,
     this.userPosition,
     this.parkedPosition,
     this.parkedAt,
@@ -94,6 +99,7 @@ class ParkingMapState {
   final List<GeocodingResult> suggestions;
   final LatLng? destination;
   final String? destinationLabel;
+  final GeocodingKind destinationKind;
   final LatLng? userPosition;
   final LatLng? parkedPosition;
   final DateTime? parkedAt;
@@ -224,6 +230,7 @@ class ParkingMapState {
     List<GeocodingResult>? suggestions,
     Object? destination = _unset,
     Object? destinationLabel = _unset,
+    GeocodingKind? destinationKind,
     Object? userPosition = _unset,
     Object? parkedPosition = _unset,
     Object? parkedAt = _unset,
@@ -263,6 +270,7 @@ class ParkingMapState {
       destinationLabel: destinationLabel == _unset
           ? this.destinationLabel
           : destinationLabel as String?,
+      destinationKind: destinationKind ?? this.destinationKind,
       userPosition: userPosition == _unset
           ? this.userPosition
           : userPosition as LatLng?,
@@ -318,6 +326,7 @@ class ParkingMapController extends ChangeNotifier {
 
   ParkingMapController({
     required AddressSearch searchAddresses,
+    InstantSearch? suggestInstantly,
     required SegmentFetcher fetchSegments,
     required SpotFetcher fetchSpots,
     required EventFetcher fetchEvents,
@@ -339,6 +348,7 @@ class ParkingMapController extends ChangeNotifier {
     this.legalDataFreshnessWindow = const Duration(days: 30),
     this.insightsRetryDelay = const Duration(seconds: 15),
   }) : _searchAddresses = searchAddresses,
+       _suggestInstantly = suggestInstantly,
        _fetchSegments = fetchSegments,
        _fetchSpots = fetchSpots,
        _fetchEvents = fetchEvents,
@@ -353,6 +363,7 @@ class ParkingMapController extends ChangeNotifier {
        _clock = clock ?? DateTime.now;
 
   final AddressSearch _searchAddresses;
+  final InstantSearch? _suggestInstantly;
   final SegmentFetcher _fetchSegments;
   final SpotFetcher _fetchSpots;
   final EventFetcher _fetchEvents;
@@ -411,12 +422,17 @@ class ParkingMapController extends ChangeNotifier {
     final query = rawQuery.trim();
     _searchTimer?.cancel();
     final generation = ++_searchGeneration;
+    // Les grandes villes sont connues sans réseau : elles s'affichent dès la
+    // frappe, puis la recherche complète la liste.
+    final instant = query.length < 2
+        ? const <GeocodingResult>[]
+        : _suggestInstantly?.call(query) ?? const <GeocodingResult>[];
     if (query.length < 3) {
       _emit(
         _state.copyWith(
           query: rawQuery,
           searching: false,
-          suggestions: const [],
+          suggestions: instant,
         ),
       );
       return;
@@ -425,7 +441,7 @@ class ParkingMapController extends ChangeNotifier {
       _state.copyWith(
         query: rawQuery,
         searching: true,
-        suggestions: const [],
+        suggestions: instant,
         notice: null,
       ),
     );
@@ -436,7 +452,7 @@ class ParkingMapController extends ChangeNotifier {
         _emit(
           _state.copyWith(
             searching: false,
-            suggestions: const [],
+            suggestions: instant,
             notice: 'Recherche indisponible. Vérifiez votre connexion.',
           ),
         );
@@ -490,7 +506,11 @@ class ParkingMapController extends ChangeNotifier {
     final label = _state.destinationLabel;
     if (destination == null || label == null) return;
     await selectDestination(
-      GeocodingResult(displayName: label, location: destination),
+      GeocodingResult(
+        displayName: label,
+        location: destination,
+        kind: _state.destinationKind,
+      ),
     );
   }
 
@@ -513,6 +533,7 @@ class ParkingMapController extends ChangeNotifier {
         query: _primaryAddressLabel(result.displayName),
         destination: result.location,
         destinationLabel: result.displayName,
+        destinationKind: result.kind,
         place: place,
         streetStatus: DataLayerStatus.loading,
         legalStatus: DataLayerStatus.loading,
@@ -572,7 +593,42 @@ class ParkingMapController extends ChangeNotifier {
       );
       return;
     }
+    _nameMapPoint();
     _startCommunityPolling(generation);
+  }
+
+  /// Au-delà, la rue la plus proche ne dit plus où l'on est.
+  static const _namingRadiusMeters = 80.0;
+
+  /// Un point désigné sur la carte prend le nom de la rue la plus proche.
+  void _nameMapPoint() {
+    final destination = _state.destination;
+    final label = _state.destinationLabel;
+    if (_state.destinationKind != GeocodingKind.mapPoint ||
+        destination == null ||
+        label == null) {
+      return;
+    }
+    String? nearest;
+    var best = _namingRadiusMeters;
+    for (final segment in _state.rawSegments) {
+      final name = segment.name.trim();
+      if (name.isEmpty || name == StreetSegment.unnamed) continue;
+      final meters = segment.distanceTo(destination);
+      if (meters < best) {
+        best = meters;
+        nearest = name;
+      }
+    }
+    if (nearest == null) return;
+    final name = prettyStreetName(nearest).replaceAll(',', ' ');
+    _emit(
+      _state.copyWith(
+        query: name,
+        // Le titre change, le secteur (« Berlin, Allemagne ») reste.
+        destinationLabel: [name, ...label.split(',').skip(1)].join(','),
+      ),
+    );
   }
 
   Future<void> _loadInsights(
@@ -1238,7 +1294,7 @@ class ParkingMapController extends ChangeNotifier {
         LoopCandidate(
           segment: StreetSegment(
             id: -1 - index,
-            name: group.first.streetName ?? 'Rue sans nom',
+            name: group.first.streetName ?? StreetSegment.unnamed,
             highwayType: 'residential',
             points: group.first.block?.points ?? group.first.points,
             isOneWay: group.first.block?.isOneWay ?? false,

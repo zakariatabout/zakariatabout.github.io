@@ -131,7 +131,7 @@ class OsmCurbParser {
         if (line.length > 1)
           StreetSegment(
             id: street.id,
-            name: street.tags['name'] ?? 'Rue sans nom',
+            name: street.tags['name'] ?? StreetSegment.unnamed,
             highwayType: street.tags['highway']!,
             isOneWay: _isOneWay(street.tags),
             parkingForbidden:

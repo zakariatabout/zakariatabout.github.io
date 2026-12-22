@@ -1,0 +1,299 @@
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+import 'package:latlong2/latlong.dart';
+
+import 'text_fold.dart';
+import 'world_cities.dart';
+
+/// Une grande ville que l'app connaît sans réseau.
+@immutable
+class WorldCity {
+  const WorldCity({
+    required this.names,
+    required this.location,
+    required this.population,
+    this.countryCode,
+  });
+
+  /// Nom affiché (français s'il existe), puis noms local et anglais.
+  final List<String> names;
+
+  /// Centre de la ville.
+  final LatLng location;
+
+  /// Milliers d'habitants : sert au classement, jamais affiché.
+  final int population;
+
+  /// Code ISO du pays ; `null` si les sources ne s'accordent pas.
+  final String? countryCode;
+
+  String get name => names.first;
+
+  String? get countryName => countryNames[countryCode];
+
+  /// « Berlin, Allemagne » ; « Singapour » pour une ville-État.
+  String get displayName {
+    final country = countryName;
+    return country == null || foldText(country) == foldText(name)
+        ? name
+        : '$name, $country';
+  }
+
+  @override
+  String toString() => 'WorldCity($displayName)';
+}
+
+/// Ville citée par une recherche : « 350 5th avenue new york » cite New York.
+@immutable
+class CityMention {
+  const CityMention(this.city, {required this.rest});
+
+  final WorldCity city;
+
+  /// Les autres mots de la recherche ; vide quand elle se limite à la ville.
+  final List<String> rest;
+
+  bool get isWholeQuery => rest.isEmpty;
+}
+
+/// Ville proposée pendant la saisie.
+@immutable
+class CitySuggestion {
+  const CitySuggestion(this.city, {required this.typed, this.isExact = false});
+
+  final WorldCity city;
+  final String typed;
+
+  /// Le nom est complet, pas seulement commencé.
+  final bool isExact;
+
+  /// Vrai si la ville mérite la première ligne. « lond » veut dire Londres ;
+  /// « riv », à Paris, plutôt la rue de Rivoli que Riverside.
+  bool isProminent({String? homeCountry}) =>
+      isExact ||
+      city.population >= 3000 ||
+      (typed.length >= 5 && city.population >= 500) ||
+      (homeCountry != null && city.countryCode == homeCountry);
+}
+
+/// Annuaire embarqué des grandes villes : suggestions immédiates, contexte
+/// d'une recherche et nom du secteur d'un point, sans aucun appel réseau.
+class WorldCityIndex {
+  WorldCityIndex._(this._cities, this._keys, this._byName, this._longestName);
+
+  factory WorldCityIndex.parse(Map<String, String> data) {
+    final cities = <WorldCity>[
+      for (final MapEntry(key: country, value: rows) in data.entries)
+        for (final row in rows.split(';')) ?_parseCity(country, row),
+    ]..sort((a, b) => b.population.compareTo(a.population));
+
+    final keys = <List<String>>[];
+    final byName = <String, List<int>>{};
+    var longest = 1;
+    for (var index = 0; index < cities.length; index++) {
+      final names = <String>{};
+      for (final name in cities[index].names) {
+        final folded = foldText(name);
+        if (folded.isEmpty) continue;
+        names.add(folded);
+        // « Le Caire » se cherche aussi « caire ».
+        final bare = folded.replaceFirst(_leadingArticle, '');
+        if (bare.length >= 3) names.add(bare);
+      }
+      keys.add(names.toList(growable: false));
+      for (final name in names) {
+        byName.putIfAbsent(name, () => []).add(index);
+        longest = math.max(longest, name.split(' ').length);
+      }
+    }
+    return WorldCityIndex._(cities, keys, byName, longest);
+  }
+
+  /// Annuaire de l'app, lu à la première recherche.
+  static final WorldCityIndex shared = WorldCityIndex.parse(worldCities);
+
+  /// De la plus peuplée à la moins peuplée.
+  final List<WorldCity> _cities;
+  final List<List<String>> _keys;
+  final Map<String, List<int>> _byName;
+  final int _longestName;
+
+  int get length => _cities.length;
+
+  /// Villes dont le nom est [query] ou commence par lui, les plus peuplées
+  /// d'abord ; un nom exact passe toujours devant un nom commencé. Entre
+  /// homonymes, [near] départage : de Paris, « Valence » est en Espagne avant
+  /// d'être au Venezuela.
+  List<CitySuggestion> suggest(String query, {LatLng? near, int limit = 3}) {
+    final text = foldText(query);
+    if (text.length < 2 || limit <= 0) return const [];
+    var exact = _byName[text] ?? const <int>[];
+    if (near != null && exact.length > 1) {
+      double weight(int index) =>
+          _cities[index].population /
+          (1 + _kilometersBetween(_cities[index], near) / 2000);
+      exact = [...exact]..sort((a, b) => weight(b).compareTo(weight(a)));
+    }
+    final found = [
+      for (final index in exact.take(limit))
+        CitySuggestion(_cities[index], typed: text, isExact: true),
+    ];
+    for (
+      var index = 0;
+      index < _cities.length && found.length < limit;
+      index++
+    ) {
+      if (exact.contains(index)) continue;
+      if (_keys[index].any((name) => name.startsWith(text))) {
+        found.add(CitySuggestion(_cities[index], typed: text));
+      }
+    }
+    return found;
+  }
+
+  /// Ville citée à la fin ou au début de [query].
+  ///
+  /// « rue de Londres » ne cite pas Londres : un nom précédé (ou suivi) d'un
+  /// mot de liaison fait partie d'un autre nom.
+  CityMention? mentionedIn(String query) {
+    final words = foldedWords(query);
+    final atEnd = _mention(words, fromEnd: true);
+    if (atEnd != null) return atEnd;
+    // « oxford street london uk » : le pays termine souvent l'adresse.
+    for (var length = math.min(4, words.length - 1); length > 0; length--) {
+      final tail = words.sublist(words.length - length).join(' ');
+      if (!_countryWords.contains(tail)) continue;
+      final address = words.sublist(0, words.length - length);
+      return _mention(address, fromEnd: true) ??
+          _mention(address, fromEnd: false);
+    }
+    return _mention(words, fromEnd: false);
+  }
+
+  CityMention? _mention(List<String> words, {required bool fromEnd}) {
+    for (
+      var length = math.min(_longestName, words.length);
+      length > 0;
+      length--
+    ) {
+      final start = fromEnd ? words.length - length : 0;
+      final end = start + length;
+      final cities = _byName[words.sublist(start, end).join(' ')];
+      if (cities == null) continue;
+      // « avenue de new york » ne cite ni New York, ni York.
+      if (start > 0 && _linkingWords.contains(words[start - 1])) return null;
+      if (end < words.length && _linkingWords.contains(words[end])) return null;
+      return CityMention(
+        _cities[cities.first],
+        rest: List.unmodifiable([...words.take(start), ...words.skip(end)]),
+      );
+    }
+    return null;
+  }
+
+  /// Grande ville dont [point] dépend le plus probablement : l'attraction
+  /// croît avec la population et décroît avec la distance. Un point de
+  /// Boulogne-Billancourt reste à Boulogne, un point de Neuilly va à Paris.
+  /// `null` loin de toute ville connue.
+  WorldCity? areaOf(LatLng point) {
+    WorldCity? best;
+    var bestPull = 0.0;
+    for (final city in _cities) {
+      if ((city.location.latitude - point.latitude).abs() > 0.6) continue;
+      final kilometers = math.max(0.5, _kilometersBetween(city, point));
+      if (kilometers > _areaRadiusKilometers) continue;
+      final pull = city.population / (kilometers * kilometers);
+      if (pull > bestPull) {
+        best = city;
+        bestPull = pull;
+      }
+    }
+    return best;
+  }
+
+  static const _areaRadiusKilometers = 60.0;
+
+  static double _kilometersBetween(WorldCity city, LatLng point) {
+    const kilometersPerDegree = 111.32;
+    final latitude =
+        (city.location.latitude + point.latitude) / 2 * math.pi / 180;
+    var dLon = (city.location.longitude - point.longitude).abs();
+    if (dLon > 180) dLon = 360 - dLon;
+    final dy = (city.location.latitude - point.latitude) * kilometersPerDegree;
+    final dx = dLon * kilometersPerDegree * math.cos(latitude);
+    return math.sqrt(dx * dx + dy * dy);
+  }
+
+  static WorldCity? _parseCity(String country, String row) {
+    final split = row.lastIndexOf('@');
+    if (split <= 0) return null;
+    final numbers = row.substring(split + 1).split(',');
+    if (numbers.length != 3) return null;
+    final latitude = int.tryParse(numbers[0]);
+    final longitude = int.tryParse(numbers[1]);
+    final population = int.tryParse(numbers[2]);
+    if (latitude == null || longitude == null || population == null) {
+      return null;
+    }
+    return WorldCity(
+      names: List.unmodifiable(row.substring(0, split).split('|')),
+      location: LatLng(latitude / 10000, longitude / 10000),
+      population: population,
+      countryCode: country.isEmpty ? null : country,
+    );
+  }
+
+  static final RegExp _leadingArticle = RegExp(
+    r'^(le|la|les|l|el|al|los|las|the) ',
+  );
+
+  static const _linkingWords = {
+    'de',
+    'du',
+    'des',
+    'd',
+    'la',
+    'le',
+    'les',
+    'l',
+    'of',
+    'the',
+    'di',
+    'da',
+    'do',
+    'dos',
+    'del',
+    'della',
+    'von',
+    'van',
+  };
+
+  static final Set<String> _countryWords = {
+    for (final name in countryNames.values) foldText(name),
+    'uk',
+    'united kingdom',
+    'england',
+    'angleterre',
+    'scotland',
+    'ecosse',
+    'usa',
+    'us',
+    'united states',
+    'germany',
+    'deutschland',
+    'spain',
+    'espana',
+    'italy',
+    'italia',
+    'belgium',
+    'netherlands',
+    'switzerland',
+    'morocco',
+    'japan',
+    'brazil',
+    'brasil',
+    'australia',
+    'uae',
+  };
+}
