@@ -30672,7 +30672,7 @@ return new A.D(""+m+" rue"+r+" o\xf9 se garer",B.b.al(q," \xb7 "))},
 bo7(a,b){var s,r=A.b1W(b),q=r>1?"s":"",p=""+r+" rue"+q+" \xe0 explorer",o=a.CW
 if(o!=null)return new A.D("Trajet de "+A.l(Math.max(1,B.d.fj(o.b/60)))+" min",A.jX(o.c)+", par "+p)
 s=B.d.a1(a.dx.a*100)
-return new A.D(p,s<1?"R\xe8gles non publi\xe9es ici : lisez les panneaux":"R\xe8gles publi\xe9es \xe0 "+s+" % seulement : lisez les panneaux")},
+return new A.D(p,s<1?"R\xe8gles non publi\xe9es ici : lisez les panneaux":"R\xe8gles publi\xe9es \xe0 "+s+" % : lisez les panneaux")},
 ban(a){var s
 if(a.R8!==B.bA){s=a.p4
 s=s==null?null:!s.y.m(0,B.ec)
@@ -119383,7 +119383,7 @@ s.jY("Dans 200 m\xe8tres, tournez \xe0 droite.")},
 $S:741}
 A.aSv.prototype={
 $1(a){var s=this.a
-return new A.vC(s.p1,s.gakk(),"1.5.0",s.gam6(),new A.aSs(s,a),new A.aSt(s),new A.aSu(s,a),null)},
+return new A.vC(s.p1,s.gakk(),"1.6.0",s.gam6(),new A.aSs(s,a),new A.aSt(s),new A.aSu(s,a),null)},
 $S:742}
 A.aSt.prototype={
 $0(){this.a.nM(u.z)
@@ -119485,7 +119485,7 @@ $0(){this.a.$0()
 return null},
 $S:0}
 A.aSl.prototype={
-$1(a){return new A.zK("1.5.0",new A.aSk(this.a),null)},
+$1(a){return new A.zK("1.6.0",new A.aSk(this.a),null)},
 $S:744}
 A.aSk.prototype={
 $1(a){this.a.nM(a)
