@@ -10,6 +10,15 @@ class RecordingSpeech implements SpeechEngine {
   final bool lasting;
   final List<String> spoken = [];
   int prepared = 0;
+
+  /// Voix et débit demandés en dernier.
+  ({String? voiceId, SpeechPace pace}) configured = (
+    voiceId: null,
+    pace: SpeechPace.normal,
+  );
+
+  /// Voix que l'appareil dit avoir.
+  List<SpeechVoice> available = const [];
   Completer<void>? _phrase;
 
   /// Fin de la phrase en cours.
@@ -20,6 +29,13 @@ class RecordingSpeech implements SpeechEngine {
 
   @override
   void prepare() => prepared++;
+
+  @override
+  Future<List<SpeechVoice>> voices() async => available;
+
+  @override
+  void configure({String? voiceId, SpeechPace pace = SpeechPace.normal}) =>
+      configured = (voiceId: voiceId, pace: pace);
 
   @override
   Future<void> speak(String text) async {

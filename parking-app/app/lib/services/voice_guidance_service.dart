@@ -19,6 +19,9 @@ class VoiceGuidanceService {
 
   final SpeechEngine engine;
 
+  /// Phrase d'essai : une voix se choisit à l'oreille.
+  static const sample = 'Dans 200 mètres, tournez à droite.';
+
   /// Paliers d'annonce (mètres) : pré-annonce, approche, imminence.
   static const farThresholdMeters = 400.0;
   static const nearThresholdMeters = 120.0;
@@ -33,6 +36,7 @@ class VoiceGuidanceService {
   static const _reminderMinMeters = 180.0;
 
   static const _smallRoundaboutMeters = 60.0;
+  static const _repeatMarginMeters = 100.0;
 
   /// Deux manœuvres séparées de moins que cette distance sont enchaînées
   /// dans la même phrase (« …, puis tournez à droite »).
@@ -48,6 +52,9 @@ class VoiceGuidanceService {
     if (value) unawaited(stop());
   }
 
+  /// Vrai pour un tour de recherche : au bout, il n'y a pas de destination.
+  bool _isTour = false;
+
   /// Vrai du départ jusqu'à la première phrase, qui l'annonce.
   bool _departing = false;
 
@@ -56,6 +63,9 @@ class VoiceGuidanceService {
   RouteStep? _step;
   _Stage? _said;
   bool _stretchDue = false;
+
+  /// Dernière position sur l'itinéraire, pour redire l'instruction du moment.
+  ({double meters, double speed, RouteStep? nextStep})? _latest;
 
   final Set<int> _announcedZones = {};
   bool _arrivalAnnounced = false;
@@ -70,12 +80,43 @@ class VoiceGuidanceService {
 
   /// Nouveau trajet : tout est à redire. Le départ s'annonce avec la première
   /// instruction, dans la même phrase.
-  void startTrip() {
+  void startTrip({bool isTour = false}) {
     _waiting.clear();
     _announcedZones.clear();
     _arrivalAnnounced = false;
     _step = null;
+    _latest = null;
+    _isTour = isTour;
     _departing = true;
+  }
+
+  /// Fait entendre la voix réglée, hors guidage.
+  Future<void> playSample() {
+    engine.prepare();
+    return engine.speak(sample);
+  }
+
+  /// Redit tout de suite la manœuvre dont on approche, avec la distance du
+  /// moment. À la fin du trajet, il n'y a plus rien à redire.
+  Future<void> repeat() async {
+    final step = _step;
+    final latest = _latest;
+    if (_muted || _arrivalAnnounced || step == null || latest == null) return;
+    final stage = _stageAt(latest.meters, latest.speed);
+    // Ce qui vient d'être redit n'est pas à annoncer de nouveau, ni dans
+    // quelques secondes.
+    final covered =
+        stage ??
+        (latest.meters <= farThresholdMeters + _repeatMarginMeters
+            ? _Stage.far
+            : null);
+    if (covered != null && covered.index > (_said?.index ?? -1)) {
+      _said = covered;
+    }
+    return _say(
+      _instruction(step, stage ?? _Stage.far, latest.meters, latest.nextStep),
+      step: step,
+    );
   }
 
   /// À appeler sur chaque mise à jour de progression. [step] est l'étape dont
@@ -94,6 +135,7 @@ class VoiceGuidanceService {
     }
 
     final meters = snapshot.distanceToNextManeuverMeters;
+    _latest = (meters: meters, speed: speedMetersPerSecond, nextStep: nextStep);
     // Un itinéraire recalculé a ses propres étapes, même au même rang.
     if (!identical(step, _step)) {
       // La toute première manœuvre est déjà couverte par l'annonce de départ.
@@ -273,15 +315,19 @@ class VoiceGuidanceService {
     final instruction = hasForeignScript(step.instruction)
         ? _withoutStreet(step)
         : step.instruction;
-    if (stage == _Stage.now) return '$instruction$chained';
-    final rounded = _roundDistance(meters);
-    final coming = step.kind.isArrival
+    final endsTour = _isTour && step.kind.isArrival;
+    if (stage == _Stage.now) {
+      return endsTour ? 'Fin du tour.' : '$instruction$chained';
+    }
+    final coming = endsTour
+        ? 'fin du tour'
+        : step.kind.isArrival
         ? instruction.replaceFirst(
             'Vous êtes arrivé',
             'vous arrivez à destination',
           )
         : _lowerFirst(instruction);
-    return 'Dans $rounded mètres, $coming$chained';
+    return 'Dans ${spokenDistance(meters)}, $coming$chained';
   }
 
   /// Version courte d'une instruction pour un enchaînement : sans le nom de

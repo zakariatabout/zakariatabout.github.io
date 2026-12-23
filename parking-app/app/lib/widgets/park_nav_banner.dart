@@ -34,6 +34,7 @@ class ParkNavBanner extends StatelessWidget {
     this.rerouting = false,
     this.gps = GpsSignal.good,
     this.demo = false,
+    this.onRepeat,
   });
 
   /// Étape dont on approche la manœuvre ; null avant le premier calcul.
@@ -58,6 +59,9 @@ class ParkNavBanner extends StatelessWidget {
 
   /// Vrai en mode démonstration : l'écran le dit en toutes lettres.
   final bool demo;
+
+  /// Redit l'instruction à voix haute ; `null` quand la voix est coupée.
+  final VoidCallback? onRepeat;
 
   /// Distance à laquelle la flèche donne deux petits coups : c'est maintenant.
   static const double _imminentMeters = 60;
@@ -105,9 +109,14 @@ class ParkNavBanner extends StatelessWidget {
     // Au bout, « 0 m » n'apprend plus rien.
     final distanceLabel = rerouting || isOver ? null : this.distanceLabel;
 
+    final onRepeat = rerouting ? null : this.onRepeat;
+
     return Semantics(
       container: true,
       liveRegion: true,
+      button: onRepeat != null,
+      onTap: onRepeat,
+      onTapHint: onRepeat == null ? null : 'réécouter l’instruction',
       label: rerouting
           ? 'Recalcul de l’itinéraire'
           : [
@@ -122,102 +131,105 @@ class ParkNavBanner extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            AnimatedContainer(
-              duration: ParkRadarMotion.panel,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: isArriving ? _green : _blue,
-                ),
-                borderRadius: ParkRadarNav.bannerRadius,
-                boxShadow: const [
-                  BoxShadow(
-                    color: ParkRadarNav.bannerShadow,
-                    blurRadius: 22,
-                    offset: Offset(0, 8),
+            _Repeatable(
+              onTap: onRepeat,
+              child: AnimatedContainer(
+                duration: ParkRadarMotion.panel,
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: isArriving ? _green : _blue,
                   ),
-                ],
-              ),
-              child: _Approach(
-                step: step,
-                meters: meters,
-                padding: const EdgeInsets.fromLTRB(14, 12, 16, 12),
-                child: Row(
-                  children: [
-                    AnimatedSwitcher(
-                      duration: ParkRadarMotion.standard,
-                      switchInCurve: ParkRadarMotion.enter,
-                      switchOutCurve: ParkRadarMotion.exit,
-                      transitionBuilder: (child, animation) => FadeTransition(
-                        opacity: animation,
-                        child: ScaleTransition(
-                          scale: Tween<double>(
-                            begin: 0.7,
-                            end: 1,
-                          ).animate(animation),
-                          child: child,
+                  borderRadius: ParkRadarNav.bannerRadius,
+                  boxShadow: const [
+                    BoxShadow(
+                      color: ParkRadarNav.bannerShadow,
+                      blurRadius: 22,
+                      offset: Offset(0, 8),
+                    ),
+                  ],
+                ),
+                child: _Approach(
+                  step: step,
+                  meters: meters,
+                  padding: const EdgeInsets.fromLTRB(14, 12, 16, 12),
+                  child: Row(
+                    children: [
+                      AnimatedSwitcher(
+                        duration: ParkRadarMotion.standard,
+                        switchInCurve: ParkRadarMotion.enter,
+                        switchOutCurve: ParkRadarMotion.exit,
+                        transitionBuilder: (child, animation) => FadeTransition(
+                          opacity: animation,
+                          child: ScaleTransition(
+                            scale: Tween<double>(
+                              begin: 0.7,
+                              end: 1,
+                            ).animate(animation),
+                            child: child,
+                          ),
                         ),
-                      ),
-                      child: rerouting
-                          ? const SizedBox.square(
-                              key: ValueKey('rerouting'),
-                              dimension: ParkRadarNav.arrowSize,
-                              child: Padding(
-                                padding: EdgeInsets.all(14),
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 4,
-                                  color: Colors.white,
+                        child: rerouting
+                            ? const SizedBox.square(
+                                key: ValueKey('rerouting'),
+                                dimension: ParkRadarNav.arrowSize,
+                                child: Padding(
+                                  padding: EdgeInsets.all(14),
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 4,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              )
+                            : ParkNudge(
+                                key: ValueKey(
+                                  '${step?.maneuver}|${step?.roundaboutExit}',
+                                ),
+                                isDue: isImminent,
+                                child: ManeuverIcon(
+                                  kind: step?.kind ?? ManeuverKind.straight,
+                                  size: ParkRadarNav.arrowSize,
+                                  roundaboutExit: step?.roundaboutExit,
+                                  exitAngleDegrees: step?.roundaboutExitAngle,
+                                  drivesOnLeft: step?.drivesOnLeft ?? false,
                                 ),
                               ),
-                            )
-                          : ParkNudge(
-                              key: ValueKey(
-                                '${step?.maneuver}|${step?.roundaboutExit}',
-                              ),
-                              isDue: isImminent,
-                              child: ManeuverIcon(
-                                kind: step?.kind ?? ManeuverKind.straight,
-                                size: ParkRadarNav.arrowSize,
-                                roundaboutExit: step?.roundaboutExit,
-                                exitAngleDegrees: step?.roundaboutExitAngle,
-                                drivesOnLeft: step?.drivesOnLeft ?? false,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (isThere)
+                              const _ArrivedText()
+                            else if (distanceLabel != null)
+                              _DistanceText(label: distanceLabel),
+                            Text(
+                              headlineText,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: distanceLabel == null && !isThere
+                                    ? 22
+                                    : 20,
+                                height: 1.15,
+                                fontWeight: FontWeight.w700,
+                                color: ParkRadarNav.onBanner,
+                                letterSpacing: -0.2,
                               ),
                             ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (isThere)
-                            const _ArrivedText()
-                          else if (distanceLabel != null)
-                            _DistanceText(label: distanceLabel),
-                          Text(
-                            headlineText,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: distanceLabel == null && !isThere
-                                  ? 22
-                                  : 20,
-                              height: 1.15,
-                              fontWeight: FontWeight.w700,
-                              color: ParkRadarNav.onBanner,
-                              letterSpacing: -0.2,
-                            ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                    if (demo)
-                      const Padding(
-                        padding: EdgeInsets.only(left: 8),
-                        child: _BannerTag(label: 'DÉMO'),
-                      ),
-                  ],
+                      if (demo)
+                        const Padding(
+                          padding: EdgeInsets.only(left: 8),
+                          child: _BannerTag(label: 'DÉMO'),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -242,6 +254,25 @@ class ParkNavBanner extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Bandeau qu'on touche n'importe où pour réentendre l'instruction : au volant,
+/// une grande cible vaut mieux qu'un petit bouton.
+class _Repeatable extends StatelessWidget {
+  const _Repeatable({required this.onTap, required this.child});
+
+  final VoidCallback? onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ParkPress(
+    depth: onTap == null ? 0 : 0.02,
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: child,
+    ),
+  );
 }
 
 /// Barre au bas du bandeau, qui se remplit à l'approche de la manœuvre : on

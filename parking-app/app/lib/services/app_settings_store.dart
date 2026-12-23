@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/city_insights.dart';
 import 'parking_eligibility_service.dart';
+import 'speech_voice.dart';
 
 /// Type de véhicule choisi par l'utilisateur. Il détermine le tarif affiché
 /// et les emplacements jugés compatibles.
@@ -39,6 +40,8 @@ class AppSettings {
     this.vehicle = VehicleProfile.car,
     this.hasPmrPermit = false,
     this.voiceMuted = false,
+    this.voiceId,
+    this.voicePace = SpeechPace.normal,
     this.prefersFlatMap = false,
     this.onboardingSeen = false,
   });
@@ -49,6 +52,10 @@ class AppSettings {
   /// emplacements PMR deviennent compatibles.
   final bool hasPmrPermit;
   final bool voiceMuted;
+
+  /// Voix choisie pour le guidage ; `null` : la plus naturelle de l'appareil.
+  final String? voiceId;
+  final SpeechPace voicePace;
 
   /// Carte à plat plutôt que ville en relief.
   final bool prefersFlatMap;
@@ -66,20 +73,36 @@ class AppSettings {
     VehicleProfile? vehicle,
     bool? hasPmrPermit,
     bool? voiceMuted,
+    SpeechPace? voicePace,
     bool? prefersFlatMap,
     bool? onboardingSeen,
   }) => AppSettings(
     vehicle: vehicle ?? this.vehicle,
     hasPmrPermit: hasPmrPermit ?? this.hasPmrPermit,
     voiceMuted: voiceMuted ?? this.voiceMuted,
+    voiceId: voiceId,
+    voicePace: voicePace ?? this.voicePace,
     prefersFlatMap: prefersFlatMap ?? this.prefersFlatMap,
     onboardingSeen: onboardingSeen ?? this.onboardingSeen,
+  );
+
+  /// Les mêmes réglages, avec la voix [voiceId] (`null` : automatique).
+  AppSettings withVoice(String? voiceId) => AppSettings(
+    vehicle: vehicle,
+    hasPmrPermit: hasPmrPermit,
+    voiceMuted: voiceMuted,
+    voiceId: voiceId,
+    voicePace: voicePace,
+    prefersFlatMap: prefersFlatMap,
+    onboardingSeen: onboardingSeen,
   );
 
   Map<String, dynamic> toJson() => {
     'vehicle': vehicle.name,
     'hasPmrPermit': hasPmrPermit,
     'voiceMuted': voiceMuted,
+    'voiceId': ?voiceId,
+    'voicePace': voicePace.name,
     'prefersFlatMap': prefersFlatMap,
     'onboardingSeen': onboardingSeen,
   };
@@ -88,6 +111,7 @@ class AppSettings {
   static AppSettings fromJson(Object? raw) {
     if (raw is! Map) return const AppSettings();
     final vehicleName = raw['vehicle'];
+    final voiceId = raw['voiceId'];
     return AppSettings(
       vehicle: VehicleProfile.values.firstWhere(
         (value) => value.name == vehicleName,
@@ -95,6 +119,11 @@ class AppSettings {
       ),
       hasPmrPermit: raw['hasPmrPermit'] == true,
       voiceMuted: raw['voiceMuted'] == true,
+      voiceId: voiceId is String ? voiceId : null,
+      voicePace: SpeechPace.values.firstWhere(
+        (value) => value.name == raw['voicePace'],
+        orElse: () => SpeechPace.normal,
+      ),
       prefersFlatMap: raw['prefersFlatMap'] == true,
       onboardingSeen: raw['onboardingSeen'] == true,
     );
@@ -106,6 +135,8 @@ class AppSettings {
       other.vehicle == vehicle &&
       other.hasPmrPermit == hasPmrPermit &&
       other.voiceMuted == voiceMuted &&
+      other.voiceId == voiceId &&
+      other.voicePace == voicePace &&
       other.prefersFlatMap == prefersFlatMap &&
       other.onboardingSeen == onboardingSeen;
 
@@ -114,6 +145,8 @@ class AppSettings {
     vehicle,
     hasPmrPermit,
     voiceMuted,
+    voiceId,
+    voicePace,
     prefersFlatMap,
     onboardingSeen,
   );

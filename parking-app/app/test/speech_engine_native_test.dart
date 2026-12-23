@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parking_app/services/speech_engine.dart';
@@ -8,6 +9,7 @@ void main() {
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   late List<String> calls;
+  late List<Map<String, String>> installed;
 
   /// Ce que l'appareil signale : début, fin ou arrêt d'une phrase.
   Future<void> device(String event) => messenger.handlePlatformMessage(
@@ -18,9 +20,14 @@ void main() {
 
   setUp(() {
     calls = [];
+    installed = [];
     messenger.setMockMethodCallHandler(channel, (call) async {
-      calls.add(call.method == 'speak' ? 'dit ${_text(call)}' : call.method);
-      return 1;
+      calls.add(switch (call.method) {
+        'speak' => 'dit ${_text(call)}',
+        'setVoice' || 'setSpeechRate' => '${call.method} ${call.arguments}',
+        final method => method,
+      });
+      return call.method == 'getVoices' ? installed : 1;
     });
   });
   tearDown(() => messenger.setMockMethodCallHandler(channel, null));
@@ -68,6 +75,139 @@ void main() {
     expect(calls.where((call) => call.startsWith('dit')), [
       'dit Tournez à droite',
     ]);
+  });
+
+  group('sur iPhone', () {
+    const thomas = {
+      'name': 'Thomas',
+      'locale': 'fr-FR',
+      'quality': 'default',
+      'identifier': 'com.apple.voice.compact.fr-FR.Thomas',
+    };
+    const audrey = {
+      'name': 'Audrey (Premium)',
+      'locale': 'fr-FR',
+      'quality': 'premium',
+      'identifier': 'com.apple.voice.premium.fr-FR.Audrey',
+    };
+    const jacques = {
+      'name': 'Jacques',
+      'locale': 'fr-FR',
+      'quality': 'default',
+      'identifier': 'com.apple.eloquence.fr-FR.Jacques',
+    };
+    const samantha = {
+      'name': 'Samantha',
+      'locale': 'en-US',
+      'quality': 'premium',
+      'identifier': 'com.apple.voice.premium.en-US.Samantha',
+    };
+
+    setUp(() => debugDefaultTargetPlatformOverride = TargetPlatform.iOS);
+    tearDown(() => debugDefaultTargetPlatformOverride = null);
+
+    /// Dernière voix demandée à l'appareil.
+    String? voiceSet() =>
+        calls.where((call) => call.startsWith('setVoice')).lastOrNull;
+
+    test('parle avec la meilleure voix française téléchargée', () async {
+      installed = [jacques, thomas, samantha, audrey];
+      final engine = SpeechEngine.device();
+      engine.speak('Tournez à droite');
+      await pumpEventQueue();
+
+      expect(voiceSet(), 'setVoice {identifier: ${audrey['identifier']}}');
+      expect(calls, isNot(contains('setLanguage')));
+      final voices = await engine.voices();
+      expect(voices.map((voice) => voice.name), ['Audrey', 'Thomas']);
+      expect(voices.first.description, 'France · très naturelle');
+    });
+
+    test('garde la voix choisie, et s’en passe si elle disparaît', () async {
+      installed = [thomas, audrey];
+      final engine = SpeechEngine.device()
+        ..configure(voiceId: thomas['identifier'], pace: SpeechPace.calm)
+        ..prepare();
+      await pumpEventQueue();
+      expect(voiceSet(), 'setVoice {identifier: ${thomas['identifier']}}');
+      expect(calls, contains('setSpeechRate 0.45'));
+
+      installed = [audrey];
+      engine.configure(voiceId: thomas['identifier']);
+      await pumpEventQueue();
+      expect(voiceSet(), 'setVoice {identifier: ${audrey['identifier']}}');
+      expect(calls, contains('setSpeechRate 0.5'));
+    });
+
+    test('ouvrir l’app ne touche pas à la musique', () async {
+      final engine = SpeechEngine.device()
+        ..configure(voiceId: 'x', pace: SpeechPace.quick);
+      await engine.stop();
+      await pumpEventQueue();
+      expect(calls, ['stop']);
+
+      engine.prepare();
+      await pumpEventQueue();
+      expect(calls, contains('setSpeechRate 0.56'));
+      expect(calls, isNot(contains('setSharedInstance')));
+    });
+
+    test('une phrase coupée rend son volume à la musique', () async {
+      final engine = SpeechEngine.device();
+      engine.speak('Tournez à droite');
+      await pumpEventQueue();
+      expect(calls, isNot(contains('setSharedInstance')));
+
+      await engine.stop();
+      expect(calls.sublist(calls.length - 2), ['stop', 'setSharedInstance']);
+    });
+  });
+
+  group('sur Android', () {
+    test('garde la voix réglée dans le téléphone', () async {
+      installed = [
+        {
+          'name': 'fr-fr-x-frd-local',
+          'locale': 'fr-FR',
+          'quality': 'high',
+          'network_required': '0',
+          'features': '',
+        },
+        {
+          'name': 'fr-fr-x-frd-network',
+          'locale': 'fr-FR',
+          'quality': 'very high',
+          'network_required': '1',
+          'features': '',
+        },
+        {
+          'name': 'fr-ca-x-caa-local',
+          'locale': 'fr-CA',
+          'quality': 'high',
+          'network_required': '0',
+          'features': 'notInstalled',
+        },
+      ];
+      final engine = SpeechEngine.device();
+      final voices = await engine.voices();
+      expect(voices.map((voice) => voice.id), ['fr-fr-x-frd-local']);
+      expect(voices.single.name, 'Voix 1');
+
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add('${call.method} ${call.arguments}');
+        return call.method == 'getVoices' ? installed : 1;
+      });
+      engine.speak('Tournez à droite');
+      await pumpEventQueue();
+      expect(calls, contains('setLanguage fr-FR'));
+
+      engine.configure(voiceId: 'fr-fr-x-frd-local');
+      await pumpEventQueue();
+      expect(
+        calls,
+        contains('setVoice {name: fr-fr-x-frd-local, locale: fr-FR}'),
+      );
+    });
   });
 
   test('sans voix sur l’appareil, le guidage n’attend pas', () async {

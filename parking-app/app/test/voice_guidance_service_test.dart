@@ -282,6 +282,76 @@ void main() {
     });
   });
 
+  group('répéter', () {
+    test('redit la manœuvre avec la distance du moment', () async {
+      final turn = step('Tournez à droite sur Rue Oberkampf');
+      await voice.repeat(); // Rien à redire avant la première position.
+      await voice.onProgress(snapshot(1240), turn);
+      await voice.repeat();
+      await voice.onProgress(snapshot(220), turn); // palier 400
+      await voice.onProgress(snapshot(160), turn);
+      await voice.repeat();
+      await voice.onProgress(snapshot(10), turn); // l'ordre
+      await voice.repeat();
+
+      expect(engine.spoken, [
+        'Dans 1,2 kilomètre, tournez à droite sur Rue Oberkampf',
+        'Dans 200 mètres, tournez à droite sur Rue Oberkampf',
+        'Dans 150 mètres, tournez à droite sur Rue Oberkampf',
+        'Tournez à droite sur Rue Oberkampf',
+        'Tournez à droite sur Rue Oberkampf',
+      ]);
+    });
+
+    test('ce qu’on vient de redire n’est pas annoncé de nouveau', () async {
+      final turn = step('Tournez à droite');
+      await voice.onProgress(snapshot(410), turn);
+      await voice.repeat();
+      await voice.onProgress(snapshot(390), turn); // palier 400, déjà dit
+      expect(engine.spoken, ['Dans 400 mètres, tournez à droite']);
+
+      await voice.onProgress(snapshot(130), turn);
+      await voice.repeat();
+      await voice.onProgress(snapshot(115), turn); // palier 120
+      await voice.repeat();
+      await voice.onProgress(snapshot(100), turn);
+      expect(engine.spoken, hasLength(4));
+    });
+
+    test('ne dit rien le son coupé, ni une fois arrivé', () async {
+      final turn = step('Tournez à droite');
+      await voice.onProgress(snapshot(600), turn);
+      voice.muted = true;
+      await voice.repeat();
+      voice.muted = false;
+      await voice.announceArrival();
+      await voice.repeat();
+      expect(engine.spoken, ['Vous êtes arrivé.']);
+    });
+  });
+
+  test('au bout d’un tour, il n’y a pas de destination', () async {
+    final end = step('Vous êtes arrivé, sur votre droite', maneuver: 'arrive');
+    voice.startTrip(isTour: true);
+    await voice.onProgress(snapshot(200), end);
+    await voice.repeat();
+    expect(engine.spoken, [
+      'Le guidage démarre. Dans 200 mètres, fin du tour',
+      'Dans 200 mètres, fin du tour',
+    ]);
+
+    voice.startTrip();
+    await voice.onProgress(snapshot(200), end);
+    expect(engine.spoken.last, contains('vous arrivez à destination'));
+  });
+
+  test('la phrase d’essai part du geste, même le son coupé', () async {
+    voice.muted = true;
+    await voice.playSample();
+    expect(engine.prepared, 1);
+    expect(engine.spoken, [VoiceGuidanceService.sample]);
+  });
+
   test('muet : aucune annonce, ni départ rattrapé plus tard', () async {
     voice.muted = true;
     final turn = step('Tournez');

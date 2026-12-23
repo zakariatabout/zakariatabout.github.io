@@ -21,6 +21,7 @@ import 'package:parking_app/services/parking_session_store.dart';
 import 'package:parking_app/services/parking_timer_store.dart';
 import 'package:parking_app/services/routing_service.dart';
 import 'package:parking_app/services/saved_places_store.dart';
+import 'package:parking_app/services/voice_guidance_service.dart';
 import 'package:parking_app/widgets/park_curb_spots.dart';
 import 'package:parking_app/widgets/park_lens_bar.dart';
 import 'package:parking_app/widgets/park_nav_banner.dart';
@@ -1154,6 +1155,90 @@ void main() {
     await tester.tap(find.text('Guidage vocal'));
     await tester.pumpAndSettle();
     expect(settingsStore.settings.voiceMuted, isTrue);
+
+    await _dispose(tester, controller);
+  });
+
+  testWidgets('la voix se choisit à l’oreille, par-dessus les réglages', (
+    tester,
+  ) async {
+    final controller = await _readyController();
+    final settingsStore = InMemoryAppSettingsStore(
+      const AppSettings(onboardingSeen: true),
+    );
+    final engine = RecordingSpeech()
+      ..available = const [
+        SpeechVoice(
+          id: 'audrey',
+          name: 'Audrey',
+          locale: 'fr-FR',
+          quality: VoiceQuality.premium,
+        ),
+        SpeechVoice(id: 'thomas', name: 'Thomas', locale: 'fr-FR'),
+      ];
+    await _pump(
+      tester,
+      controller: controller,
+      store: _MemoryStore(),
+      location: _FixedLocation(),
+      settingsStore: settingsStore,
+      engine: engine,
+    );
+    await tester.pump();
+    await tester.tap(find.byTooltip('Réglages'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Voix et débit'));
+    await tester.tap(find.text('Voix et débit'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Thomas'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rapide'));
+    await tester.pumpAndSettle();
+    expect(engine.configured, (voiceId: 'thomas', pace: SpeechPace.quick));
+    expect(engine.spoken, List.filled(2, VoiceGuidanceService.sample));
+
+    // De retour aux réglages, un autre choix ne perd pas la voix.
+    await tester.tapAt(const Offset(195, 20));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Ville en 3D'));
+    await tester.tap(find.text('Ville en 3D'));
+    await tester.pumpAndSettle();
+    expect(settingsStore.settings.prefersFlatMap, isTrue);
+    expect(settingsStore.settings.voiceId, 'thomas');
+    expect(settingsStore.settings.voicePace, SpeechPace.quick);
+
+    await _dispose(tester, controller);
+  });
+
+  testWidgets('toucher le bandeau redit l’instruction, sauf son coupé', (
+    tester,
+  ) async {
+    final controller = await _readyController();
+    final engine = RecordingSpeech();
+    await _pump(
+      tester,
+      controller: controller,
+      store: _MemoryStore(),
+      location: _FixedLocation(),
+      engine: engine,
+    );
+    await tester.tap(find.text('Y aller'));
+    await tester.pump();
+    await tester.pump();
+    final said = engine.spoken.length;
+    expect(said, greaterThan(0));
+
+    final banner = find.byType(ParkNavBanner);
+    final target = tester.getTopLeft(banner) + const Offset(60, 40);
+    await tester.tapAt(target);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(engine.spoken, hasLength(said + 1));
+
+    await tester.tap(find.byTooltip('Couper le guidage vocal'));
+    await tester.pump();
+    await tester.tapAt(target);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(engine.spoken, hasLength(said + 1));
 
     await _dispose(tester, controller);
   });

@@ -80,6 +80,7 @@ import '../widgets/park_nav_bottom_bar.dart';
 import '../widgets/park_onboarding_sheet.dart';
 import '../widgets/park_parked_card.dart';
 import '../widgets/park_settings_sheet.dart';
+import '../widgets/park_voice_sheet.dart';
 import '../widgets/park_speedometer.dart';
 import '../widgets/park_station_sheet.dart';
 import '../widgets/park_vehicle_arrow.dart';
@@ -600,7 +601,9 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         // Nouvel itinéraire : la fin n'est plus atteinte.
         _arrived = false;
         _tour = _tourAlong(next);
-        if (_startingTrip) _voiceGuidance.startTrip();
+        if (_startingTrip) {
+          _voiceGuidance.startTrip(isTour: !next.isDirectGuidance);
+        }
       }
       _syncGuidanceStep(next);
       if (next.phase == ParkingMapPhase.preview) {
@@ -2793,11 +2796,30 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       _settings = settings;
       _voiceMuted = settings.voiceMuted;
     });
-    _voiceGuidance.muted = settings.voiceMuted;
+    _voiceGuidance
+      ..muted = settings.voiceMuted
+      ..engine.configure(voiceId: settings.voiceId, pace: settings.voicePace);
     _controller.setProfile(settings.parkingProfile);
     if (persist) {
       unawaited(_settingsStore.save(settings).catchError((Object _) {}));
     }
+  }
+
+  /// Choix de la voix, par-dessus les réglages.
+  Future<AppSettings> _chooseVoice() async {
+    Haptics.selection();
+    await showParkSheet<void>(
+      context,
+      builder: (_) => ParkVoiceSheet(
+        settings: _settings,
+        voices: _voiceGuidance.engine.voices(),
+        onChanged: (settings) {
+          _applySettings(settings);
+          unawaited(_voiceGuidance.playSample());
+        },
+      ),
+    );
+    return _settings;
   }
 
   Future<void> _openSettings() async {
@@ -2808,6 +2830,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         settings: _settings,
         version: AppConfig.appVersion,
         onChanged: _applySettings,
+        onChooseVoice: _chooseVoice,
         onOpenTariffRules: () => unawaited(_openPayment()),
         onAbout: () {
           Navigator.pop(sheetContext);
@@ -4588,7 +4611,13 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       rerouting: _rerouting,
       gps: _gps,
       demo: _simulating,
+      onRepeat: _voiceMuted ? null : _repeatInstruction,
     );
+  }
+
+  void _repeatInstruction() {
+    Haptics.selection();
+    unawaited(_voiceGuidance.repeat());
   }
 
   /// Distance en conduite : arrondie comme on la lit au volant (aux 10 m

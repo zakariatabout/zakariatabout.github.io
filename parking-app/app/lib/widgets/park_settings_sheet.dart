@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../design_system/design_system.dart';
@@ -14,6 +15,7 @@ class ParkSettingsSheet extends StatefulWidget {
     required this.settings,
     required this.onChanged,
     required this.version,
+    this.onChooseVoice,
     this.onAbout,
     this.onOpenTariffRules,
     this.onEraseData,
@@ -22,6 +24,9 @@ class ParkSettingsSheet extends StatefulWidget {
   final AppSettings settings;
   final ValueChanged<AppSettings> onChanged;
   final String version;
+
+  /// Ouvre le choix de la voix, et rend les réglages tels qu'ils en sortent.
+  final AsyncValueGetter<AppSettings>? onChooseVoice;
   final VoidCallback? onAbout;
 
   /// Ouvre la page officielle des tarifs (définition du véhicule lourd).
@@ -41,6 +46,11 @@ class _ParkSettingsSheetState extends State<ParkSettingsSheet> {
   void _update(AppSettings next) {
     setState(() => _settings = next);
     widget.onChanged(next);
+  }
+
+  Future<void> _chooseVoice() async {
+    final settings = await widget.onChooseVoice!();
+    if (mounted) setState(() => _settings = settings);
   }
 
   @override
@@ -151,6 +161,15 @@ class _ParkSettingsSheetState extends State<ParkSettingsSheet> {
                   'Annonce les manœuvres et les rues où chercher',
                 ),
               ),
+              if (!_settings.voiceMuted && widget.onChooseVoice != null)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  minTileHeight: ParkRadarSizes.minimumTouchTarget,
+                  title: const Text('Voix et débit'),
+                  subtitle: const Text('Écouter et choisir'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: _chooseVoice,
+                ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 value: !_settings.prefersFlatMap,
