@@ -393,7 +393,7 @@ class ParkingMapController extends ChangeNotifier {
     this.searchDebounce = const Duration(milliseconds: 550),
     this.communityPollInterval = const Duration(seconds: 20),
     this.streetLoadBudget = const Duration(seconds: 6),
-    this.worldLoadBudget = const Duration(seconds: 20),
+    this.worldLoadBudget = const Duration(seconds: 26),
     this.liveRefreshInterval = const Duration(minutes: 2),
     this.legalDataFreshnessWindow = const Duration(days: 30),
     this.insightsRetryDelay = const Duration(seconds: 15),
@@ -719,9 +719,16 @@ class ParkingMapController extends ChangeNotifier {
     // relecture, plus tard, les fait apparaître sans rien changer d'autre.
     if (!isRetry && !insights.isAvailable(CityDataSource.osmGarages)) {
       _insightsRetryTimer?.cancel();
-      _insightsRetryTimer = Timer(insightsRetryDelay, () {
+      _insightsRetryTimer = Timer(insightsRetryDelay, () async {
         if (_disposed || generation != _destinationGeneration) return;
-        unawaited(_loadInsights(center, generation, isRetry: true));
+        await _loadInsights(center, generation, isRetry: true);
+        if (_disposed || generation != _destinationGeneration) return;
+        // La source est revenue : les rues qui manquaient aussi, puisqu'elle
+        // donne tout en une fois.
+        if (_state.phase == ParkingMapPhase.failure &&
+            _state.insights!.isAvailable(CityDataSource.osmGarages)) {
+          await retryDestination();
+        }
       });
     }
   }

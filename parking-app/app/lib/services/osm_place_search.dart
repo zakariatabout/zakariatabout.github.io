@@ -52,7 +52,7 @@ class OsmPlaceSearch {
     final response = await _network.post(
       _endpoint,
       headers: const {
-        'User-Agent': kUserAgent,
+        ...kIdentity,
         'Accept': 'application/json',
         'Content-Type': 'application/x-www-form-urlencoded; charset=utf-8',
       },

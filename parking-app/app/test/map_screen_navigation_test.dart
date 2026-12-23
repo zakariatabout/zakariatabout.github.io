@@ -22,6 +22,7 @@ import 'package:parking_app/services/parking_timer_store.dart';
 import 'package:parking_app/services/routing_service.dart';
 import 'package:parking_app/services/saved_places_store.dart';
 import 'package:parking_app/widgets/park_curb_spots.dart';
+import 'package:parking_app/widgets/park_lens_bar.dart';
 import 'package:parking_app/widgets/park_nav_banner.dart';
 import 'package:parking_app/widgets/park_nav_bottom_bar.dart';
 import 'package:parking_app/widgets/park_place_rows.dart';
@@ -203,6 +204,7 @@ Future<ParkingMapController> _readyController({
   bool selectDestination = true,
   EventFetcher? fetchEvents,
   SpotFetcher? fetchSpots,
+  Future<List<StreetSegment>> Function(LatLng)? fetchSegments,
 }) async {
   final segment = StreetSegment(
     id: 7,
@@ -219,7 +221,7 @@ Future<ParkingMapController> _readyController({
       ),
     ],
     searchDebounce: const Duration(milliseconds: 50),
-    fetchSegments: (_) async => [segment],
+    fetchSegments: fetchSegments ?? (_) async => [segment],
     fetchSpots:
         fetchSpots ??
         (_) async => [
@@ -1408,6 +1410,52 @@ void main() {
     });
   }
 
+  testWidgets('sources en panne : le départ mène quand même à l’adresse', (
+    tester,
+  ) async {
+    const casablanca = LatLng(33.5903, -7.5912);
+    final controller = await _readyController(
+      selectDestination: false,
+      fetchSegments: (_) async => throw StateError('panne'),
+      fetchSpots: (_) async => throw StateError('panne'),
+      fetchInsights: (_) async =>
+          const CityInsights(unavailableSources: {CityDataSource.osmGarages}),
+    );
+    await _pump(
+      tester,
+      controller: controller,
+      store: _MemoryStore(),
+      location: _FixedLocation(),
+      savedPlacesStore: InMemorySavedPlacesStore(
+        SavedPlaces.empty.withHome(
+          SavedPlace.fromAddress(
+            displayName: 'Casa Voyageurs, Casablanca, Maroc',
+            position: casablanca,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Partir vers le domicile'));
+    for (var frame = 0; frame < 8; frame++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(controller.state.phase, ParkingMapPhase.guiding);
+    expect(controller.state.directTarget, casablanca);
+
+    await tester.tap(find.byTooltip('Arrêter le guidage'));
+    for (var frame = 0; frame < 8; frame++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    // Rien de connu : l'onglet n'annonce pas « 0 parking ».
+    expect(find.text('Règles de rue non chargées'), findsOneWidget);
+    expect(
+      tester.widget<ParkLensBar>(find.byType(ParkLensBar)).garageCount,
+      isNull,
+    );
+    await _dispose(tester, controller);
+  });
+
   testWidgets('départ demandé trop vite : on peut y renoncer', (tester) async {
     final controller = await _readyController(
       selectDestination: false,
@@ -1473,6 +1521,38 @@ void main() {
     tester.view.resetViewInsets();
     await tester.pump();
     expect(sheet, findsOneWidget);
+
+    await _dispose(tester, controller);
+  });
+
+  testWidgets('champ quitté avant la réponse : rien d’affirmé, et la question '
+      'est reposée au retour', (tester) async {
+    final controller = await _readyController(selectDestination: false);
+    await _pump(
+      tester,
+      controller: controller,
+      store: _MemoryStore(),
+      location: _FixedLocation(),
+      savedPlacesStore: InMemorySavedPlacesStore(),
+    );
+    await tester.pump();
+    final answer = find.text('12 Rue Oberkampf 75011 Paris');
+    final nothing = find.textContaining('Aucun lieu trouvé');
+
+    await tester.enterText(find.byType(TextField), 'rue ober');
+    await tester.pump(const Duration(milliseconds: 20));
+    await tester.tapAt(const Offset(180, 330));
+    // Le temps qu'un double toucher ne soit plus possible.
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(answer, findsNothing);
+    expect(nothing, findsNothing);
+    expect(find.text('rue ober'), findsOneWidget);
+
+    await tester.tap(find.byType(TextField));
+    await tester.pump(const Duration(milliseconds: 80));
+    await tester.pump();
+    expect(answer, findsOneWidget);
 
     await _dispose(tester, controller);
   });

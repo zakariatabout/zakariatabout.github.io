@@ -74,7 +74,8 @@ class ParkAboutSheet extends StatelessWidget {
         'reste du monde, vers Photon et Postpass, avec votre région arrondie '
         'à une dizaine de kilomètres pour classer les réponses.',
     'Les coordonnées de votre destination, arrondies à une dizaine de '
-        'mètres, partent vers Postpass, vers Paris Data si elle est à Paris, '
+        'mètres, partent vers Postpass (et vers dresel.systems s’il est en '
+        'panne ou tarde), vers Paris Data si elle est à Paris, '
         'et vers la source de la ville quand elle publie ses places en '
         'direct\u00A0; les portions de carte affichées, vers OpenFreeMap et '
         'OpenStreetMap. Comme tout site web, ces services voient l’adresse '
@@ -170,6 +171,13 @@ class ParkAboutSheet extends StatelessWidget {
           'relevés par les contributeurs d’OpenStreetMap (ODbL) et lus par le '
           'service Postpass.',
       url: 'https://github.com/woodpeck/postpass',
+    ),
+    ParkAboutSource(
+      name: 'Overpass · dresel.systems',
+      notice:
+          'Secours de Postpass\u00A0: les mêmes données OpenStreetMap (ODbL), '
+          'lues par un serveur Overpass tenu en Allemagne.',
+      url: 'https://ovp.dresel.systems/',
     ),
     ParkAboutSource(
       name: 'Photon · komoot',

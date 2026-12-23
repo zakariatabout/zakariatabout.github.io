@@ -561,10 +561,7 @@ class ParisCityDataService {
         },
       );
 
-      final response = await _network.get(
-        uri,
-        headers: const {'User-Agent': kUserAgent},
-      );
+      final response = await _network.get(uri, headers: kIdentity);
       _network.requireSuccess(response, uri, acceptedStatusCodes: const {200});
       final data = _network.decodeObject(response, uri);
       final rawResults = data['results'];

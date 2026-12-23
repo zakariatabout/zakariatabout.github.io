@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:http/http.dart' as http;
@@ -6,6 +7,7 @@ import 'package:latlong2/latlong.dart';
 import '../config.dart';
 import '../models/osm_area.dart';
 import 'network_client.dart';
+import 'osm_region.dart';
 import 'ttl_cache.dart';
 
 /// Lit dans OpenStreetMap, en une seule requête par destination, tout ce qui
@@ -18,21 +20,23 @@ import 'ttl_cache.dart';
 ///  - Overpass, si `OVERPASS_URL` est renseigné (instance contractuelle ou
 ///    hébergée par l'éditeur).
 ///
-/// Une seule requête part à la fois, et une zone déjà lue est gardée 24 h.
+/// Une seule zone se lit à la fois, et une zone déjà lue est gardée 24 h. Si la
+/// source est en panne ou tarde, une autre base OpenStreetMap prend le relais.
 class OsmAreaService {
   OsmAreaService({
     http.Client? client,
     String? postpassUrl,
     String? overpassUrl,
+    String? backupUrl,
     Duration? timeout,
+    this.patience = const Duration(seconds: 7),
     Duration cacheTtl = const Duration(hours: 24),
     DateTime Function()? clock,
-  }) : _overpass = (overpassUrl ?? AppConfig.overpassUrl).trim().isEmpty
-           ? null
-           : parseHttpEndpoint(
-               overpassUrl ?? AppConfig.overpassUrl,
-               configName: 'OVERPASS_URL',
-             ),
+  }) : _overpass = _optional(
+         overpassUrl ?? AppConfig.overpassUrl,
+         configName: 'OVERPASS_URL',
+       ),
+       _backupUrl = (backupUrl ?? AppConfig.overpassBackupUrl).trim(),
        _postpass = parseHttpEndpoint(
          postpassUrl ?? AppConfig.postpassUrl,
          configName: 'POSTPASS_URL',
@@ -51,7 +55,16 @@ class OsmAreaService {
 
   static const int _maxFeatures = 4000;
 
+  static Uri? _optional(String url, {required String configName}) =>
+      url.trim().isEmpty
+      ? null
+      : parseHttpEndpoint(url, configName: configName);
+
+  /// Attente au bout de laquelle le secours est appelé aussi.
+  final Duration patience;
+
   final Uri? _overpass;
+  final String _backupUrl;
   final Uri _postpass;
   final NetworkClient _network;
   final TtlCache<String, OsmArea> _cache;
@@ -93,14 +106,74 @@ class OsmAreaService {
 
   Future<OsmArea> _fetch(LatLng center) async {
     final overpass = _overpass;
-    final endpoint = overpass ?? _postpass;
+    final usual = overpass == null
+        ? _ask(_postpass, center, isPostpass: true)
+        : _ask(overpass, center);
+    final backup = _backupFor(center);
+    if (backup == null) return usual;
+    try {
+      return await usual.timeout(patience);
+    } on NetworkClientClosedException {
+      rethrow;
+    } on Exception {
+      // Lente, elle répondra peut-être encore : la première l'emporte.
+      return _firstOf([usual, _askBackup(backup, center)]);
+    }
+  }
+
+  /// Serveur de secours pour [center] ; null s'il n'y en a pas.
+  Uri? _backupFor(LatLng center) {
+    if (_backupUrl.isEmpty) return null;
+    var url = _backupUrl;
+    if (url.contains('{region}')) {
+      final region = OsmRegion.of(center);
+      if (region == null) return null;
+      url = url.replaceAll('{region}', region.path);
+    }
+    return parseHttpEndpoint(url, configName: 'OVERPASS_BACKUP_URL');
+  }
+
+  Future<OsmArea> _askBackup(Uri endpoint, LatLng center) async {
+    final area = await _ask(endpoint, center);
+    // Il ne connaît qu'un continent : hors de ses limites, il répond « rien ».
+    if (area.features.isEmpty) {
+      throw NetworkPayloadException(
+        'Lieu absent du serveur de secours',
+        uri: endpoint,
+      );
+    }
+    return area;
+  }
+
+  /// Première réponse valable ; si toutes échouent, l'erreur de la première.
+  static Future<OsmArea> _firstOf(List<Future<OsmArea>> attempts) {
+    final answer = Completer<OsmArea>();
+    var left = attempts.length;
+    for (final attempt in attempts) {
+      attempt.then(
+        (area) {
+          if (!answer.isCompleted) answer.complete(area);
+        },
+        onError: (Object _) {
+          if (--left == 0 && !answer.isCompleted) {
+            answer.complete(attempts.first);
+          }
+        },
+      );
+    }
+    return answer.future;
+  }
+
+  Future<OsmArea> _ask(
+    Uri endpoint,
+    LatLng center, {
+    bool isPostpass = false,
+  }) async {
     final response = await _network.post(
       endpoint,
-      headers: const {'User-Agent': kUserAgent},
+      headers: kIdentity,
       body: {
-        'data': overpass == null
-            ? postpassQuery(center)
-            : overpassQuery(center),
+        'data': isPostpass ? postpassQuery(center) : overpassQuery(center),
       },
     );
     _network.requireSuccess(
@@ -113,7 +186,7 @@ class OsmAreaService {
       return OsmArea(
         center: center,
         features: List.unmodifiable(
-          overpass == null ? parsePostpass(data) : parseOverpass(data),
+          isPostpass ? parsePostpass(data) : parseOverpass(data),
         ),
       );
     } on NetworkException {
@@ -183,7 +256,7 @@ LIMIT $_maxFeatures''';
         'around:$radius,${point.latitude.toStringAsFixed(4)},'
         '${point.longitude.toStringAsFixed(4)}';
     return '''
-[out:json][timeout:25];
+[out:json][timeout:15][maxsize:67108864];
 (
   way(${around(streetRadiusMeters)})["highway"~"^(${OsmArea.streetTypes.join('|')})\$"]["area"!="yes"];
   nwr(${around(streetRadiusMeters)})["amenity"~"^(parking_space|motorcycle_parking)\$"];

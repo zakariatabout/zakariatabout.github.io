@@ -179,10 +179,7 @@ abstract class _Feed {
 }
 
 Future<Map<String, dynamic>> _getObject(NetworkClient network, Uri uri) async {
-  final response = await network.get(
-    uri,
-    headers: const {'User-Agent': kUserAgent},
-  );
+  final response = await network.get(uri, headers: kIdentity);
   network.requireSuccess(response, uri, acceptedStatusCodes: const {200});
   return network.decodeObject(response, uri);
 }

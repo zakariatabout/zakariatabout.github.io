@@ -14,6 +14,7 @@ import 'support/osm.dart';
 
 const center = LatLng(52.4870, 13.4250);
 const endpoint = 'https://postpass.example.test/api/interpreter';
+const backup = 'https://secours.example.test/api/interpreter';
 
 http.Response json(Object? body, [int status = 200]) => http.Response.bytes(
   utf8.encode(jsonEncode(body)),
@@ -33,6 +34,8 @@ Map<String, Object?> node(int id) => {
   FutureOr<http.Response> Function(http.Request request) respond, {
   DateTime Function()? clock,
   String overpassUrl = '',
+  String backupUrl = '',
+  Duration patience = const Duration(seconds: 7),
 }) {
   final requests = <http.Request>[];
   final service = OsmAreaService(
@@ -42,11 +45,28 @@ Map<String, Object?> node(int id) => {
     }),
     postpassUrl: endpoint,
     overpassUrl: overpassUrl,
+    backupUrl: backupUrl,
+    patience: patience,
     clock: clock,
   );
   addTearDown(service.close);
   return (service: service, requests: requests);
 }
+
+/// Une rue, dite à la façon d'Overpass.
+http.Response street(String name) => json({
+  'elements': [
+    {
+      'type': 'way',
+      'id': 42,
+      'tags': {'highway': 'residential', 'name': name},
+      'geometry': [
+        {'lat': 52.4869, 'lon': 13.4249},
+        {'lat': 52.4871, 'lon': 13.4252},
+      ],
+    },
+  ],
+});
 
 void main() {
   group('requête', () {
@@ -251,6 +271,166 @@ void main() {
 
     test('après close : erreur typée, aucun appel', () async {
       final api = fake((_) => json(postpassPayload(const [])));
+      api.service.dispose();
+
+      await expectLater(
+        api.service.fetch(center),
+        throwsA(isA<NetworkClientClosedException>()),
+      );
+      expect(api.requests, isEmpty);
+    });
+  });
+
+  group('secours', () {
+    bool isBackup(http.Request request) =>
+        request.url.host == 'secours.example.test';
+
+    test('la source répond : le secours n’est pas dérangé', () async {
+      final api = fake(
+        (_) => json(postpassPayload([node(1)])),
+        backupUrl: backup,
+      );
+
+      await api.service.fetch(center);
+
+      expect(api.requests.single.url.toString(), endpoint);
+    });
+
+    test('source en panne : le secours donne la même zone, une fois', () async {
+      final api = fake(
+        (request) => isBackup(request) ? street('Gasse') : json(null, 503),
+        backupUrl: backup,
+      );
+
+      final area = await api.service.fetch(center);
+
+      expect(area.streets.single.tags['name'], 'Gasse');
+      expect(api.requests.map((request) => request.url.toString()), [
+        endpoint,
+        backup,
+      ]);
+      // Sa réponse est gardée comme celle de la source.
+      expect(await api.service.fetch(center), same(area));
+      expect(api.requests, hasLength(2));
+    });
+
+    test('secours par continent : celui de la destination', () async {
+      for (final (city, path) in [
+        (center, '/api/interpreter'),
+        (newYork, '/api-na/interpreter'),
+        (const LatLng(33.5903, -7.5912), '/api-af/interpreter'),
+      ]) {
+        final api = fake(
+          (request) => isBackup(request) ? street('Gasse') : json(null, 503),
+          backupUrl: 'https://secours.example.test/{region}/interpreter',
+        );
+        await api.service.fetch(city);
+        expect(api.requests.last.url.path, path);
+      }
+
+      // Loin de tout, aucun continent à désigner : pas de secours.
+      final lost = fake(
+        (_) => json(null, 503),
+        backupUrl: 'https://secours.example.test/{region}/interpreter',
+      );
+      await expectLater(
+        lost.service.fetch(const LatLng(-45, -130)),
+        throwsA(isA<NetworkHttpException>()),
+      );
+      expect(lost.requests, hasLength(1));
+    });
+
+    test('lieu absent du secours : une panne, pas « rien ici »', () async {
+      final api = fake(
+        (request) => isBackup(request)
+            ? json({'elements': const <Object>[]})
+            : json(null, 503),
+        backupUrl: backup,
+      );
+
+      await expectLater(
+        api.service.fetch(center),
+        throwsA(isA<NetworkHttpException>()),
+      );
+    });
+
+    test('le secours ne reçoit que le centre arrondi', () async {
+      final api = fake(
+        (request) => isBackup(request) ? street('Gasse') : json(null, 503),
+        backupUrl: backup,
+      );
+
+      await api.service.fetch(const LatLng(52.48701234, 13.42498765));
+
+      expect(
+        api.requests.last.bodyFields['data'],
+        OsmAreaService.overpassQuery(center),
+      );
+    });
+
+    test('source lente : la première réponse l’emporte', () async {
+      for (final isBackupFirst in [true, false]) {
+        final usual = Completer<http.Response>();
+        final other = Completer<http.Response>();
+        final api = fake(
+          (request) => isBackup(request) ? other.future : usual.future,
+          backupUrl: backup,
+          patience: const Duration(milliseconds: 5),
+        );
+
+        final area = api.service.fetch(center);
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+        expect(api.requests, hasLength(2), reason: 'le secours est appelé');
+        if (isBackupFirst) {
+          other.complete(street('Gasse'));
+          expect((await area).streets, hasLength(1));
+          usual.complete(json(null, 504));
+        } else {
+          usual.complete(json(postpassPayload([node(1)])));
+          expect((await area).streets, isEmpty);
+          other.complete(json(null, 504));
+        }
+        await pumpEventQueue();
+      }
+    });
+
+    test('secours en panne aussi : la source lente garde sa chance', () async {
+      final usual = Completer<http.Response>();
+      final api = fake(
+        (request) => isBackup(request) ? json(null, 429) : usual.future,
+        backupUrl: backup,
+        patience: const Duration(milliseconds: 5),
+      );
+
+      final area = api.service.fetch(center);
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      expect(api.requests, hasLength(2));
+      usual.complete(json(postpassPayload([node(1)])));
+
+      expect((await area).features.single.id, 1);
+    });
+
+    test('les deux en panne : l’erreur de la source, rien d’inventé', () async {
+      final api = fake(
+        (request) => json(null, isBackup(request) ? 429 : 503),
+        backupUrl: backup,
+      );
+
+      await expectLater(
+        api.service.fetch(center),
+        throwsA(
+          isA<NetworkHttpException>().having(
+            (error) => error.statusCode,
+            'statut',
+            503,
+          ),
+        ),
+      );
+      expect(api.requests, hasLength(2), reason: 'une seule fois chacun');
+    });
+
+    test('service fermé : le secours n’est pas appelé', () async {
+      final api = fake((_) => json(null, 503), backupUrl: backup);
       api.service.dispose();
 
       await expectLater(

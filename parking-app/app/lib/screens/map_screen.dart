@@ -1819,8 +1819,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   void _leaveIfReady(ParkingMapState state) {
     final departure = _departure;
     if (departure == null || state.routing || _startingTrip) return;
-    if (state.destination != departure.destination ||
-        state.phase == ParkingMapPhase.failure) {
+    if (state.destination != departure.destination) {
       _departure = null;
       return;
     }
@@ -3278,10 +3277,18 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     if (!_isMirroring) _relief?.look(flatViewOf(camera));
   }
 
+  /// Toucher la carte quitte la recherche : ses réponses s'effacent, la
+  /// question reste écrite.
+  void _leaveSearch() {
+    _searchFocusNode.unfocus();
+    // Abandonnée avant sa réponse, elle n'a pas « rien trouvé ».
+    _typedQuery = null;
+    _controller.dismissSuggestions();
+  }
+
   /// Toucher la ville ouvre la règle du trottoir le plus proche.
   void _onSceneTap(LatLng point, double metersPerPixel) {
-    _searchFocusNode.unfocus();
-    _controller.dismissSuggestions();
+    _leaveSearch();
     final spot = curbAt(
       _memoLayers?.curbs ?? const [],
       point,
@@ -3313,10 +3320,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         maxZoom: 20,
         backgroundColor: backdrop,
         onMapReady: _onMapReady,
-        onTap: (_, _) {
-          _searchFocusNode.unfocus();
-          _controller.dismissSuggestions();
-        },
+        onTap: (_, _) => _leaveSearch(),
         // Un appui long choisit ce point comme destination.
         onLongPress: guiding
             ? null
@@ -5187,6 +5191,15 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
 
   /// Le clavier refermé sans rien chercher : on renonce à définir le lieu.
   void _onSearchFocusChanged() {
+    final question = _searchController.text;
+    if (_searchFocusNode.hasFocus &&
+        _typedQuery == null &&
+        _controller.state.destination == null &&
+        question.trim().length >= 3) {
+      // De retour dans le champ : la question laissée en plan est reposée.
+      _typedQuery = question;
+      _controller.search(question);
+    }
     if (_definingPlace == null ||
         _searchFocusNode.hasFocus ||
         _searchController.text.isNotEmpty) {

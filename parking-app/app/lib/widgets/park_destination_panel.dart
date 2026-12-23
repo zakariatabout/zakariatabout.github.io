@@ -122,7 +122,7 @@ class _ParkDestinationPanelState extends State<ParkDestinationPanel> {
           ParkLensBar(
             selected: _view.lens,
             onSelected: widget.onLensSelected,
-            garageCount: _view.arePlacesLoading ? null : _usableGarages,
+            garageCount: _view.isGarageCountKnown ? _usableGarages : null,
             stationCount: _view.stations.length,
           ),
           const SizedBox(height: ParkRadarSpacing.xs),

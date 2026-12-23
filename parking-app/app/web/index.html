@@ -95,13 +95,24 @@
     }
   </script>
   <meta content="width=device-width, initial-scale=1.0" name="viewport">
+  <!--
+    Safari teinte ses barres de la première couleur de la page, et la garde :
+    l'écran de démarrage porte donc déjà celle de l'app.
+  -->
+  <style>
+    body { background: #FAF7F2 }
+    #splash { position: absolute; inset: 0; margin: auto; border-radius: 22px }
+    @media (prefers-color-scheme: dark) { body { background: #0B1220 } }
+  </style>
+  <script>
+    addEventListener("flutter-first-frame", function () {
+      removeSplashFromWeb();
+      document.body.style.background = "";
+    });
+  </script>
 </head>
 <body>
-  <picture id="splash">
-      <source srcset="splash/img/light-1x.png 1x, splash/img/light-2x.png 2x, splash/img/light-3x.png 3x, splash/img/light-4x.png 4x" media="(prefers-color-scheme: light)">
-      <source srcset="splash/img/dark-1x.png 1x, splash/img/dark-2x.png 2x, splash/img/dark-3x.png 3x, splash/img/dark-4x.png 4x" media="(prefers-color-scheme: dark)">
-      <img class="center" aria-hidden="true" src="splash/img/light-1x.png" alt="">
-  </picture>
+  <img id="splash" src="icons/Icon-192.png" width="96" height="96" alt="" aria-hidden="true">
   <!--
     You can customize the "flutter_bootstrap.js" script.
     This is useful to provide a custom configuration to the Flutter loader

@@ -42,6 +42,7 @@ gardent le relevé de la 1.3.0, complété ici.
 | Grandes villes | annuaire embarqué de 7 239 villes (`lib/services/world_city_index.dart`) | rien : la réponse vient de l'appareil |
 | Recherche de secours | si Photon ne répond pas et que la ville est connue, lecture d'OpenStreetMap par Postpass (`lib/services/osm_place_search.dart`) | les mots saisis, sans accents ni ponctuation, et **le centre public de la ville**, jamais la position |
 | Rues, règles, parkings, bornes | Postpass, `postpass.geofabrik.de/api/interpreter`, **remplace Overpass** (`lib/services/osm_area_service.dart`). Overpass ne sert plus que si `OVERPASS_URL` est renseigné. | une requête par destination : centre à 4 décimales (environ 11 m), carrés de 450 m (rues) et 1 000 m (parkings, bornes) |
+| Secours de Postpass (23/12/2026) | si la source est en panne, ou n'a pas répondu en 7 s : serveur Overpass du continent de la destination, `ovp.dresel.systems/api…/interpreter` (`OsmRegion`, `lib/services/osm_region.dart`) | une requête : le même centre à 4 décimales, rayons de 450 et 1 000 m |
 | Los Angeles | parcmètres et capteurs du LADOT, `data.lacity.org` (`lib/services/los_angeles_meters_service.dart`) | centre à 4 décimales, rayon 450 m ; puis les numéros des parcmètres reçus |
 | Nantes, Strasbourg, Gand | `data.nantesmetropole.fr`, `data.strasbourg.eu`, `data.stad.gent` (`lib/services/live_parking_service.dart`) | centre à 4 décimales, rayon 1 500 m |
 | Hong Kong | `api.data.gov.hk` | un rectangle de 1 500 m autour du centre, à 4 décimales |
@@ -113,6 +114,11 @@ Pages lues le 22/12/2026 [S].
   chaque zone 24 h en mémoire et n'envoie qu'une requête à la fois.
 - Aucune des deux pages ne publie de déclaration de confidentialité ni de
   durée de conservation des journaux.
+- **dresel.systems**, secours de Postpass (`https://ovp.dresel.systems/`, FAQ et
+  mentions légales lues le 23/12/2026) : usage libre, même commercial, sans
+  clé ; 4 requêtes à la fois au plus par adresse IP ; prévenir l'exploitant
+  avant un usage nettement plus grand ; aucune garantie de service. Journaux :
+  adresse IP, heure et requête, 14 jours, à Fürth (Allemagne).
 - **Conséquence** : ces deux serveurs conviennent à un usage personnel ou à des
   essais. Une diffusion publique demande des instances propres ou sous
   contrat, à indiquer par `PHOTON_SEARCH_URL` et `POSTPASS_URL` : voir § 8.1.
@@ -183,6 +189,7 @@ seulement leur lecture sur une réponse réelle enregistrée.
 | 1 | IGN — `data.geopf.fr` | texte de recherche, point de voisinage | à chaque saisie stabilisée de 3 caractères ou plus, en France | texte complet (200 caractères au plus) ; point au dixième de degré, environ 11 km (à Paris : centre de la ville) |
 | 1 bis | Photon — `photon.komoot.io` | texte de recherche, point de voisinage | même geste, quand le lieu cherché est ou semble être hors de France | comme l'IGN |
 | 2 | Postpass — `postpass.geofabrik.de` | coordonnées de la destination, carrés de 450 et 1 000 m | au choix d'une destination ; recherche de secours | 4 décimales, environ 11 m ; en secours, les mots saisis et le centre de la ville |
+| 2 bis | Overpass — `ovp.dresel.systems` | coordonnées de la destination, rayons de 450 et 1 000 m | seulement si Postpass est en panne ou tarde plus de 7 s | 4 décimales, environ 11 m |
 | 3 | Paris Data — `opendata.paris.fr` | coordonnées de la destination, rayons 250 à 1 200 m | au choix d'une destination à Paris | 4 décimales, environ 11 m |
 | 3 bis | Villes en direct — `data.lacity.org`, `data.nantesmetropole.fr`, `data.strasbourg.eu`, `data.stad.gent`, `api.data.gov.hk`, `api.mobidata-bw.de` | coordonnées de la destination, rayons 450 à 1 500 m | au choix d'une destination dans leur zone, puis toutes les 2 min tant que l'état est affiché (30 fois au plus) | 4 décimales, environ 11 m |
 | 4 | OSRM — `router.project-osrm.org` | point de départ, points de passage, destination, sens de marche en roulant ; pour les temps de conduite, destination et rues seulement | au choix d'une destination (temps entre rues), aperçu, départ du guidage, recalcul | 5 décimales, environ 1 m ; sens de marche au degré |
@@ -439,7 +446,10 @@ communautaire : `test/data_minimization_test.dart`, tous les tests verts le
 Aucun de ces en-têtes n'identifie l'utilisateur. Ils identifient l'app et son
 éditeur (l'adresse de contact répond bien, code 200 [O]). L'en-tête
 d'OpenFreeMap n'a pas suivi : il porte encore « 1.2 » et l'identifiant
-Android. Sur le web, le navigateur impose son propre `User-Agent`.
+Android. Sur le web, l'app n'ajoute pas
+cet en-tête (`kIdentity`, 23/12/2026) : le navigateur s'annonce lui-même, et
+Safari comme Firefox l'enverraient à part, ce que Paris Data, OSRM, Los Angeles
+et Nantes refusent.
 
 ### 2.11 Ce qui s'ouvre à la demande
 

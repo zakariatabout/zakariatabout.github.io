@@ -168,7 +168,7 @@ class CityTileStore extends ChangeNotifier {
               .replaceAll('{x}', '$column')
               .replaceAll('{y}', '$row'),
         );
-        final response = await _client.get(uri, headers: _headers);
+        final response = await _client.get(uri, headers: kIdentity);
         if (response.statusCode == 200 && response.bodyBytes.isNotEmpty) {
           final (west, north) = frame.tileCorner(zoom, column, row);
           tile = await _builder(
@@ -216,19 +216,10 @@ class CityTileStore extends ChangeNotifier {
     if (fixed.isNotEmpty) return fixed;
     final uri = Uri.tryParse(AppConfig.vectorTileJsonUrl);
     if (uri == null || uri.scheme != 'https') return null;
-    final response = await _client.get(uri, headers: _headers);
+    final response = await _client.get(uri, headers: kIdentity);
     if (response.statusCode != 200) return null;
     return parseTileJsonTemplate(response.body);
   }
-
-  /// Un navigateur s'annonce lui-même et refuse qu'on change ce nom.
-  static const Map<String, String>? _headers = kIsWeb
-      ? null
-      : {
-          'User-Agent':
-              'ParkRadar/${AppConfig.appVersion} '
-              '(fr.zakariatabout.parkingApp)',
-        };
 
   @override
   void dispose() {

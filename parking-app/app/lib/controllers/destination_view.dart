@@ -45,6 +45,7 @@ class DestinationView {
     required this.title,
     required this.subtitle,
     required this.arePlacesLoading,
+    required this.isGarageCountKnown,
   });
 
   /// [chosenLens] est le choix de l'utilisateur ; sans lui, la rue passe
@@ -119,6 +120,9 @@ class DestinationView {
       title: title,
       subtitle: subtitle,
       arePlacesLoading: arePlacesLoading,
+      isGarageCountKnown:
+          garages.isNotEmpty ||
+          !(arePlacesLoading || _areGaragesMissing(state)),
     );
   }
 
@@ -139,6 +143,9 @@ class DestinationView {
 
   /// Vrai tant que parkings et bornes n'ont pas répondu.
   final bool arePlacesLoading;
+
+  /// Faux tant que la source n'a rien dit : « 0 parking » serait inventé.
+  final bool isGarageCountKnown;
 
   /// Meilleur parking où aller maintenant ; null si aucun ne convient.
   GarageSummary? get bestGarage {
@@ -274,6 +281,10 @@ class DestinationView {
     );
   }
 
+  static bool _areGaragesMissing(ParkingMapState state) =>
+      state.insightsStatus == DataLayerStatus.unavailable ||
+      !(state.insights?.isAvailable(CityDataSource.osmGarages) ?? true);
+
   static (String, String) _garageHeadline(
     List<GarageSummary> garages,
     bool isLoading,
@@ -282,9 +293,7 @@ class DestinationView {
     if (garages.isEmpty) {
       return isLoading
           ? ('Recherche des parkings…', 'Autour de la destination')
-          : state.insightsStatus == DataLayerStatus.unavailable ||
-                !(state.insights?.isAvailable(CityDataSource.osmGarages) ??
-                    true)
+          : _areGaragesMissing(state)
           ? ('Parkings non chargés', 'La source n’a pas répondu')
           : ('Aucun parking recensé', 'À moins d’un kilomètre');
     }

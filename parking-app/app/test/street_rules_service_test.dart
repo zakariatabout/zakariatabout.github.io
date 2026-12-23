@@ -40,6 +40,7 @@ typedef Hosts = Map<String, http.Response Function(http.Request request)>;
     osmArea: OsmAreaService(
       client: client,
       postpassUrl: 'https://osm.test/api',
+      backupUrl: '',
       overpassUrl: '',
       clock: () => recordedAt,
     ),

@@ -223,11 +223,13 @@ void main() {
       'Recherche des parkings…',
     );
     expect(_view(map.state).arePlacesLoading, isTrue);
+    expect(_view(map.state).isGarageCountKnown, isFalse);
 
     answer.complete(const CityInsights());
     await pumpEventQueue();
     final none = _view(map.state, lens: PlaceLens.garages);
     expect(none.title, 'Aucun parking recensé');
+    expect(none.isGarageCountKnown, isTrue);
     expect(none.bestGarage, isNull);
 
     final down = recordedCity(
@@ -237,10 +239,9 @@ void main() {
     );
     addTearDown(down.dispose);
     await down.selectDestination(at('Tokyo', tokyo));
-    expect(
-      _view(down.state, lens: PlaceLens.garages).title,
-      'Parkings non chargés',
-    );
+    final unknown = _view(down.state, lens: PlaceLens.garages);
+    expect(unknown.title, 'Parkings non chargés');
+    expect(unknown.isGarageCountKnown, isFalse);
   });
 
   test('bornes : l’état en direct quand il est publié', () async {

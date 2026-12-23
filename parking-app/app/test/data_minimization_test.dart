@@ -174,6 +174,7 @@ void main() {
     final service = OsmAreaService(
       postpassUrl: 'https://postpass.example.test/api/interpreter',
       overpassUrl: '',
+      backupUrl: '',
       client: MockClient((request) async {
         body = Uri.decodeQueryComponent(request.body);
         return http.Response(jsonEncode({'features': <Object>[]}), 200);

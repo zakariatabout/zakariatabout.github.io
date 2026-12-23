@@ -13,9 +13,6 @@ import 'tilejson.dart';
 /// Plateformes natives : moteur vectoriel GPU compilé.
 const bool vectorRendererCompiled = true;
 
-const _userAgent =
-    'ParkRadar/${AppConfig.appVersion} (fr.zakariatabout.parkingApp)';
-
 Future<void>? _loading;
 TileProviders? _tileProviders;
 
@@ -59,7 +56,7 @@ Future<void> _resolveTileProviders() async {
       // zooms 15+). Avec 14, l'overzoom 15→20 est géré par le moteur.
       maximumZoom: 14,
       minimumZoom: 1,
-      httpHeaders: const {'User-Agent': _userAgent},
+      httpHeaders: kIdentity,
     ),
   });
 }
@@ -69,7 +66,7 @@ Future<String?> _fetchTemplate() async {
   if (uri == null || uri.scheme != 'https') return null;
   try {
     final response = await http
-        .get(uri, headers: const {'User-Agent': _userAgent})
+        .get(uri, headers: kIdentity)
         .timeout(const Duration(seconds: 6));
     if (response.statusCode != 200) return null;
     return parseTileJsonTemplate(response.body);

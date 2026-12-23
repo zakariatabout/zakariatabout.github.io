@@ -310,9 +310,13 @@ class FakeParisData {
   final Future<void>? osmGate;
   final List<http.Request> osmRequests = [];
 
+  /// Demandes faites au serveur de secours, aussi en panne que le premier.
+  final List<http.Request> backupRequests = [];
+
   http.Client get client => MockClient((request) async {
     if (request.method == 'POST') {
-      osmRequests.add(request);
+      final isBackup = request.url.host != 'postpass.geofabrik.de';
+      (isBackup ? backupRequests : osmRequests).add(request);
       await osmGate;
       if (osmFailing) return http.Response('# 502 Gateway Timeout', 502);
       return jsonResponse(postpassPayload(osmElements));
@@ -795,6 +799,7 @@ void main() {
         expect(repaired.unavailableSources, isEmpty);
         expect(repaired.garages, hasLength(5));
         expect(api.osmRequests, hasLength(2));
+        expect(api.backupRequests, hasLength(1));
         // Paris Data, lui, était en cache.
         expect(api.requests, hasLength(9));
       },
@@ -941,6 +946,7 @@ void main() {
           return jsonResponse(postpassPayload(osmNeighbourhood()));
         }),
         postpassUrl: 'https://postpass.example.test/api/interpreter',
+        backupUrl: '',
       );
       addTearDown(osm.close);
       final api = FakeParisData(fullNeighbourhood());

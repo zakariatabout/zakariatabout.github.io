@@ -27,7 +27,8 @@ Le projet utilise par défaut :
   Géoplateforme pour les adresses en France, et un annuaire embarqué de 7 239
   villes qui répond sans réseau ;
 - Postpass (OpenStreetMap interrogé en SQL) pour les rues, leurs règles de
-  stationnement, les parkings et les bornes ;
+  stationnement, les parkings et les bornes ; en cas de panne, les serveurs
+  Overpass de dresel.systems, un par continent ;
 - Paris Data et LADOT (Los Angeles) pour les inventaires officiels de voirie ;
 - les flux ouverts des villes qui publient les places libres de leurs
   parkings (liste dans `lib/services/world_city_data_service.dart`) ;
@@ -37,8 +38,8 @@ Le projet utilise par défaut :
 
 Ces services et le fond de carte peuvent être remplacés par `dart-define`,
 notamment `PHOTON_SEARCH_URL`, `GEOCODING_SEARCH_URL`, `POSTPASS_URL`,
-`OVERPASS_URL`, `PARIS_DATA_BASE_URL`, `OSRM_DRIVING_BASE_URL`,
-`MAP_TILE_URL_TEMPLATE` et `MAP_TILE_ATTRIBUTION`. Voir la liste complète dans
+`OVERPASS_URL`, `OVERPASS_BACKUP_URL`, `PARIS_DATA_BASE_URL`,
+`OSRM_DRIVING_BASE_URL`, `MAP_TILE_URL_TEMPLATE` et `MAP_TILE_ATTRIBUTION`. Voir la liste complète dans
 [`lib/config.dart`](lib/config.dart).
 
 ## Contrats produit à préserver

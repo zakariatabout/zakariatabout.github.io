@@ -194,10 +194,7 @@ class RoutingService {
         'steps': 'true',
       },
     );
-    final resp = await _network.get(
-      uri,
-      headers: const {'User-Agent': kUserAgent},
-    );
+    final resp = await _network.get(uri, headers: kIdentity);
     _network.requireSuccess(resp, uri, acceptedStatusCodes: const {200});
     final data = _network.decodeObject(resp, uri);
     final routes = (data['routes'] as List?) ?? const [];
@@ -288,10 +285,7 @@ class RoutingService {
     ).replace(queryParameters: const {'skip_waypoints': 'true'});
     if (_times.get('$uri') case final known?) return known;
     try {
-      final resp = await _network.get(
-        uri,
-        headers: const {'User-Agent': kUserAgent},
-      );
+      final resp = await _network.get(uri, headers: kIdentity);
       _network.requireSuccess(resp, uri, acceptedStatusCodes: const {200});
       final rows = _network.decodeObject(resp, uri)['durations'];
       if (rows is! List || rows.length != points.length) return null;

@@ -36,6 +36,7 @@ http.Response ok(String body) => http.Response.bytes(
       osmArea: OsmAreaService(
         client: client,
         postpassUrl: 'https://osm.test/api',
+        backupUrl: '',
         overpassUrl: '',
         clock: () => recordedAt,
       ),

@@ -36,8 +36,12 @@ class ParkingApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = MediaQuery.platformBrightnessOf(context) == Brightness.dark;
     return MaterialApp(
       title: 'ParkRadar',
+      // Teinte la barre du navigateur : celle de la carte, pas le bleu.
+      color: (isDark ? ParkRadarTheme.dark : ParkRadarTheme.light)
+          .scaffoldBackgroundColor,
       debugShowCheckedModeBanner: false,
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       supportedLocales: const [Locale('fr')],

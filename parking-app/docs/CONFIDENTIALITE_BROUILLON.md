@@ -78,7 +78,7 @@ Contact pour toute question sur vos données :
 | **Donnée** | les coordonnées de la destination choisie, **arrondies à une dizaine de mètres** |
 | **Finalité** | charger les rues voisines, les règles de stationnement, les parkings, les bornes de recharge et, à Paris, les informations du quartier (tarifs, travaux, marchés, zones à circulation restreinte) ; mesurer le temps de conduite entre ces rues |
 | **Quand** | au choix d'une destination, qu'elle vienne de la recherche ou de vos lieux enregistrés. Si l'écran montre des places libres en direct, la demande est refaite toutes les 2 minutes, pendant une heure au plus. |
-| **Destinataires** | partout : base OpenStreetMap Postpass (`postpass.geofabrik.de`) et serveur d'itinéraire OSRM (`router.project-osrm.org`). Selon la ville choisie : Paris Data (`opendata.paris.fr`, hébergé par Opendatasoft), Los Angeles (`data.lacity.org`), Nantes Métropole (`data.nantesmetropole.fr`), Strasbourg (`data.strasbourg.eu`), Gand (`data.stad.gent`), Hong Kong (`api.data.gov.hk`), MobiData BW (`api.mobidata-bw.de`) |
+| **Destinataires** | partout : base OpenStreetMap Postpass (`postpass.geofabrik.de`) — et, quand elle est en panne ou met plus de 7 secondes à répondre, serveur Overpass de secours (`ovp.dresel.systems`, Allemagne) — et serveur d'itinéraire OSRM (`router.project-osrm.org`). Selon la ville choisie : Paris Data (`opendata.paris.fr`, hébergé par Opendatasoft), Los Angeles (`data.lacity.org`), Nantes Métropole (`data.nantesmetropole.fr`), Strasbourg (`data.strasbourg.eu`), Gand (`data.stad.gent`), Hong Kong (`api.data.gov.hk`), MobiData BW (`api.mobidata-bw.de`) |
 | **Base légale proposée** | exécution du service que vous demandez (article 6.1.b) |
 | **Conservation par ParkRadar** | aucune sur un serveur ; les réponses sont gardées en mémoire dans l'app, 24 heures au plus, et perdues à sa fermeture |
 
@@ -191,6 +191,7 @@ services qui répondent aux demandes de l'app :
 | IGN — Géoplateforme (France) | recherche d'adresses en France | texte recherché, région (environ 11 km), adresse IP |
 | Photon, serveur public de komoot | recherche dans le reste du monde | texte recherché, région (environ 11 km), adresse IP |
 | Postpass, serveur public de Geofabrik | rues, règles, parkings et bornes d'OpenStreetMap ; recherche de secours | coordonnées arrondies de la destination, adresse IP ; en secours, texte recherché et ville citée |
+| dresel.systems (Christian Dresel, Fürth, Allemagne) | secours de Postpass : rues, règles, parkings et bornes d'OpenStreetMap | coordonnées arrondies de la destination, adresse IP ; ses mentions légales annoncent des journaux gardés 14 jours |
 | Ville de Paris — Paris Data, hébergée par Opendatasoft | règles de stationnement, informations du quartier | coordonnées arrondies de la destination, adresse IP |
 | Villes de Los Angeles, Nantes, Strasbourg, Gand et Hong Kong ; MobiData BW | règles ou places libres en direct, seulement pour une destination chez elles | coordonnées arrondies de la destination, adresse IP |
 | Serveur d'itinéraire OSRM, exploité par FOSSGIS | calcul de l'itinéraire, temps de conduite entre rues | point de départ arrondi au mètre, sens de marche en roulant, points de passage, destination, adresse IP |

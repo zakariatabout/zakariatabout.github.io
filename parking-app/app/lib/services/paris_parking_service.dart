@@ -185,10 +185,7 @@ class ParisParkingService {
           'offset': '$offset',
         },
       );
-      final response = await _network.get(
-        pageUri,
-        headers: const {'User-Agent': kUserAgent},
-      );
+      final response = await _network.get(pageUri, headers: kIdentity);
       _network.requireSuccess(
         response,
         pageUri,
@@ -265,7 +262,7 @@ class ParisParkingService {
     );
     try {
       final response = await _network
-          .get(uri, headers: const {'User-Agent': kUserAgent})
+          .get(uri, headers: kIdentity)
           .timeout(_namesPatience);
       _network.requireSuccess(response, uri, acceptedStatusCodes: const {200});
       return {

@@ -58,6 +58,15 @@ class AppConfig {
   /// « saturée » aux heures chargées.
   static const String overpassUrl = String.fromEnvironment('OVERPASS_URL');
 
+  /// Secours quand la source ci-dessus est en panne ou tarde : les instances
+  /// Overpass de dresel.systems, une par continent (`{region}`, voir
+  /// `OsmRegion`). Usage libre, même commercial ; prévenir l'exploitant avant
+  /// une diffusion large. Vide : pas de secours.
+  static const String overpassBackupUrl = String.fromEnvironment(
+    'OVERPASS_BACKUP_URL',
+    defaultValue: 'https://ovp.dresel.systems/{region}/interpreter',
+  );
+
   /// Recherche mondiale de lieux (Photon, données OpenStreetMap). Usage
   /// raisonnable seulement, même remarque que pour [postpassUrl].
   static const String photonSearchUrl = String.fromEnvironment(
@@ -216,3 +225,9 @@ class AppConfig {
 const String kUserAgent =
     'ParkRadar/${AppConfig.appVersion} '
     '(https://zakariatabout.github.io/parking)';
+
+/// De quoi se présenter aux services publics. Un navigateur s'annonce
+/// lui-même : Safari et Firefox enverraient ce nom comme un en-tête à part,
+/// et les services qui ne l'attendent pas (Paris Data, OSRM…) refuseraient
+/// alors toute la demande.
+const Map<String, String> kIdentity = kIsWeb ? {} : {'User-Agent': kUserAgent};

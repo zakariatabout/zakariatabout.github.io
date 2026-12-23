@@ -737,10 +737,7 @@ class GeocodingService {
     }
   }
 
-  static const _headers = {
-    'User-Agent': kUserAgent,
-    'Accept': 'application/json',
-  };
+  static const _headers = {...kIdentity, 'Accept': 'application/json'};
 
   static LatLng? _pointOf(Map<Object?, Object?> feature) {
     final geometry = feature['geometry'];
