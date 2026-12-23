@@ -1380,9 +1380,11 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     if (!mounted) return null;
     final sample = result.sample;
     if (sample == null) {
+      // Un site ne peut pas ouvrir les réglages du navigateur.
       final canOpenSettings =
-          result.failure == LocationFailure.servicesDisabled ||
-          result.failure == LocationFailure.permissionDeniedForever;
+          !kIsWeb &&
+          (result.failure == LocationFailure.servicesDisabled ||
+              result.failure == LocationFailure.permissionDeniedForever);
       _showSnack(
         result.userMessage,
         actionLabel: canOpenSettings ? 'Réglages' : null,

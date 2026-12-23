@@ -30,7 +30,10 @@ class LocationResult {
     LocationFailure.permissionDenied =>
       'La position est nécessaire uniquement pendant le guidage.',
     LocationFailure.permissionDeniedForever =>
-      'Autorisez la localisation de ParkRadar dans les réglages.',
+      kIsWeb
+          ? 'Autorisez la localisation de ce site dans les réglages du '
+                'navigateur.'
+          : 'Autorisez la localisation de ParkRadar dans les réglages.',
     LocationFailure.timeout =>
       'La position GPS tarde à arriver. Réessayez à ciel ouvert.',
     LocationFailure.unavailable => 'Position indisponible pour le moment.',
