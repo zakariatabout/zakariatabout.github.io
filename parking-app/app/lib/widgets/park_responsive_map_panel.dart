@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -36,6 +37,7 @@ class ParkResponsiveMapPanel extends StatefulWidget {
     this.onExtentChanged,
     this.canLower = true,
     this.onSettled,
+    this.onResized,
     this.sheetKey,
   });
 
@@ -57,12 +59,18 @@ class ParkResponsiveMapPanel extends StatefulWidget {
   /// baisser.
   final bool canLower;
 
-  /// Appelé quand la fiche a fini de se baisser ou de se relever.
+  /// Appelé quand la fiche s'arrête à un autre cran.
   final VoidCallback? onSettled;
+
+  /// Appelé quand son contenu l'a fait grandir ou rétrécir sur place.
+  final VoidCallback? onResized;
 
   /// Élément flottant rendu au-dessus de la feuille basse, aligné à gauche
   /// (ex. attribution cartographique). Ignoré en présentation latérale.
   final Widget? aboveSheet;
+
+  /// Part de l'écran que la fiche, à mi-écran, ne dépasse jamais.
+  static const double halfFraction = 0.58;
 
   @override
   State<ParkResponsiveMapPanel> createState() => ParkResponsiveMapPanelState();
@@ -71,7 +79,7 @@ class ParkResponsiveMapPanel extends StatefulWidget {
 class ParkResponsiveMapPanelState extends State<ParkResponsiveMapPanel>
     with SingleTickerProviderStateMixin {
   /// Part de l'écran à ne pas dépasser, à mi-écran puis agrandie.
-  static const double _halfFraction = 0.58;
+  static const double _halfFraction = ParkResponsiveMapPanel.halfFraction;
   static const double _tallFraction = 0.76;
 
   /// Course et vitesse du doigt au-delà desquelles la fiche change de cran.
@@ -89,7 +97,9 @@ class ParkResponsiveMapPanelState extends State<ParkResponsiveMapPanel>
 
   double _screenHeight = 0;
   bool _isSide = false;
-  bool _wasLow = false;
+
+  /// Cran de son dernier arrêt.
+  late ParkSheetExtent _restedAt;
 
   // Le geste en cours.
   double _dragged = 0;
@@ -99,11 +109,11 @@ class ParkResponsiveMapPanelState extends State<ParkResponsiveMapPanel>
   bool get _canMove => widget.onExtentChanged != null && !_isSide;
 
   /// Ce qui sépare encore la fiche de son cran, en pixels vers le haut.
-  /// Agrandie le temps de lire une liste, elle est attendue à mi-écran : la
-  /// carte est cadrée pour quand on y revient.
+  /// Agrandie, elle ne prend que ce qu'il faut à son contenu : sa hauteur
+  /// finale n'est sûre qu'une fois arrêtée.
   double get remainingTravel {
     if (_isSide) return 0;
-    final excess = _position.value > 1
+    final excess = _position.value > 1 && widget.extent != ParkSheetExtent.tall
         ? math.max(0.0, _heightOf(_frameKey) - _halfHeight)
         : 0.0;
     final target = widget.extent == ParkSheetExtent.low ? 0.0 : 1.0;
@@ -122,7 +132,7 @@ class ParkResponsiveMapPanelState extends State<ParkResponsiveMapPanel>
   @override
   void initState() {
     super.initState();
-    _wasLow = widget.extent == ParkSheetExtent.low;
+    _restedAt = widget.extent;
     _position = AnimationController(
       vsync: this,
       upperBound: ParkSheetExtent.tall.index.toDouble(),
@@ -138,6 +148,7 @@ class ParkResponsiveMapPanelState extends State<ParkResponsiveMapPanel>
 
   @override
   void dispose() {
+    _resizing?.cancel();
     _position.dispose();
     super.dispose();
   }
@@ -159,12 +170,23 @@ class ParkResponsiveMapPanelState extends State<ParkResponsiveMapPanel>
   }
 
   void _onRest() {
-    if (!mounted) return;
-    // Agrandie, elle laisse la carte cadrée comme à mi-écran.
-    final isLow = widget.extent == ParkSheetExtent.low;
-    if (isLow == _wasLow) return;
-    _wasLow = isLow;
+    if (!mounted || widget.extent == _restedAt) return;
+    _restedAt = widget.extent;
     widget.onSettled?.call();
+  }
+
+  Timer? _resizing;
+
+  /// Sa hauteur vient de changer. Entre deux crans, c'est elle qui bouge, pas
+  /// son contenu.
+  bool _onSizeChanged(SizeChangedLayoutNotification _) {
+    _resizing?.cancel();
+    _resizing = Timer(const Duration(milliseconds: 120), () {
+      final isStill =
+          !_position.isAnimating && _position.value == widget.extent.index;
+      if (isStill) widget.onResized?.call();
+    });
+    return true;
   }
 
   /// Le doigt se pose : mesure ce que la fiche peut perdre et gagner.
@@ -346,7 +368,10 @@ class ParkResponsiveMapPanelState extends State<ParkResponsiveMapPanel>
                       onVerticalDragEnd: canMove
                           ? (details) => _release(details.primaryVelocity ?? 0)
                           : null,
-                      child: panel,
+                      child: NotificationListener(
+                        onNotification: _onSizeChanged,
+                        child: SizeChangedLayoutNotifier(child: panel),
+                      ),
                     ),
                   ),
                 ],
@@ -585,7 +610,7 @@ class _ParkSheetContentState extends State<ParkSheetContent> {
   static const _side = EdgeInsets.symmetric(horizontal: ParkRadarSpacing.md);
 
   /// Hauteur de fiche à partir de laquelle un titre figé laisse voir au moins
-  /// une ligne du reste.
+  /// une ligne du reste, en taille de texte normale.
   static const double _fixedHeaderMinHeight = 250;
 
   final _foldKey = GlobalKey();
@@ -637,9 +662,10 @@ class _ParkSheetContentState extends State<ParkSheetContent> {
       // La même réponse à tous les crans : la fiche n'est pas recomposée sous
       // le doigt.
       final height = constraints.maxHeight - (_sheet?._extraHeight ?? 0);
+      final textScale = MediaQuery.textScalerOf(context).scale(1);
       final isHeaderFixed =
           !ParkRadarBreakpoints.usesLargeText(context) &&
-          height >= _fixedHeaderMinHeight;
+          height >= _fixedHeaderMinHeight * math.max(1, textScale);
       return _content(context, isHeaderFixed: isHeaderFixed);
     },
   );

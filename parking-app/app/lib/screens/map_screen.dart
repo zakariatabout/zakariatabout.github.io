@@ -162,6 +162,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   final _sheetKey = GlobalKey();
   final _searchFieldKey = GlobalKey();
   final _legendKey = GlobalKey();
+  final _noticeKey = GlobalKey();
   final _bannerKey = GlobalKey();
   final _controlsKey = GlobalKey();
   final _aboveSheetKey = GlobalKey();
@@ -338,6 +339,15 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   bool _mapReady = false;
   bool _tileUnavailable = false;
 
+  /// Le clavier est à l'écran : la carte n'a pas sa taille définitive.
+  bool _isTyping = false;
+
+  /// Dernier cadrage demandé pendant que le clavier était à l'écran.
+  VoidCallback? _framingAfterTyping;
+
+  /// Message qui attend que le clavier ait fini de se fermer.
+  VoidCallback? _messageAfterTyping;
+
   /// Vecteur actif : opt-in config, compilé pour la plateforme (jamais sur
   /// le web, cf. map/vector_base_map.dart), jamais sous `flutter test`
   /// (flutter_gpu indisponible + fetchs HTTP 400 => async errors non
@@ -492,7 +502,13 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final next = _controller.state;
     _lastState = next;
 
-    if (!_searchFocusNode.hasFocus && _searchController.text != next.query) {
+    // Une destination choisie referme le clavier, d'où qu'elle vienne, et
+    // donne son nom au champ.
+    final isJustChosen =
+        next.destination != null && next.destination != previous.destination;
+    if (isJustChosen) _searchFocusNode.unfocus();
+    final isTyping = _searchFocusNode.hasFocus && !isJustChosen;
+    if (!isTyping && _searchController.text != next.query) {
       _searchController.value = TextEditingValue(
         text: next.query,
         selection: TextSelection.collapsed(offset: next.query.length),
@@ -509,6 +525,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       _sheetExtent = ParkSheetExtent.half;
       _mapMovedByUser = false;
       _framedFor = null;
+      _framingAfterTyping = null;
       _searchHere = null;
       _typedQuery = null;
       _spotFilter = CurbSpotFilter.all;
@@ -531,7 +548,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         final zoom = _zoomShowing(next.destination!);
         if (zoom != camera.zoom) _relief?.arrive();
         _camera.animateTo(
-          center: _centerShowing(next.destination!, zoom),
+          center: _centerShowing(next.destination!, zoom, rotation: 0),
           zoom: zoom,
           rotation: 0,
         );
@@ -675,9 +692,10 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   EdgeInsets _sceneInsets() {
     final guiding = _controller.state.phase == ParkingMapPhase.guiding;
     if (_sidePanelLayout) {
-      // Les boutons d'un côté, la fiche de l'autre.
-      final top = guiding ? _bottomOf(_bannerKey) ?? 0 : 8.0;
-      return EdgeInsets.fromLTRB(64, top, 468, 8);
+      return _sideInsets.copyWith(
+        top: guiding ? _bottomOf(_bannerKey) ?? 0 : 8.0,
+        bottom: 8,
+      );
     }
     return EdgeInsets.only(
       top: guiding
@@ -728,12 +746,68 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     ], raised: isGuiding ? state.directTarget : null);
   }
 
+  double _screenWidth = 0;
+
+  /// Téléphone couché ou redressé, fenêtre élargie : la carte garde en vue ce
+  /// qu'elle montrait, là où la fiche ne la recouvre pas.
+  void _keepLookingAt(LatLng place) {
+    // En conduite, la caméra suit la voiture.
+    if (_controller.state.phase == ParkingMapPhase.guiding) return;
+    _afterMapReady(() {
+      final zoom = _mapController.camera.zoom;
+      _camera.animateTo(
+        center: _centerShowing(place, zoom),
+        duration: Duration.zero,
+      );
+      _onSheetSettled();
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final width = MediaQuery.sizeOf(context).width;
+    if (width != _screenWidth) {
+      final isTurned = _screenWidth > 0 && _mapReady;
+      if (isTurned) _keepLookingAt(_visibleCenter(_mapController.camera));
+      _screenWidth = width;
+    }
+    final isTyping = MediaQuery.viewInsetsOf(context).bottom > 0;
+    if (_isTyping == isTyping) return;
+    _isTyping = isTyping;
+    final message = _messageAfterTyping;
+    _messageAfterTyping = null;
+    message?.call();
+    final framing = _framingAfterTyping;
+    _framingAfterTyping = null;
+    if (framing != null && _controller.state.phase != ParkingMapPhase.guiding) {
+      _afterMapReady(framing);
+    }
+  }
+
+  /// Cadre la carte une fois l'image posée ; clavier ouvert, seulement quand il
+  /// lui aura rendu sa place.
   void _afterMapReady(VoidCallback action) {
+    if (_isTyping) {
+      _framingAfterTyping = action;
+      return;
+    }
     if (_mapReady) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _mapReady) action();
+        if (!mounted || !_mapReady) return;
+        _framedSheetHeight = _sheetHeight;
+        action();
       });
     }
+  }
+
+  /// Hauteur de la fiche quand la carte a été cadrée.
+  double _framedSheetHeight = 0;
+
+  /// Un rappel, un repère de plus : la fiche grandit sur place, et recouvrirait
+  /// ce que la carte montre.
+  void _onSheetResized() {
+    if ((_sheetHeight - _framedSheetHeight).abs() > 12) _onSheetSettled();
   }
 
   void _onMapReady() {
@@ -840,9 +914,12 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   /// Hauteur occupée en haut par la recherche, puis par la légende ou les
   /// filtres de la carte « Places », avec la moitié d'une pastille.
   double get _topOverlayHeight {
-    // La légende prend une ligne ou plusieurs selon l'écran et la taille du
-    // texte : une fois affichée, elle se mesure.
-    if (_bottomOf(_legendKey) case final bottom?) return bottom + 22;
+    // La légende, ou l'avis qui prend sa place, tient sur une ligne ou
+    // plusieurs selon l'écran et la taille du texte : une fois affiché, il se
+    // mesure.
+    if (_bottomOf(_legendKey) ?? _bottomOf(_noticeKey) case final bottom?) {
+      return bottom + 22;
+    }
     return _searchFieldBottom +
         (_controller.state.showLegalLayer && !_sidePanelLayout ? 92 : 58);
   }
@@ -869,27 +946,44 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   }
 
   /// Au-dessus de la fiche : l'attribution, et la moitié d'un repère.
-  static const double _aboveSheetHeight = 52;
+  double get _aboveSheetHeight => (_rectOf(_attributionKey)?.height ?? 22) + 30;
 
-  /// Décalage vertical, en pixels, entre le milieu de l'écran et celui de la
-  /// carte VISIBLE. Sur téléphone, la fiche recouvre le bas : centrer
-  /// bêtement cacherait la cible dessous.
-  double get _visibleShift => _sidePanelLayout
-      ? 0
-      : ((_sheetHeight - _topOverlayHeight) / 2).clamp(
-          0,
-          _viewportHeight * 0.3,
-        );
+  /// Écran large : les boutons d'un côté, la fiche de l'autre.
+  EdgeInsets get _sideInsets {
+    final notch = MediaQuery.paddingOf(context);
+    return EdgeInsets.only(
+      left:
+          math.max(ParkRadarSpacing.sm, notch.left) + ParkRadarSizes.mapFab + 4,
+      right:
+          math.max(ParkRadarSpacing.lg, notch.right) +
+          ParkRadarBreakpoints.panelMaxWidth +
+          ParkRadarSpacing.lg,
+    );
+  }
 
-  static double _metersPerPixel(double latitude, double zoom) =>
-      156543.03392 * math.cos(latitude * math.pi / 180) / math.pow(2, zoom);
+  /// Décalage, en pixels, entre le milieu de l'écran et celui de la carte
+  /// VISIBLE. La fiche recouvre le bas d'un téléphone, le côté d'un écran
+  /// large : centrer bêtement cacherait la cible dessous.
+  Offset get _visibleShift {
+    if (_sidePanelLayout) {
+      final sides = _sideInsets;
+      return Offset((sides.left - sides.right) / 2, 0);
+    }
+    final hidden = (_sheetHeight - _topOverlayHeight) / 2;
+    return Offset(0, -hidden.clamp(0.0, _viewportHeight * 0.3));
+  }
 
-  /// Centre de caméra qui place [target] au milieu de la carte visible.
-  LatLng _centerShowing(LatLng target, double zoom) => _distance.offset(
-    target,
-    _visibleShift * _metersPerPixel(target.latitude, zoom),
-    180,
-  );
+  /// Centre de caméra qui place [target] au milieu de la carte visible,
+  /// tournée de [rotation] ou comme elle l'est déjà.
+  LatLng _centerShowing(LatLng target, double zoom, {double? rotation}) {
+    final current = _mapController.camera;
+    final camera = current
+        .withPosition(center: target, zoom: zoom)
+        .withRotation(rotation ?? current.rotation);
+    return camera.screenOffsetToLatLng(
+      camera.nonRotatedSize.center(Offset.zero) - _visibleShift,
+    );
+  }
 
   /// Zoom pour montrer un lieu choisi : celui de la carte s'il y est déjà bien
   /// visible.
@@ -904,10 +998,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
 
   /// Point au milieu de la carte visible.
   LatLng _visibleCenter(MapCamera camera) => camera.screenOffsetToLatLng(
-    Offset(
-      camera.nonRotatedSize.width / 2,
-      camera.nonRotatedSize.height / 2 - _visibleShift,
-    ),
+    camera.nonRotatedSize.center(Offset.zero) + _visibleShift,
   );
 
   // ── Ce que la fiche et la carte montrent ─────────────────────────────────
@@ -950,9 +1041,37 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final content = (parked, destination);
     if (_framedFor == content) return;
     _framedFor = content;
+    if (_isMapStrip) {
+      _afterMapReady(() => _keepInStrip(parked));
+      return;
+    }
     final isNear = destination != null && _distance(parked, destination) < 1500;
     _afterMapReady(
       () => _fitCameraTo([parked, if (isNear) destination], maxZoom: 17),
+    );
+  }
+
+  /// Fiche déployée sur un téléphone : il ne reste qu'une bande de carte.
+  bool get _isMapStrip =>
+      !_sidePanelLayout && _sheetExtent == ParkSheetExtent.tall;
+
+  /// Garde [place], son repère compris, dans la bande de carte que laisse une
+  /// fiche déployée. L'échelle ne change pas.
+  void _keepInStrip(LatLng place) {
+    final camera = _mapController.camera;
+    final strip = EdgeInsets.fromLTRB(
+      40,
+      _searchFieldBottom,
+      40,
+      _sheetHeight + (_rectOf(_attributionKey)?.height ?? 0),
+    ).deflateRect(Offset.zero & camera.nonRotatedSize);
+    if (_fitRelief([_pinGroup(place)], maxZoom: camera.zoom, within: strip)) {
+      return;
+    }
+    _camera.animateTo(
+      center: _centerShowing(place, camera.zoom, rotation: 0),
+      zoom: camera.zoom,
+      rotation: 0,
     );
   }
 
@@ -1000,6 +1119,10 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     );
     if (points.isEmpty || _framedFor == content) return;
     _framedFor = content;
+    if (_isMapStrip) {
+      _afterMapReady(() => _keepInStrip(destination));
+      return;
+    }
     _afterMapReady(() {
       if (_fitRelief([
         _pinGroup(destination),
@@ -1105,6 +1228,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       return;
     }
     _mapMovedByUser = true;
+    _framingAfterTyping = null;
     final here = _isFarFromDestination(state, camera)
         ? _visibleCenter(camera)
         : null;
@@ -1314,7 +1438,12 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   EdgeInsets _fitPadding({double headroom = 0, double halfLabel = 0}) {
     final top = _topOverlayHeight + 16 + headroom;
     return _sidePanelLayout
-        ? EdgeInsets.fromLTRB(72 + halfLabel, top, 472 + halfLabel, 72)
+        ? EdgeInsets.fromLTRB(
+            _sideInsets.left + 8 + halfLabel,
+            top,
+            _sideInsets.right + 4 + halfLabel,
+            72,
+          )
         : EdgeInsets.fromLTRB(
             math.max(40, halfLabel + 8),
             top,
@@ -1334,13 +1463,17 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   /// Cadre la ville en relief sur les [groups] de lieux, du plus important au
   /// moins important : vue de biais, elle montre plus de profondeur, donc de
   /// plus près. Faux si elle ne peut pas montrer l'essentiel.
-  bool _fitRelief(List<FitGroup> groups, {required double maxZoom}) {
+  bool _fitRelief(
+    List<FitGroup> groups, {
+    required double maxZoom,
+    Rect? within,
+  }) {
     final scene = _relief;
     if (scene == null || !scene.isReady || !_mapReady) return false;
     final size = _mapController.camera.nonRotatedSize;
     final view = scene.fit(
       groups,
-      within: _fitPadding().deflateRect(Offset.zero & size),
+      within: within ?? _fitPadding().deflateRect(Offset.zero & size),
       free: _sceneInsets().deflateRect(Offset.zero & size),
       size: size,
       maxZoom: maxZoom,
@@ -1364,6 +1497,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   /// Où est le téléphone, assez précisément pour [use] ; `null` sinon, une
   /// fois dit pourquoi.
   Future<LocationSample?> _locate(_LocationUse use) async {
+    _searchFocusNode.unfocus();
     if (use == _LocationUse.leave) return _measure(use);
     setState(() => _isLocating = true);
     final sample = await _measure(use);
@@ -1428,7 +1562,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   Future<void> _showMyPosition() async {
     final sample = await _locate(_LocationUse.look);
     if (sample == null || !mounted || !_mapReady) return;
-    _camera.animateTo(center: sample.position, zoom: 17);
+    _camera.animateTo(center: _centerShowing(sample.position, 17), zoom: 17);
   }
 
   /// Montre le trajet : la fiche se baisse pour lui laisser la carte.
@@ -1501,13 +1635,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   /// Repartir en guidage, c'est quitter sa place : la session garée se
   /// termine (et le signal « libérée » part si la zone avait été partagée).
   void _releaseForNewTrip() {
-    if (_controller.state.parkedPosition == null) return;
-    unawaited(
-      _reportFreed(silent: true).then((_) {
-        // « Session terminée » n'a rien à faire en travers du guidage.
-        if (mounted) _controller.dismissNotice();
-      }),
-    );
+    unawaited(_reportFreed(silent: true));
   }
 
   // ── Départ d'un seul toucher ─────────────────────────────────────────────
@@ -2095,24 +2223,85 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     }
   }
 
+  /// Oublie la voiture garée. [silent] : on repart, rien à dire ni à annuler.
   Future<void> _reportFreed({bool silent = false}) async {
-    final position = _controller.state.parkedPosition;
+    final ParkingMapState(parkedPosition: position, :parkedAt) =
+        _controller.state;
     if (position == null) return;
-    if (!silent) Haptics.light();
+    final timer = _timer;
     final share = _parkedSharedWithCommunity;
+    void tell(String message) {
+      if (silent || !mounted) return;
+      _showSnack(
+        message,
+        // Touché par erreur, ce bouton ferait perdre la voiture.
+        actionLabel: 'Annuler',
+        onAction: () => _parkAgain(
+          position,
+          parkedAt ?? DateTime.now(),
+          timer,
+          wasShared: share,
+        ),
+      );
+    }
+
+    if (!silent) Haptics.light();
     _parkingSessionGeneration++;
     _parkedSharedWithCommunity = false;
     _resetParkingTimer();
     _controller.clearParkedLocally();
+    tell('Place libérée.');
     try {
       await _enqueueSessionStore(_parkingSessionStore.clear);
     } catch (_) {
-      if (mounted) {
-        _showSnack('Place libérée, mais le nettoyage local a échoué.');
+      tell('Place libérée, mais le nettoyage local a échoué.');
+    }
+    if (share && !await _controller.shareCommunityEvent('freed', position)) {
+      tell('Place libérée, mais le signal aux autres n’est pas parti.');
+    }
+  }
+
+  /// Libérée par erreur : la voiture retrouve sa place, son repère et ses
+  /// rappels.
+  Future<bool> _parkAgain(
+    LatLng position,
+    DateTime parkedAt,
+    ParkingTimer timer, {
+    required bool wasShared,
+  }) async {
+    final state = _controller.state;
+    if (state.parkedPosition != null ||
+        state.phase == ParkingMapPhase.guiding) {
+      return false;
+    }
+    final session = ++_parkingSessionGeneration;
+    _controller.rememberParkedLocally(position, parkedAt: parkedAt);
+    _saveTimer(timer);
+    // Les autres la croient libre : on les détrompe.
+    if (wasShared) {
+      unawaited(_shareParkedAndConfirm(position, parkedAt, session));
+    }
+    if (_reminders.isSupported) {
+      final now = DateTime.now();
+      if (timer.endsAt case final endsAt? when endsAt.isAfter(now)) {
+        unawaited(_scheduleReminders(endsAt));
+      }
+      if (timer.marketAlertAt case final at? when at.isAfter(now)) {
+        final market = parkedMarketNotice(timer.markets, now);
+        if (market != null) unawaited(_scheduleMarketAlert(market));
       }
     }
-    if (share) {
-      unawaited(_shareCommunityEvent('freed', position));
+    try {
+      await _enqueueSessionStore(
+        () => _parkingSessionStore.save(
+          position,
+          parkedAt,
+          sharedWithCommunity: false,
+        ),
+      );
+      return true;
+    } catch (_) {
+      return false;
     }
   }
 
@@ -2121,8 +2310,13 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     DateTime parkedAt,
     int sessionGeneration,
   ) async {
-    final success = await _shareCommunityEvent('parked', position);
-    if (!success) return;
+    final success = await _controller.shareCommunityEvent('parked', position);
+    if (!success) {
+      _showSnack(
+        'Stationnement mémorisé ici ; le partage n’a pas pu se faire.',
+      );
+      return;
+    }
 
     final state = _controller.state;
     final isStillActive =
@@ -2132,7 +2326,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     if (!isStillActive) {
       // La personne a pu libérer la place pendant le POST. Puisque `parked`
       // vient seulement d'être confirmé, compenser sans ressusciter la session.
-      unawaited(_shareCommunityEvent('freed', position));
+      unawaited(_controller.shareCommunityEvent('freed', position));
       return;
     }
 
@@ -2177,18 +2371,6 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final result = _sessionStoreTail.then((_) => operation());
     _sessionStoreTail = result.then<void>((_) {}, onError: (_, _) {});
     return result;
-  }
-
-  Future<bool> _shareCommunityEvent(String type, LatLng position) async {
-    final success = await _controller.shareCommunityEvent(type, position);
-    if (!success && mounted) {
-      _showSnack(
-        type == 'parked'
-            ? 'Stationnement mémorisé localement ; partage communautaire indisponible.'
-            : 'Session terminée localement ; signal de libération non transmis.',
-      );
-    }
-    return success;
   }
 
   Future<_ParkingSaveMode?> _chooseParkingSaveMode() async {
@@ -2566,6 +2748,12 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     WidgetsBinding.instance
       ..addPostFrameCallback((_) {
         if (!mounted) return;
+        // Le clavier se ferme : la fiche va encore remonter, et le message avec.
+        if (_isTyping && !_searchFocusNode.hasFocus) {
+          _messageAfterTyping = () =>
+              _showSnack(message, actionLabel: actionLabel, onAction: onAction);
+          return;
+        }
         // Le dernier message remplace le précédent : une confirmation ne doit
         // pas attendre derrière une consigne déjà périmée.
         ScaffoldMessenger.of(context)
@@ -2574,6 +2762,13 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
             SnackBar(
               content: Text(message),
               margin: _messageMargin(),
+              actionOverflowThreshold: 0.35,
+              // Le temps de lire et de viser, puis la carte se découvre. Un
+              // lecteur d'écran, lui, peut avoir besoin de bien plus.
+              duration: Duration(seconds: actionLabel == null ? 4 : 8),
+              persist:
+                  actionLabel != null &&
+                  MediaQuery.accessibleNavigationOf(context),
               action: actionLabel == null || onAction == null
                   ? null
                   : SnackBarAction(
@@ -2592,7 +2787,14 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   EdgeInsets _messageMargin() {
     if (_sidePanelLayout) {
       final free = _sceneInsets();
-      return EdgeInsets.fromLTRB(free.left, 0, free.right, 12);
+      // Le message s'écarte déjà de l'encoche.
+      final notch = MediaQuery.paddingOf(context);
+      return EdgeInsets.fromLTRB(
+        free.left - notch.left,
+        0,
+        free.right - notch.right,
+        12,
+      );
     }
     final guiding = _controller.state.phase == ParkingMapPhase.guiding;
     final mention = _rectOf(_attributionKey);
@@ -2659,7 +2861,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     _poseAnimator.reduceMotion = _camera.reduceMotion;
     _scene?.reduceMotion = _camera.reduceMotion;
     // Clavier ouvert : seuls le champ et ses résultats comptent.
-    final isTyping = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final isTyping = _isTyping;
     final scaffold = Scaffold(
       body: LayoutBuilder(
         builder: (context, constraints) {
@@ -2990,9 +3192,14 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
             _handleMapGesture(camera);
           }
         },
-        // La carte ne signale pas là-haut qu'elle n'a fait que tourner.
+        // La carte ne signale pas là-haut qu'elle n'a fait que tourner ou
+        // changer de taille : clavier ouvert, téléphone couché.
         onMapEvent: (event) {
-          if (event is MapEventRotate) _onFlatCamera(event.camera);
+          if (event is MapEventRotate ||
+              event is MapEventNonRotatedSizeChange) {
+            // La vue que porte l'annonce d'une taille peut avoir vieilli.
+            _onFlatCamera(_mapController.camera);
+          }
         },
       ),
       children: !isDrawn
@@ -3743,84 +3950,101 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         state.phase == ParkingMapPhase.idle;
     final showLegalToggle =
         (state.curbSpots.isNotEmpty || spotsAroundMe) &&
+        _layerMode(state) != _MapLayerMode.parked &&
         state.phase != ParkingMapPhase.preview &&
         !guiding;
     return Align(
       // À côté d'une fiche latérale : sous le bandeau ou les filtres, au ras de
       // l'attribution.
-      alignment: sidePanel ? Alignment.bottomLeft : const Alignment(1, -0.48),
+      alignment: sidePanel ? Alignment.bottomLeft : Alignment.bottomRight,
       child: SafeArea(
-        minimum: const EdgeInsets.all(
-          ParkRadarSpacing.sm,
-        ).copyWith(bottom: sidePanel ? 44 : null),
+        minimum: const EdgeInsets.all(ParkRadarSpacing.sm),
         child: _FadeAway(
           // La fiche agrandie passe devant les boutons.
           isAway: !sidePanel && _sheetExtent == ParkSheetExtent.tall,
-          child: Column(
-            key: _controlsKey,
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              if (!guiding) _buildCompass(),
-              if (!guiding)
-                ParkMapFab(
-                  icon: const Icon(Icons.my_location),
-                  tooltip: 'Afficher ma position',
-                  isBusy: _isLocating,
-                  onPressed: () => unawaited(_showMyPosition()),
-                )
-              else ...[
-                _guidanceFab(),
-                const SizedBox(height: ParkRadarSpacing.sm),
-                ParkSpeedometer(speedMetersPerSecond: _shownSpeed),
-              ],
-              if (showLegalToggle) ...[
-                const SizedBox(height: ParkRadarSpacing.sm),
-                Semantics(
-                  selected: state.showLegalLayer,
-                  child: ParkMapFab(
-                    icon: AnimatedSwitcher(
-                      duration: ParkRadarMotion.standard,
-                      switchInCurve: ParkRadarMotion.enter,
-                      switchOutCurve: ParkRadarMotion.exit,
-                      transitionBuilder: (child, animation) =>
-                          ScaleTransition(scale: animation, child: child),
-                      child: Icon(
-                        state.showLegalLayer
-                            ? Icons.local_parking
-                            : Icons.local_parking_outlined,
-                        key: ValueKey<bool>(state.showLegalLayer),
+          child: Padding(
+            padding: EdgeInsets.only(
+              // Sous le champ de recherche.
+              top: 64,
+              // Au-dessus de l'attribution, ou de la fiche si haute soit-elle
+              // à mi-écran : l'attribution y est déjà comptée.
+              bottom: sidePanel
+                  ? 32
+                  : _viewportHeight * ParkResponsiveMapPanel.halfFraction - 44,
+            ),
+            // Un bouton de plus sur un petit écran les rapetisse un peu.
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: sidePanel
+                  ? Alignment.bottomLeft
+                  : Alignment.bottomRight,
+              child: Column(
+                key: _controlsKey,
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  if (!guiding) _buildCompass(),
+                  if (!guiding)
+                    ParkMapFab(
+                      icon: const Icon(Icons.my_location),
+                      tooltip: 'Afficher ma position',
+                      isBusy: _isLocating,
+                      onPressed: () => unawaited(_showMyPosition()),
+                    )
+                  else ...[
+                    _guidanceFab(),
+                    const SizedBox(height: ParkRadarSpacing.sm),
+                    ParkSpeedometer(speedMetersPerSecond: _shownSpeed),
+                  ],
+                  if (showLegalToggle) ...[
+                    const SizedBox(height: ParkRadarSpacing.sm),
+                    Semantics(
+                      selected: state.showLegalLayer,
+                      child: ParkMapFab(
+                        icon: AnimatedSwitcher(
+                          duration: ParkRadarMotion.standard,
+                          switchInCurve: ParkRadarMotion.enter,
+                          switchOutCurve: ParkRadarMotion.exit,
+                          transitionBuilder: (child, animation) =>
+                              ScaleTransition(scale: animation, child: child),
+                          child: Icon(
+                            state.showLegalLayer
+                                ? Icons.local_parking
+                                : Icons.local_parking_outlined,
+                            key: ValueKey<bool>(state.showLegalLayer),
+                          ),
+                        ),
+                        tooltip: spotsAroundMe
+                            ? 'Voir les places autour de moi'
+                            : state.showLegalLayer
+                            ? 'Revenir à la fiche'
+                            : 'Afficher les places une par une',
+                        active: state.showLegalLayer,
+                        onPressed: spotsAroundMe
+                            ? () => unawaited(_goAroundMe(showsSpots: true))
+                            : _controller.toggleLegalLayer,
                       ),
                     ),
-                    tooltip: spotsAroundMe
-                        ? 'Voir les places autour de moi'
-                        : state.showLegalLayer
-                        ? 'Revenir à la fiche'
-                        : 'Afficher les places une par une',
-                    active: state.showLegalLayer,
-                    onPressed: spotsAroundMe
-                        ? () => unawaited(_goAroundMe(showsSpots: true))
-                        : _controller.toggleLegalLayer,
-                  ),
-                ),
-              ],
-              if (state.parkedPosition != null && !guiding) ...[
-                const SizedBox(height: ParkRadarSpacing.sm),
-                ParkMapFab(
-                  icon: const Icon(Icons.directions_car),
-                  tooltip: 'Retrouver ma voiture',
-                  onPressed: _findMyCar,
-                ),
-              ],
-              if (!guiding) ...[
-                const SizedBox(height: ParkRadarSpacing.sm),
-                ParkMapFab(
-                  icon: const Icon(Icons.tune),
-                  tooltip: 'Réglages',
-                  onPressed: () => unawaited(_openSettings()),
-                ),
-              ],
-            ],
+                  ],
+                  if (state.parkedPosition != null && !guiding) ...[
+                    const SizedBox(height: ParkRadarSpacing.sm),
+                    ParkMapFab(
+                      icon: const Icon(Icons.directions_car),
+                      tooltip: 'Retrouver ma voiture',
+                      onPressed: _findMyCar,
+                    ),
+                  ],
+                  if (!guiding) ...[
+                    const SizedBox(height: ParkRadarSpacing.sm),
+                    ParkMapFab(
+                      icon: const Icon(Icons.tune),
+                      tooltip: 'Réglages',
+                      onPressed: () => unawaited(_openSettings()),
+                    ),
+                  ],
+                ],
+              ),
+            ),
           ),
         ),
       ),
@@ -3886,12 +4110,12 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   );
 
   Widget _buildTopOverlay(ParkingMapState state, _MapLayerMode mode) {
-    // En grands caractères, la légende descend au niveau des boutons de la
-    // carte : elle leur laisse la place.
-    final legendMargin =
-        ParkRadarBreakpoints.usesLargeText(context) && !_sidePanelLayout
-        ? 46.0
-        : 0.0;
+    // En grands caractères ou sur un petit écran, la légende est au niveau des
+    // boutons de la carte : elle leur laisse la place.
+    final isLegendBesideButtons =
+        !_sidePanelLayout &&
+        (ParkRadarBreakpoints.usesLargeText(context) || _viewportHeight < 700);
+    final legendMargin = isLegendBesideButtons ? 46.0 : 0.0;
     final overlay = ParkMapOverlayShell(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -3948,6 +4172,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
           if (_visibleNotice(state) != null) ...[
             const SizedBox(height: ParkRadarSpacing.xs),
             ParkStatusBanner(
+              key: _noticeKey,
               title: _noticeTitle(state),
               message: _visibleNotice(state),
               tone: _noticeTone(state),
@@ -4267,6 +4492,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       return state.curbSpots.isEmpty ? null : _buildSpotFilterBar();
     }
     if (mode != _MapLayerMode.overview ||
+        _isMapStrip ||
         _visibleNotice(state) != null ||
         // La carte se lit seule quand on la parcourt loin de la fiche.
         _searchHere != null) {
@@ -4451,6 +4677,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
           ? null
           : (extent) => setState(() => _sheetExtent = extent),
       onSettled: _onSheetSettled,
+      onResized: _onSheetResized,
       // Au ras de la feuille : le compteur de vitesse (en conduite) et
       // l'attribution, discrète mais toujours accessible.
       aboveSheet: Row(
@@ -4472,7 +4699,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                     : ParkRadarSizes.mapFab + ParkRadarSpacing.xs,
               ),
               child: _AttributionPill(
-                key: _attributionKey,
+                pillKey: _attributionKey,
                 label: _attributionLabel(state),
                 onTap: _openMapAttribution,
               ),
@@ -5022,9 +5249,7 @@ class _ParkingNoteDialogState extends State<_ParkingNoteDialog> {
         autofocus: true,
         maxLength: ParkingTimer.maxNoteLength,
         textCapitalization: TextCapitalization.sentences,
-        decoration: const InputDecoration(
-          hintText: 'Étage, numéro, côté de la rue…',
-        ),
+        decoration: const InputDecoration(hintText: 'Étage, numéro de place…'),
         onSubmitted: (value) => Navigator.pop(context, value),
       ),
       actions: [
@@ -5173,8 +5398,14 @@ class _MapAttribution extends StatelessWidget {
 /// OSM/CARTO), visuel réduit à une petite étiquette translucide. L'InkWell
 /// déborde en zone transparente au-dessus de l'étiquette.
 class _AttributionPill extends StatelessWidget {
-  const _AttributionPill({super.key, required this.label, required this.onTap});
+  const _AttributionPill({
+    this.pillKey,
+    required this.label,
+    required this.onTap,
+  });
 
+  /// Clé de ce qui se voit : la zone à toucher, elle, est plus haute.
+  final Key? pillKey;
   final String label;
   final VoidCallback onTap;
 
@@ -5201,6 +5432,7 @@ class _AttributionPill extends StatelessWidget {
               widthFactor: 1,
               heightFactor: 1,
               child: DecoratedBox(
+                key: pillKey,
                 decoration: BoxDecoration(
                   color: theme.colorScheme.surface.withValues(alpha: 0.88),
                   borderRadius: ParkRadarRadii.pill,

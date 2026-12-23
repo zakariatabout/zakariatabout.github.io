@@ -494,6 +494,182 @@ void main() {
     await world.close(tester);
   });
 
+  testWidgets('clavier ouvert puis fermé : la ville se retrouve en place', (
+    tester,
+  ) async {
+    const parked = LatLng(48.8540, 2.3560);
+    final world = _World(parked: parked);
+    await world.show(tester);
+
+    Future<void> note(Finder button, String text) async {
+      Future<void> keyboard(List<double> heights) async {
+        for (final height in heights) {
+          tester.view.viewInsets = FakeViewPadding(bottom: height);
+          await tester.pump(const Duration(milliseconds: 60));
+        }
+      }
+
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pump(const Duration(milliseconds: 100));
+      await keyboard(const [90, 220, 310, 336]);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).last, text);
+      await tester.tap(find.text('Enregistrer'));
+      await tester.pump(const Duration(milliseconds: 60));
+      await keyboard(const [250, 120, 30, 0]);
+      await tester.pumpAndSettle();
+      expect(find.text(text), findsOneWidget);
+    }
+
+    await note(find.text('Ajouter un repère'), 'Niveau 2');
+    final car = world.placeOf(tester, parked);
+    final destination = world.placeOf(tester, _destination);
+    expect(car.dy, lessThan(_sheetTop(tester) - 20));
+    // Le même cadrage qu'avant : la carte à plat n'a pas bougé.
+    await note(find.byTooltip('Modifier le repère'), 'Niveau 3');
+    expect(
+      (world.placeOf(tester, parked) - car).distance,
+      lessThan(2),
+      reason: 'la voiture',
+    );
+    expect(
+      (world.placeOf(tester, _destination) - destination).distance,
+      lessThan(2),
+      reason: 'la destination',
+    );
+    await world.close(tester);
+  });
+
+  testWidgets('téléphone tourné : ce qu’on regardait reste en vue', (
+    tester,
+  ) async {
+    const parked = LatLng(48.8540, 2.3560);
+    final world = _World(parked: parked);
+    await world.show(tester);
+
+    Future<void> turn(Size size, FakeViewPadding notch) async {
+      tester.view
+        ..physicalSize = size
+        ..padding = notch;
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pumpAndSettle();
+    }
+
+    /// Ni sous un bouton, ni sous la recherche, ni sous la fiche.
+    void expectInView(LatLng point, String reason) {
+      final place = world.placeOf(tester, point);
+      final free = Offset.zero & tester.getSize(find.byType(CityScene));
+      expect(free.contains(place), isTrue, reason: '$reason : $place');
+      for (final hidden in [
+        find.byType(ParkMapPanelSurface),
+        find.byType(ParkSearchShell),
+        find.byType(ParkMapFab),
+      ]) {
+        for (var i = 0; i < hidden.evaluate().length; i++) {
+          final rect = tester.getRect(hidden.at(i));
+          expect(rect.contains(place), isFalse, reason: '$reason : $place');
+        }
+      }
+    }
+
+    void expectBothInView(String moment) {
+      expectInView(parked, '$moment, la voiture');
+      expectInView(_destination, '$moment, la destination');
+    }
+
+    expectBothInView('debout');
+    const lying = Size(844, 390);
+    const sideNotch = FakeViewPadding(left: 47, right: 47, bottom: 21);
+    await turn(lying, sideNotch);
+    expect(find.byKey(const ValueKey('park-map-panel-side')), findsOneWidget);
+    expectBothInView('couché');
+    await tester.tap(find.byTooltip('Retrouver ma voiture'));
+    await tester.pumpAndSettle();
+    expectInView(parked, 'couché, « Retrouver ma voiture »');
+    await turn(_phone, const FakeViewPadding(top: 47, bottom: 34));
+    expectBothInView('redressé');
+
+    // La carte où l'on veut : elle y reste.
+    await tester.timedDragFrom(
+      const Offset(195, 250),
+      const Offset(-120, 0),
+      const Duration(milliseconds: 200),
+    );
+    await tester.pumpAndSettle();
+    LatLng looked() {
+      final (x, y) = Projection(
+        world.scene.camera,
+        tester.getSize(find.byType(CityScene)),
+      ).toGround(world.scene.visible!.center)!;
+      return world.scene.frame!.toLatLng(x, y);
+    }
+
+    final chosen = looked();
+    await turn(lying, sideNotch);
+    expect(const Distance()(looked(), chosen), lessThan(60));
+    await world.close(tester);
+  });
+
+  testWidgets('téléphone couché : le message tient entre boutons et fiche', (
+    tester,
+  ) async {
+    final world = _World(parked: const LatLng(48.8540, 2.3560));
+    tester.view.padding = const FakeViewPadding(left: 47, right: 47);
+    await world.show(tester, size: const Size(844, 390), hasDestination: false);
+    await tester.ensureVisible(find.text('Je libère ma place'));
+    await tester.pump();
+    await tester.tap(find.text('Je libère ma place'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 400));
+    final text = tester.getRect(find.text('Place libérée.'));
+    final undo = tester.getRect(find.text('Annuler'));
+    final buttons = tester.getRect(find.byTooltip('Réglages'));
+    final panel = tester.getRect(find.byType(ParkMapPanelSurface));
+    expect(text.left, greaterThan(buttons.right));
+    expect(undo.right, lessThan(panel.left));
+    expect(undo.right - text.left, greaterThan(180), reason: 'assez large');
+    await world.close(tester);
+  });
+
+  testWidgets('la carte s’ouvre sur la voiture, au milieu de ce qui se voit', (
+    tester,
+  ) async {
+    const parked = LatLng(48.8540, 2.3560);
+    for (final size in const [_phone, Size(844, 390), Size(1024, 768)]) {
+      final world = _World(parked: parked);
+      await world.show(tester, size: size, hasDestination: false);
+      final panel = tester.getRect(find.byType(ParkMapPanelSurface));
+      final isSide = size != _phone;
+      final search = tester.getRect(find.byType(ParkSearchShell)).bottom;
+      final middle = isSide
+          ? Offset((64 + panel.left - 24) / 2, size.height / 2)
+          : Offset(size.width / 2, (search + panel.top) / 2);
+      final place = world.placeOf(tester, parked);
+      expect(place.dx, closeTo(middle.dx, 20), reason: '$size');
+      expect(place.dy, closeTo(middle.dy, 40), reason: '$size');
+      await world.close(tester);
+    }
+  });
+
+  testWidgets('« Afficher ma position » la montre au-dessus de la fiche', (
+    tester,
+  ) async {
+    final world = _World();
+    await world.show(tester, hasDestination: false);
+    const here = LatLng(48.8590, 2.3570);
+    world.gps.position = here;
+    await tester.tap(find.byTooltip('Afficher ma position'));
+    await tester.pumpAndSettle();
+    final place = world.placeOf(tester, here);
+    final top = tester.getRect(find.byType(ParkSearchShell)).bottom;
+    expect(place.dx, closeTo(195, 20));
+    expect(place.dy, closeTo((top + _sheetTop(tester)) / 2, 40));
+    await world.close(tester);
+  });
+
   testWidgets('la boussole remet le nord en haut', (tester) async {
     final world = _World();
     await world.show(tester);

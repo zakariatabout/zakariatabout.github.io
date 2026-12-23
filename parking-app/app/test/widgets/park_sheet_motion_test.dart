@@ -26,6 +26,7 @@ void main() {
     Size size = const Size(390, 800),
     bool isStill = false,
     double text = 1,
+    double titleHeight = 60,
     String place = 'Bastille',
     bool canLower = true,
   }) async {
@@ -51,7 +52,10 @@ void main() {
               onSettled: () => settled++,
               child: ParkSheetContent(
                 key: ValueKey(place),
-                header: const SizedBox(height: 60, child: Text('Titre')),
+                header: SizedBox(
+                  height: titleHeight,
+                  child: const Text('Titre'),
+                ),
                 body: Column(
                   children: [
                     for (var row = 0; row < rows; row++)
@@ -108,9 +112,9 @@ void main() {
     await letGo(tester, gesture);
     expect(extent, ParkSheetExtent.tall);
     expect(top(tester), closeTo(half - 800 * 0.18, 1));
-    // La carte, elle, reste cadrée pour la mi-écran.
-    expect(panel.currentState!.remainingTravel, closeTo(-800 * 0.18, 1));
-    expect(settled, 0);
+    // La carte se cadre dans la bande qui lui reste.
+    expect(panel.currentState!.remainingTravel, 0);
+    expect(settled, 1);
 
     // Une fois grande, c'est la liste qui défile.
     await letGo(tester, await pull(tester, find.text('Rue 4'), -120));
@@ -281,6 +285,19 @@ void main() {
     expect(top(tester), greaterThan(half + 100));
     expect(settled, 1);
   }, variant: phones);
+
+  testWidgets('petit écran, texte un peu agrandi : rien n’est coupé', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      size: const Size(360, 560),
+      text: 1.35,
+      titleHeight: 180 * 1.35,
+    );
+    expect(tester.takeException(), isNull);
+    expect(find.text('Y aller').hitTestable(), findsOneWidget);
+  });
 
   testWidgets('texte très grand : le titre défile avec la liste', (
     tester,

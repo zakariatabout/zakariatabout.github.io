@@ -999,13 +999,7 @@ class ParkingMapController extends ChangeNotifier {
   }
 
   void clearParkedLocally() {
-    _emit(
-      _state.copyWith(
-        parkedPosition: null,
-        parkedAt: null,
-        notice: 'Session de stationnement terminée.',
-      ),
-    );
+    _emit(_state.copyWith(parkedPosition: null, parkedAt: null, notice: null));
   }
 
   /// Au-delà de ce nombre d'échecs consécutifs, l'interrogation périodique
@@ -1083,14 +1077,7 @@ class ParkingMapController extends ChangeNotifier {
     _emit(_state.copyWith(reporting: true));
     final result = await _capture(() => _reportEvent(type, position));
     final success = result.error == null && result.value == true;
-    _emit(
-      _state.copyWith(
-        reporting: false,
-        notice: success
-            ? 'Signalement pris en compte. Merci.'
-            : 'Signalement impossible.',
-      ),
-    );
+    _emit(_state.copyWith(reporting: false));
     if (success) unawaited(refreshCommunity());
     return success;
   }

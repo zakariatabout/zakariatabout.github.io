@@ -25,6 +25,7 @@ import 'package:parking_app/widgets/park_curb_spots.dart';
 import 'package:parking_app/widgets/park_nav_banner.dart';
 import 'package:parking_app/widgets/park_nav_bottom_bar.dart';
 import 'package:parking_app/widgets/park_place_rows.dart';
+import 'package:parking_app/widgets/park_responsive_map_panel.dart';
 import 'package:parking_app/widgets/park_speedometer.dart';
 import 'package:parking_app/widgets/park_vehicle_arrow.dart';
 
@@ -919,11 +920,12 @@ void main() {
       reportEvent: (_, _) async => true,
       communityPollInterval: Duration.zero,
     );
+    final parkedAt = DateTime.now().subtract(const Duration(minutes: 10));
     final store = _MemoryStore(
       ParkedSession(
         // À Paris, la nuit, il n'y a pas de ticket à prendre.
         position: const LatLng(45.7640, 4.8357),
-        parkedAt: DateTime.now().subtract(const Duration(minutes: 10)),
+        parkedAt: parkedAt,
       ),
     );
     final timerStore = InMemoryParkingTimerStore();
@@ -980,6 +982,94 @@ void main() {
     expect(controller.state.parkedPosition, isNull);
     expect(store.session, isNull);
 
+    // Touché par erreur : la voiture retrouve sa place, son repère et son
+    // rappel.
+    final remindersBefore = reminders.scheduled.length;
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Place libérée.'), findsOneWidget);
+    await tester.tap(find.text('Annuler'));
+    await _settleAsync(tester);
+    expect(controller.state.parkedPosition, const LatLng(45.7640, 4.8357));
+    expect(store.session?.position, const LatLng(45.7640, 4.8357));
+    expect(store.session?.parkedAt, parkedAt);
+    expect(timerStore.timer.note, 'Niveau -2');
+    expect(timerStore.timer.endsAt, end);
+    expect(reminders.scheduled, hasLength(remindersBefore + 1));
+    expect(reminders.scheduled.last, end);
+    expect(find.text('Niveau -2'), findsOneWidget);
+
+    await _dispose(tester, controller);
+  });
+
+  testWidgets('place partagée : « Annuler » détrompe aussi les autres', (
+    tester,
+  ) async {
+    final signals = <String>[];
+    final controller = ParkingMapController(
+      searchAddresses: (_) async => const [],
+      fetchSegments: (_) async => const [],
+      fetchSpots: (_) async => const [],
+      fetchEvents: (_) async => const [],
+      fetchRoute: (_, {course}) async => null,
+      reportEvent: (type, _) async {
+        signals.add(type);
+        return true;
+      },
+      communityPollInterval: Duration.zero,
+    );
+    final store = _MemoryStore(
+      ParkedSession(
+        position: _destination,
+        parkedAt: DateTime.now(),
+        sharedWithCommunity: true,
+      ),
+    );
+    await _pump(
+      tester,
+      controller: controller,
+      store: store,
+      location: _FixedLocation(),
+    );
+    await tester.pump();
+    await tester.ensureVisible(find.text('Je libère ma place'));
+    await tester.pump();
+    await tester.tap(find.text('Je libère ma place'));
+    await _settleAsync(tester);
+    expect(signals, ['freed']);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text('Annuler'));
+    await _settleAsync(tester);
+    expect(signals, ['freed', 'parked']);
+    expect(controller.state.parkedPosition, _destination);
+    expect(store.session?.sharedWithCommunity, isTrue);
+    await _dispose(tester, controller);
+  });
+
+  testWidgets('« Annuler » reste le temps de viser, puis s’en va', (
+    tester,
+  ) async {
+    final controller = await _readyController(selectDestination: false);
+    final store = _MemoryStore(
+      ParkedSession(position: _destination, parkedAt: DateTime.now()),
+    );
+    await _pump(
+      tester,
+      controller: controller,
+      store: store,
+      location: _FixedLocation(),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Je libère ma place'));
+    await tester.pump();
+    await tester.tap(find.text('Je libère ma place'));
+    await _settleAsync(tester);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(seconds: 5));
+    expect(find.text('Annuler'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(find.text('Annuler'), findsNothing);
+    expect(store.session, isNull);
     await _dispose(tester, controller);
   });
 
@@ -1158,6 +1248,78 @@ void main() {
     expect(controller.state.destination, _destination);
     expect(find.text('Y aller'), findsOneWidget);
 
+    await _dispose(tester, controller);
+  });
+
+  testWidgets(
+    'clavier qui se ferme : le message se pose au-dessus de la fiche',
+    (tester) async {
+      final controller = await _readyController(selectDestination: false);
+      await _pump(
+        tester,
+        controller: controller,
+        store: _MemoryStore(),
+        location: _FixedLocation(),
+        savedPlacesStore: InMemorySavedPlacesStore(),
+      );
+      await tester.pump();
+      addTearDown(tester.view.resetViewInsets);
+      void keyboard(double height) => tester.view.viewInsets = FakeViewPadding(
+        bottom: height * tester.view.devicePixelRatio,
+      );
+
+      await tester.tap(find.byKey(const Key('saved-place-home')));
+      keyboard(336);
+      await tester.pump();
+      await tester.enterText(find.byType(TextField), 'rue ober');
+      await tester.pump(const Duration(milliseconds: 80));
+      await tester.pump();
+      await tester.tap(find.text('12 Rue Oberkampf 75011 Paris'));
+      for (final height in const [336.0, 200.0, 60.0, 0.0]) {
+        keyboard(height);
+        await tester.pump(const Duration(milliseconds: 60));
+      }
+      await tester.pumpAndSettle();
+      expect(
+        tester.getRect(find.textContaining('Domicile enregistré')).bottom,
+        lessThan(tester.getRect(find.byType(ParkMapPanelSurface)).top),
+      );
+      await _dispose(tester, controller);
+    },
+  );
+
+  testWidgets('un lieu récent referme le clavier et donne son nom au champ', (
+    tester,
+  ) async {
+    final controller = await _readyController(selectDestination: false);
+    await _pump(
+      tester,
+      controller: controller,
+      store: _MemoryStore(),
+      location: _FixedLocation(),
+      savedPlacesStore: InMemorySavedPlacesStore(
+        SavedPlaces.empty.recordRecent(
+          SavedPlace.fromAddress(
+            displayName: '12 Rue Oberkampf 75011 Paris',
+            position: _destination,
+          ),
+          at: DateTime.now(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(TextField));
+    await tester.pump();
+    expect(tester.testTextInput.isVisible, isTrue);
+
+    await tester.tap(find.text('12 Rue Oberkampf'));
+    await tester.pumpAndSettle();
+    expect(controller.state.destination, _destination);
+    expect(tester.testTextInput.isVisible, isFalse);
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller?.text,
+      startsWith('12 Rue Oberkampf'),
+    );
     await _dispose(tester, controller);
   });
 

@@ -126,8 +126,9 @@ class _Shortcuts extends StatelessWidget {
   });
 
   /// Largeur à partir de laquelle « Domicile » tient en entier dans une
-  /// demi-largeur, à taille de texte normale.
+  /// demi-largeur, à taille de texte normale ; la flèche en prend sa part.
   static const double _sideBySideWidth = 260;
+  static const double _sideBySideWidthWithArrow = 300;
 
   final SavedPlaces places;
   final ValueChanged<SavedPlace> onSelect;
@@ -153,10 +154,14 @@ class _Shortcuts extends StatelessWidget {
       onDefine: onDefine,
     );
     final textScale = MediaQuery.textScalerOf(context).scale(100) / 100;
+    final hasArrow =
+        onGo != null && (places.home != null || places.work != null);
+    final sideBySideWidth =
+        textScale * (hasArrow ? _sideBySideWidthWithArrow : _sideBySideWidth);
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        if (constraints.maxWidth < _sideBySideWidth * textScale) {
+        if (constraints.maxWidth < sideBySideWidth) {
           return Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -224,6 +229,7 @@ class _ShortcutChip extends StatelessWidget {
     final onTap = saved == null ? define : () => onSelect(saved);
 
     final go = onGo;
+    final hasGoButton = saved != null && go != null;
     return Material(
       color: tone.background,
       shape: RoundedRectangleBorder(
@@ -254,20 +260,23 @@ class _ShortcutChip extends StatelessWidget {
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(minHeight: _minHeight),
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: ParkRadarSpacing.sm,
-                        vertical: ParkRadarSpacing.xs,
+                      padding: EdgeInsets.fromLTRB(
+                        ParkRadarSpacing.sm,
+                        ParkRadarSpacing.xs,
+                        hasGoButton ? 0 : ParkRadarSpacing.sm,
+                        ParkRadarSpacing.xs,
                       ),
-                      child: Row(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(icon, size: 22, color: tone.foreground),
-                          const SizedBox(width: ParkRadarSpacing.xs),
-                          Expanded(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
+                          Row(
+                            children: [
+                              Icon(icon, size: 18, color: tone.foreground),
+                              const SizedBox(width: ParkRadarSpacing.xxs),
+                              Expanded(
+                                child: Text(
                                   title,
                                   maxLines: ParkRadarBreakpoints.linesFor(
                                     context,
@@ -278,21 +287,21 @@ class _ShortcutChip extends StatelessWidget {
                                     color: tone.foreground,
                                   ),
                                 ),
-                                if (subtitle.isNotEmpty)
-                                  Text(
-                                    subtitle,
-                                    maxLines: ParkRadarBreakpoints.linesFor(
-                                      context,
-                                      1,
-                                    ),
-                                    overflow: TextOverflow.ellipsis,
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      color: tone.foreground,
-                                    ),
-                                  ),
-                              ],
-                            ),
+                              ),
+                            ],
                           ),
+                          if (subtitle.isNotEmpty)
+                            Text(
+                              subtitle,
+                              maxLines: ParkRadarBreakpoints.linesFor(
+                                context,
+                                1,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: tone.foreground,
+                              ),
+                            ),
                         ],
                       ),
                     ),
@@ -301,7 +310,7 @@ class _ShortcutChip extends StatelessWidget {
               ),
             ),
           ),
-          if (saved != null && go != null)
+          if (hasGoButton)
             ParkGoButton(
               onPressed: () => go(saved),
               tooltip: isHome

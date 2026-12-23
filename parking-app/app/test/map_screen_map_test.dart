@@ -368,6 +368,48 @@ void main() {
     await _dispose(tester, map);
   });
 
+  testWidgets('lieu choisi clavier ouvert : même cadrage que sans clavier', (
+    tester,
+  ) async {
+    Future<MapCamera> choose({required bool isTyping}) async {
+      final map = await _berlin(tester, isSelected: false);
+      await _pump(
+        tester,
+        map,
+        recents: [_recent('Weserstraße, Berlin', berlin)],
+      );
+      void keyboard(double height) =>
+          tester.view.viewInsets = FakeViewPadding(bottom: height);
+      if (isTyping) {
+        await tester.tap(find.byType(TextField));
+        keyboard(336);
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+      await tester.tap(find.text('Weserstraße').hitTestable());
+      await tester.pump(const Duration(milliseconds: 100));
+      if (isTyping) {
+        // Le clavier descend peu à peu, comme sur un téléphone.
+        for (final height in const [250.0, 120.0, 30.0, 0.0]) {
+          keyboard(height);
+          await tester.pump(const Duration(milliseconds: 60));
+        }
+      }
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+      expect(map.state.loop!.orderedSegments, isNotEmpty);
+      expect(_isShown(tester, berlin), isTrue, reason: 'la destination');
+      final camera = _camera(tester);
+      await _dispose(tester, map);
+      return camera;
+    }
+
+    final reference = await choose(isTyping: false);
+    final afterTyping = await choose(isTyping: true);
+    expect(afterTyping.zoom, closeTo(reference.zoom, 0.05));
+    expect(_distance(afterTyping.center, reference.center), lessThan(15));
+  });
+
   testWidgets('le repère de destination ne passe jamais sous la légende', (
     tester,
   ) async {
@@ -382,6 +424,98 @@ void main() {
       expect(_isShown(tester, step.segment.midpoint), isTrue);
     }
     await _dispose(tester, map);
+  });
+
+  testWidgets('la fiche grandit : la voiture garée ne passe pas dessous', (
+    tester,
+  ) async {
+    final map = await _berlin(tester, isSelected: false);
+    await _pump(tester, map, parked: berlin, size: const Size(390, 1200));
+    // 0 sous la recherche, 1 au ras de la fiche.
+    double carHeight() {
+      final top = tester.getRect(find.byType(TextField)).bottom;
+      final car = tester.getCenter(
+        find.bySemanticsLabel('Votre voiture est garée ici'),
+      );
+      return (car.dy - top) / (_sheetTop(tester) - top);
+    }
+
+    final before = _sheetTop(tester);
+    final height = carHeight();
+    expect(height, inInclusiveRange(0.3, 0.7));
+
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    await tester.pumpAndSettle();
+    expect(_sheetTop(tester), lessThan(before - 12), reason: 'elle a grandi');
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pumpAndSettle();
+    expect(carHeight(), closeTo(height, 0.05));
+    await _dispose(tester, map);
+  });
+
+  testWidgets('fiche déployée : la destination reste dans la bande de carte', (
+    tester,
+  ) async {
+    final map = await _berlin(tester);
+    await _pump(tester, map);
+    final half = _sheetTop(tester);
+    await tester.drag(
+      find.textContaining('où se garer'),
+      const Offset(0, -260),
+    );
+    await tester.pumpAndSettle();
+    expect(_sheetTop(tester), lessThan(half - 60), reason: 'déployée');
+
+    final pin = tester.getRect(find.byType(ParkDestinationPin));
+    final mention = tester.getRect(
+      find.bySemanticsLabel(RegExp('^Informations et licences')),
+    );
+    expect(
+      pin.top,
+      greaterThanOrEqualTo(tester.getRect(find.byType(TextField)).bottom),
+    );
+    expect(pin.bottom, lessThanOrEqualTo(mention.top + 1));
+    // La légende laisse cette bande à la carte.
+    expect(find.text('Gratuit').hitTestable(), findsNothing);
+    await _dispose(tester, map);
+  });
+
+  testWidgets('garé : les boutons tiennent entre la recherche et la fiche', (
+    tester,
+  ) async {
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    for (final (size, scale) in const [
+      (Size(390, 844), 1.0),
+      (Size(390, 844), 1.8),
+      (Size(375, 667), 1.0),
+      (Size(360, 640), 1.8),
+    ]) {
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      final map = await _berlin(tester, isSelected: false);
+      await _pump(tester, map, size: size, parked: berlin);
+      void check(String reason, {required int count}) {
+        final search = tester.getRect(find.byType(ParkSearchShell));
+        final buttons = find.byType(ParkMapFab);
+        expect(buttons, findsNWidgets(count), reason: reason);
+        for (var index = 0; index < count; index++) {
+          final button = tester.getRect(buttons.at(index));
+          expect(button.top, greaterThan(search.bottom), reason: reason);
+          expect(button.bottom, lessThan(_sheetTop(tester)), reason: reason);
+          expect(button.width, greaterThanOrEqualTo(38), reason: reason);
+        }
+      }
+
+      // On ne cherche plus de place : ma position, ma voiture, réglages.
+      check('$size, texte ×$scale, garé', count: 3);
+      // Le trajet suivant se prépare : « Places » revient.
+      await tester.runAsync(
+        () => map.selectDestination(at('Weserstraße, Berlin', berlin)),
+      );
+      await tester.pumpAndSettle();
+      check('$size, texte ×$scale, trajet suivant', count: 4);
+      await _dispose(tester, map);
+    }
   });
 
   testWidgets('la mention des sources ne passe pas sous les boutons', (
