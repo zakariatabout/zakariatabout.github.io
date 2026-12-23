@@ -96,8 +96,7 @@ class DestinationView {
     final automatic = switch (advice) {
       StreetAdvice.loop || StreetAdvice.loading => PlaceLens.street,
       _ when advised != null => PlaceLens.garages,
-      // Déjà sur place, mener à l'adresse n'aiderait en rien.
-      _ when _isThere(state) && garages.any((garage) => garage.isUsable) =>
+      _ when state.isAroundUser && garages.any((garage) => garage.isUsable) =>
         PlaceLens.garages,
       _ => PlaceLens.street,
     };
@@ -150,12 +149,6 @@ class DestinationView {
   /// Parking où mène le bouton principal ; null s'il mène ailleurs.
   GarageSummary? get targetGarage =>
       lens == PlaceLens.garages ? bestGarage : null;
-
-  /// Vrai si l'on se trouve déjà à la destination (« Autour de moi »).
-  static bool _isThere(ParkingMapState state) {
-    final (from, to) = (state.userPosition, state.destination);
-    return from != null && to != null && const Distance()(from, to) < 150;
-  }
 
   /// Borne la plus proche où l'on peut espérer se brancher ; null si toutes
   /// sont annoncées occupées.

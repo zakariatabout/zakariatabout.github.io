@@ -26,9 +26,9 @@ class LocationResult {
 
   String get userMessage => switch (failure) {
     LocationFailure.servicesDisabled =>
-      'Activez la localisation pour démarrer le guidage.',
+      'Activez la localisation du téléphone : elle vous situe et vous guide.',
     LocationFailure.permissionDenied =>
-      'La position est nécessaire uniquement pendant le guidage.',
+      'Sans votre position, ParkRadar ne peut ni vous situer ni vous guider.',
     LocationFailure.permissionDeniedForever =>
       kIsWeb
           ? 'Autorisez la localisation de ce site dans les réglages du '
@@ -138,9 +138,13 @@ Future<LocationResult> locatePrecisely(
 
 /// Position lisible sans rien demander à l'utilisateur.
 abstract interface class QuietLocation {
-  /// Dernière position connue si l'app est déjà autorisée à la lire, sinon
-  /// null. N'affiche jamais de demande d'autorisation.
-  Future<LatLng?> lastKnown();
+  /// Dernière mesure que garde le téléphone, parfois ancienne, si l'app est
+  /// déjà autorisée à la lire ; sinon null.
+  Future<LocationSample?> lastKnown();
+
+  /// Suit le téléphone pas à pas, hors trajet. Se tait et se termine si l'app
+  /// n'y est pas déjà autorisée.
+  Stream<LocationSample> follow();
 }
 
 /// Réglages du GPS pendant le guidage : une mesure par seconde, même à
@@ -166,30 +170,76 @@ LocationSettings drivingLocationSettings(TargetPlatform platform) {
   };
 }
 
+/// Réglages du GPS hors trajet : une mesure tous les cinq mètres suffit à un
+/// piéton, et un téléphone posé ne consomme presque rien.
+@visibleForTesting
+LocationSettings strollingLocationSettings(TargetPlatform platform) {
+  const step = 5;
+  return switch (platform) {
+    TargetPlatform.android => AndroidSettings(
+      accuracy: LocationAccuracy.high,
+      distanceFilter: step,
+      intervalDuration: const Duration(seconds: 2),
+    ),
+    TargetPlatform.iOS || TargetPlatform.macOS => AppleSettings(
+      accuracy: LocationAccuracy.high,
+      distanceFilter: step,
+      allowBackgroundLocationUpdates: false,
+    ),
+    _ => const LocationSettings(
+      accuracy: LocationAccuracy.high,
+      distanceFilter: step,
+    ),
+  };
+}
+
 class DeviceLocationService implements LocationService, QuietLocation {
   const DeviceLocationService();
 
+  /// Vrai si la position se lit sans rien demander.
+  static Future<bool> _isAllowed() async {
+    final permission = await Geolocator.checkPermission().timeout(
+      const Duration(seconds: 3),
+    );
+    return permission == LocationPermission.always ||
+        permission == LocationPermission.whileInUse;
+  }
+
+  static LocationSample _sampleOf(Position position) => LocationSample(
+    position: LatLng(position.latitude, position.longitude),
+    timestamp: position.timestamp,
+    accuracyMeters: position.accuracy,
+    speedMetersPerSecond: position.speed,
+    headingDegrees: position.heading,
+  );
+
   @override
-  Future<LatLng?> lastKnown() async {
+  Future<LocationSample?> lastKnown() async {
     try {
-      final permission = await Geolocator.checkPermission().timeout(
-        const Duration(seconds: 3),
-      );
-      if (permission != LocationPermission.always &&
-          permission != LocationPermission.whileInUse) {
-        return null;
-      }
+      if (!await _isAllowed()) return null;
       final position = await Geolocator.getLastKnownPosition().timeout(
         const Duration(seconds: 3),
       );
-      return position == null
-          ? null
-          : LatLng(position.latitude, position.longitude);
+      return position == null ? null : _sampleOf(position);
     } catch (_) {
       // Non disponible (web, simulateur sans position) : la carte s'ouvre
       // ailleurs, sans message.
       return null;
     }
+  }
+
+  @override
+  Stream<LocationSample> follow() async* {
+    try {
+      if (!await _isAllowed()) return;
+    } catch (_) {
+      return;
+    }
+    yield* Geolocator.getPositionStream(
+      locationSettings: strollingLocationSettings(
+        kIsWeb ? TargetPlatform.fuchsia : defaultTargetPlatform,
+      ),
+    ).map(_sampleOf);
   }
 
   @override
@@ -224,15 +274,7 @@ class DeviceLocationService implements LocationService, QuietLocation {
           timeLimit: Duration(seconds: 12),
         ),
       );
-      return LocationResult.success(
-        LocationSample(
-          position: LatLng(position.latitude, position.longitude),
-          timestamp: position.timestamp,
-          accuracyMeters: position.accuracy,
-          speedMetersPerSecond: position.speed,
-          headingDegrees: position.heading,
-        ),
-      );
+      return LocationResult.success(_sampleOf(position));
     } on TimeoutException {
       return const LocationResult.failure(LocationFailure.timeout);
     } catch (_) {
@@ -247,15 +289,7 @@ class DeviceLocationService implements LocationService, QuietLocation {
       locationSettings: kIsWeb
           ? const LocationSettings(accuracy: LocationAccuracy.high)
           : drivingLocationSettings(defaultTargetPlatform),
-    ).map(
-      (position) => LocationSample(
-        position: LatLng(position.latitude, position.longitude),
-        timestamp: position.timestamp,
-        accuracyMeters: position.accuracy,
-        speedMetersPerSecond: position.speed,
-        headingDegrees: position.heading,
-      ),
-    );
+    ).map(_sampleOf);
   }
 
   @override

@@ -357,6 +357,45 @@ void main() {
     expect(tester.getRect(find.byType(ColoredBox)).bottom, greaterThan(450));
   });
 
+  testWidgets('un repère qui se déplace glisse, sans surgir de nouveau', (
+    tester,
+  ) async {
+    const image = Duration(milliseconds: 16);
+    final scene = _scene();
+    Future<void> showAt(LatLng point) => _show(
+      tester,
+      scene,
+      pins: [
+        ScenePin(
+          id: 'moi',
+          point: point,
+          size: const Size(48, 48),
+          child: const ColoredBox(color: Color(0xFFFF0000)),
+        ),
+      ],
+    );
+    Rect box() => tester.getRect(find.byType(ColoredBox));
+    await showAt(_bastille);
+    scene.look(_view());
+    await tester.pumpAndSettle(image);
+    final start = box();
+
+    await showAt(const Distance().offset(_bastille, 40, 90));
+    for (var i = 0; i < 30; i++) {
+      await tester.pump(image);
+      expect(box().width, closeTo(start.width, 1));
+    }
+    final halfway = box().center.dx;
+    await tester.pumpAndSettle(image);
+    final end = box().center.dx;
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    expect(end - start.center.dx, greaterThan(20));
+    expect(
+      (halfway - start.center.dx) / (end - start.center.dx),
+      closeTo(0.5, 0.1),
+    );
+  });
+
   testWidgets('deux repères serrés : celui qu’on vise répond', (tester) async {
     final scene = _scene();
     final taps = <String>[];

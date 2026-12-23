@@ -225,8 +225,14 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   ParisCityDataService? _ownedCityData;
   WorldCityDataService? _ownedWorldData;
 
+  /// Suivi en cours : celui du trajet, sinon celui du point bleu.
   StreamSubscription<LocationSample>? _positionSubscription;
   int _trackingGeneration = 0;
+  late final AppLifecycleListener _lifecycle;
+  bool _isOnScreen = true;
+
+  /// Vrai tant que la carte montre où l'on est : elle suit alors le point bleu.
+  bool _isMapOnMe = false;
   late ParkingMapState _lastState;
   final _routeProgressTracker = RouteProgressTracker();
   int _guidanceStepIndex = 0;
@@ -255,6 +261,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   /// Vrai pendant que la carte à plat reprend la vue de la scène.
   bool _isMirroring = false;
   Object? _memoSceneKey;
+  Object? _memoPinsKey;
   List<ScenePin> _scenePins = const [];
 
   /// La scène quand l'utilisateur veut la voir.
@@ -273,6 +280,9 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   /// Vrai pendant une démonstration : les positions viennent du simulateur,
   /// rien n'est mémorisé ni partagé.
   bool _simulating = false;
+
+  /// Où l'on était avant la démonstration, si elle a commencé.
+  ({LatLng? position})? _beforeDemo;
 
   /// Vue d'ensemble de l'itinéraire (la caméra ne suit plus le véhicule).
   bool _overview = false;
@@ -437,6 +447,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         widget.scene ??
         (isFlutterTestEnvironment ? null : CitySceneController());
     _scene?.cover.addListener(_onSceneCover);
+    _lifecycle = AppLifecycleListener(onHide: _onHidden, onShow: _onShown);
     _lastState = _controller.state;
     _searchController.text = _lastState.query;
     _controller.addListener(_handleControllerChanged);
@@ -458,6 +469,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   @override
   void dispose() {
     _controller.removeListener(_handleControllerChanged);
+    _lifecycle.dispose();
     _trackingGeneration++;
     _gpsRetryTimer?.cancel();
     _gpsSilenceTimer?.cancel();
@@ -525,6 +537,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       _lens = null;
       _sheetExtent = ParkSheetExtent.half;
       _mapMovedByUser = false;
+      _isMapOnMe = false;
       _framedFor = null;
       _framingAfterTyping = null;
       _searchHere = null;
@@ -564,6 +577,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     // repart sur le nouvel itinéraire.
     final guidingBefore = previous.phase == ParkingMapPhase.guiding;
     final guidingNow = next.phase == ParkingMapPhase.guiding;
+    // Le trajet a ses propres mesures : celles d'avant ne disent rien de lui.
+    if (!guidingBefore && guidingNow) _lastSample = null;
     if (guidingBefore &&
         guidingNow &&
         !_startingTrip &&
@@ -599,8 +614,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
 
     if (previous.phase == ParkingMapPhase.guiding &&
         next.phase != ParkingMapPhase.guiding) {
-      unawaited(_stopPositionTracking());
       _exitGuidanceSideEffects();
+      unawaited(_followMe());
     }
     _leaveIfReady(next);
     if (mounted) setState(() {});
@@ -620,6 +635,9 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   /// Effets de bord d'entrée en conduite : écran maintenu allumé, caméra
   /// asservie. [from] : mesure d'où l'on part.
   void _enterGuidanceSideEffects({LocationSample? from}) {
+    if (_simulating) {
+      _beforeDemo ??= (position: _controller.state.userPosition);
+    }
     _cameraFollowing = true;
     _overview = false;
     _gps = from == null || from.isUsable(DateTime.now())
@@ -637,6 +655,11 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     _awaitedOrigin = null;
     _lastSample = null;
     _speedReader = SpeedReader();
+    // La voiture de la démonstration n'était pas la vôtre.
+    if (_beforeDemo case final before? when _simulating) {
+      _controller.restoreUserPosition(before.position);
+    }
+    _beforeDemo = null;
     _simulating = false;
     _overview = false;
     _arrived = false;
@@ -743,21 +766,27 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final scene = _relief;
     final frame = scene?.frame;
     if (scene == null || frame == null) return;
-    final key = (layers, frame, state.destination, state.userPosition);
-    if (_memoSceneKey == key) return;
-    _memoSceneKey = key;
-    scene.content = sceneContent(
-      frame,
-      subject: (frame, state.destination, _viewFor(state).lens),
-      bands: layers.bands,
-      curbs: layers.curbs,
-      spaces: layers.spaces,
-      destination: state.directTarget ?? state.destination,
-    );
+    final key = (layers, frame, state.destination);
+    if (_memoSceneKey != key) {
+      _memoSceneKey = key;
+      scene.content = sceneContent(
+        frame,
+        subject: (frame, state.destination, _viewFor(state).lens),
+        bands: layers.bands,
+        curbs: layers.curbs,
+        spaces: layers.spaces,
+        destination: state.directTarget ?? state.destination,
+      );
+    }
     final isGuiding = state.phase == ParkingMapPhase.guiding;
+    final showsUser = !isGuiding && _showsUser(state);
+    // Le point bleu bouge à chaque pas : le reste ne se refait pas pour lui.
+    final pinsKey = (key, isGuiding, showsUser ? state.userPosition : null);
+    if (_memoPinsKey == pinsKey) return;
+    _memoPinsKey = pinsKey;
     _scenePins = scenePins([
       ...layers.markers,
-      if (!isGuiding && _showsUser(state)) _userMarker(state),
+      if (showsUser) _userMarker(state),
     ], raised: isGuiding ? state.directTarget : null);
   }
 
@@ -844,6 +873,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     } else if (_opening case (:final target, :final zoom)?) {
       // La fiche a maintenant une hauteur : la cible se place au-dessus d'elle.
       _mapController.move(_centerShowing(target, zoom), zoom);
+      // On a pu apprendre où l'on est pendant que la carte se construisait.
+      if (state.userPosition case final me?) _keepMeInView(me);
     }
   }
 
@@ -867,13 +898,14 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   Future<void> _chooseOpening() async {
     if (_lastState.destination case final destination?) {
       _opening = (target: destination, zoom: _districtZoom);
+      unawaited(_followMe());
       return;
     }
     final service = _locationService;
     final position = service is QuietLocation
         ? (service as QuietLocation).lastKnown()
-        : Future<LatLng?>.value();
-    LatLng? here;
+        : Future<LocationSample?>.value();
+    LocationSample? here;
     var isLate = false;
     await Future.wait([
       _savedPlacesLoaded,
@@ -890,7 +922,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final state = _controller.state;
     final familiar =
         state.parkedPosition ??
-        here ??
+        here?.position ??
         (_savedPlaces.recents.firstOrNull ??
                 _savedPlaces.home ??
                 _savedPlaces.favorites.firstOrNull)
@@ -904,30 +936,106 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     setState(() {
       _opening = opening;
       _zoomStep = opening.zoom;
+      _isMapOnMe = state.destination == null && state.parkedPosition == null;
     });
-    if (here case final position?) {
-      _controller.updateUserPosition(position);
-    } else if (isLate) {
-      unawaited(position.then(_moveToLatePosition));
+    if (isLate) {
+      unawaited(position.then(_seeLastKnown));
+    } else {
+      _seeLastKnown(here);
     }
+    unawaited(_followMe());
   }
 
-  /// La position est arrivée après l'ouverture : la carte y va, sauf si elle
-  /// sert déjà à autre chose.
-  void _moveToLatePosition(LatLng? here) {
-    if (here == null || !mounted) return;
-    _controller.updateUserPosition(here);
-    final state = _controller.state;
-    if (!_mapReady ||
-        _mapMovedByUser ||
-        state.destination != null ||
-        state.parkedPosition != null) {
+  /// [last] : ce que le téléphone gardait en mémoire. La carte y va, mais le
+  /// point bleu ne s'y pose que si c'est récent.
+  void _seeLastKnown(LocationSample? last) {
+    if (last == null || !mounted || _controller.state.userPosition != null) {
       return;
     }
-    _camera.animateTo(
-      center: _centerShowing(here, _aroundZoom),
-      zoom: _aroundZoom,
+    if (last.isUsable(
+      DateTime.now(),
+      maxAge: _LocationUse.look.maxAge,
+      maxAccuracyMeters: _LocationUse.look.maxAccuracyMeters,
+    )) {
+      _controller.updateUserPosition(last.position);
+    }
+    _keepMeInView(last.position);
+  }
+
+  // ── Point bleu ───────────────────────────────────────────────────────────
+
+  /// Fait vivre le point bleu tant que l'app est à l'écran, hors trajet. Rien
+  /// n'est demandé : sans autorisation, il reste où il est.
+  Future<void> _followMe() async {
+    if (_controller.state.phase == ParkingMapPhase.guiding) return;
+    final generation = ++_trackingGeneration;
+    final previous = _positionSubscription;
+    _positionSubscription = null;
+    await previous?.cancel();
+    final service = _locationService;
+    if (service is! QuietLocation ||
+        !mounted ||
+        !_isOnScreen ||
+        generation != _trackingGeneration) {
+      return;
+    }
+    _positionSubscription = (service as QuietLocation).follow().listen(
+      (sample) {
+        if (mounted && generation == _trackingGeneration) _seeMe(sample);
+      },
+      onError: (Object _) {},
+      onDone: () {
+        if (generation == _trackingGeneration) _positionSubscription = null;
+      },
     );
+  }
+
+  void _seeMe(LocationSample sample) {
+    if (_controller.state.phase == ParkingMapPhase.guiding ||
+        !sample.isUsable(DateTime.now(), maxAccuracyMeters: 150)) {
+      return;
+    }
+    // Une mesure plus vague qui confirme la dernière ne la remplace pas.
+    if (_lastSample case final last?
+        when sample.accuracyMeters > last.accuracyMeters * 1.5 &&
+            _distance(last.position, sample.position) < sample.accuracyMeters) {
+      return;
+    }
+    _lastSample = sample;
+    final shown = _controller.state.userPosition;
+    // Un téléphone immobile hésite de quelques mètres.
+    if (shown != null && _distance(shown, sample.position) < 4) return;
+    _controller.updateUserPosition(sample.position);
+    _keepMeInView(sample.position);
+  }
+
+  /// Écart toléré entre le point bleu et le milieu de la carte, en pixels : elle
+  /// ne glisse pas à chaque pas.
+  static const double _slack = 56;
+
+  /// La carte qui montre où l'on est suit le point bleu, jusqu'au premier geste
+  /// ou au premier lieu choisi.
+  void _keepMeInView(LatLng me) {
+    if (!_isMapOnMe || !_mapReady || _isTyping) return;
+    final camera = _mapController.camera;
+    final zoom = math.max(camera.zoom, _aroundZoom);
+    final gap =
+        camera.latLngToScreenOffset(me) -
+        camera.latLngToScreenOffset(_visibleCenter(camera));
+    if (zoom == camera.zoom && gap.distance < _slack) return;
+    _camera.animateTo(center: _centerShowing(me, zoom), zoom: zoom);
+  }
+
+  /// L'app quitte l'écran : la position n'est plus lue, sauf en trajet.
+  void _onHidden() {
+    _isOnScreen = false;
+    if (_controller.state.phase == ParkingMapPhase.guiding) return;
+    unawaited(_stopPositionTracking());
+  }
+
+  void _onShown() {
+    _isOnScreen = true;
+    unawaited(_followMe());
   }
 
   /// Hauteur occupée en haut par la recherche, puis par la légende ou les
@@ -1063,6 +1171,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       _afterMapReady(() => _keepInStrip(parked));
       return;
     }
+    _isMapOnMe = false;
     final isNear = destination != null && _distance(parked, destination) < 1500;
     _afterMapReady(
       () => _fitCameraTo([parked, if (isNear) destination], maxZoom: 17),
@@ -1137,6 +1246,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     );
     if (points.isEmpty || _framedFor == content) return;
     _framedFor = content;
+    _isMapOnMe = false;
     if (_isMapStrip) {
       _afterMapReady(() => _keepInStrip(destination));
       return;
@@ -1246,6 +1356,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       return;
     }
     _mapMovedByUser = true;
+    _isMapOnMe = false;
     _framingAfterTyping = null;
     final here = _isFarFromDestination(state, camera)
         ? _visibleCenter(camera)
@@ -1406,6 +1517,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     double halfLabel = 0,
   }) {
     if (!_mapReady || points.isEmpty) return;
+    _isMapOnMe = false;
     final destination = _controller.state.destination;
     final others = [
       for (final point in points)
@@ -1574,12 +1686,23 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       );
     }
     _controller.updateUserPosition(sample.position);
+    if (_controller.state.phase != ParkingMapPhase.guiding) {
+      _lastSample = sample;
+      // L'accord vient peut-être d'être donné : le point bleu prend vie.
+      if (use != _LocationUse.leave && _positionSubscription == null) {
+        unawaited(_followMe());
+      }
+    }
     return sample;
   }
 
   Future<void> _showMyPosition() async {
     final sample = await _locate(_LocationUse.look);
     if (sample == null || !mounted || !_mapReady) return;
+    // Il a choisi où regarder : les résultats qui arrivent ne l'en éloignent
+    // pas.
+    _mapMovedByUser = true;
+    _isMapOnMe = true;
     _camera.animateTo(center: _centerShowing(sample.position, 17), zoom: 17);
   }
 
@@ -2072,10 +2195,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     await subscription?.cancel();
   }
 
-  void _stopGuidance() {
-    unawaited(_stopPositionTracking());
-    _controller.stopGuidance();
-  }
+  void _stopGuidance() => _controller.stopGuidance();
 
   /// Dernière mesure du trajet, si elle dit encore où est la voiture.
   LocationSample? get _freshSample {
@@ -2140,7 +2260,6 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       // Démonstration : on montre la célébration, on n'enregistre rien.
       Haptics.medium();
       _showParkedCelebration();
-      unawaited(_stopPositionTracking());
       _controller.stopGuidance();
       if (mounted) {
         _showSnack('Démonstration terminée. Aucune place n’a été enregistrée.');
@@ -2215,9 +2334,6 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         );
       }
     }
-    // Le suivi est arrêté de façon synchrone (génération + abonnement
-    // détaché) : pas besoin d'attendre l'annulation du flux pour quitter.
-    unawaited(_stopPositionTracking());
     _controller.stopGuidance();
     final state = _controller.state;
     final isStillActive =
@@ -3543,6 +3659,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   /// montré qu'en conduite, par la flèche du véhicule).
   Marker _userMarker(ParkingMapState state) {
     return Marker(
+      key: const ValueKey('user-position'),
       point: state.userPosition!,
       width: 56,
       height: 56,
@@ -3916,6 +4033,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final parked = state.parkedPosition;
     if (parked == null) return;
     if (_mapReady) {
+      _isMapOnMe = false;
       _camera.animateTo(center: _centerShowing(parked, 17), zoom: 17);
     }
     final user = state.userPosition;
@@ -4178,7 +4296,6 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
               },
               onClear: () {
                 _typedQuery = null;
-                unawaited(_stopPositionTracking());
                 if (_definingPlace != null) {
                   setState(() => _definingPlace = null);
                 }

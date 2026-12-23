@@ -23,10 +23,14 @@ class ScenePin {
     required this.point,
     required this.size,
     required this.child,
+    this.id,
     this.alignment = Alignment.center,
     this.lift = 0,
   });
 
+  /// Ce qui le désigne d'une image à l'autre s'il se déplace : il glisse alors
+  /// jusqu'à sa nouvelle place au lieu d'y surgir.
+  final Object? id;
   final LatLng point;
   final Size size;
 
@@ -185,29 +189,71 @@ class _CitySceneState extends State<CityScene>
   double _namesSettleAt = 0;
 
   /// Moment où chaque repère sort du sol.
-  final Map<LatLng, double> _pinsAt = {};
+  final Map<Object, double> _pinsAt = {};
   double _pinsSettleAt = 0;
   static const _popSeconds = 0.42;
 
-  /// Les nouveaux repères surgissent l'un après l'autre.
+  /// Repères qui se déplacent : d'où, vers où, et depuis quand.
+  final Map<Object, ({LatLng from, LatLng to, double at})> _strolls = {};
+  static const _strollSeconds = 1.0;
+
+  /// Plus loin, ce n'est plus un pas : le repère surgit à sa nouvelle place.
+  static const _longestStroll = 400.0;
+
+  static Object _idOf(ScenePin pin) => pin.id ?? pin.point;
+
+  /// Les nouveaux repères surgissent l'un après l'autre ; ceux qui se
+  /// déplacent glissent.
   void _welcomePins() {
-    final places = {for (final pin in widget.pins) pin.point};
-    _pinsAt.removeWhere((place, _) => !places.contains(place));
+    final ids = {for (final pin in widget.pins) _idOf(pin)};
+    _pinsAt.removeWhere((id, _) => !ids.contains(id));
+    _strolls.removeWhere((id, _) => !ids.contains(id));
     var wait = 0.0;
     // Les plus utiles se dessinent par-dessus, donc en dernier : ils
     // surgissent les premiers.
     for (final pin in widget.pins.reversed) {
-      if (_pinsAt.containsKey(pin.point)) continue;
+      final id = _idOf(pin);
+      if (pin.id != null && !_stroll(id, pin.point)) _pinsAt.remove(id);
+      if (_pinsAt.containsKey(id)) continue;
       final at = _controller.reduceMotion ? -_popSeconds : _seconds + wait;
-      _pinsAt[pin.point] = at;
+      _pinsAt[id] = at;
       _pinsSettleAt = math.max(_pinsSettleAt, at + _popSeconds);
       wait = math.min(0.6, wait + 0.055);
     }
   }
 
+  /// Emmène le repère [id] jusqu'à [to] ; faux s'il doit y surgir.
+  bool _stroll(Object id, LatLng to) {
+    final last = _strolls[id];
+    if (last?.to == to) return true;
+    final from = last == null ? to : _along(last);
+    final isNear = const Distance()(from, to) <= _longestStroll;
+    final glides = last != null && isNear && !_controller.reduceMotion;
+    _strolls[id] = (from: glides ? from : to, to: to, at: _seconds);
+    if (glides) {
+      _pinsSettleAt = math.max(_pinsSettleAt, _seconds + _strollSeconds);
+    }
+    return last != null && isNear;
+  }
+
+  LatLng _along(({LatLng from, LatLng to, double at}) stroll) {
+    final t = clampDouble((_seconds - stroll.at) / _strollSeconds, 0, 1);
+    final (:from, :to, at: _) = stroll;
+    return LatLng(
+      from.latitude + (to.latitude - from.latitude) * t,
+      from.longitude + (to.longitude - from.longitude) * t,
+    );
+  }
+
+  /// Où se tient [pin] en ce moment.
+  LatLng _placeOf(ScenePin pin) {
+    final stroll = _strolls[pin.id];
+    return stroll == null ? pin.point : _along(stroll);
+  }
+
   /// Taille d'un repère qui surgit : un peu trop grand, puis à sa place.
-  double _poppedSize(LatLng place) {
-    final age = (_seconds - (_pinsAt[place] ?? 0)) / _popSeconds;
+  double _poppedSize(ScenePin pin) {
+    final age = (_seconds - (_pinsAt[_idOf(pin)] ?? 0)) / _popSeconds;
     if (age <= 0) return 0;
     if (age >= 1) return 1;
     final left = age - 1;
@@ -474,13 +520,14 @@ class _CitySceneState extends State<CityScene>
     final farthest = camera.distance + math.max(1500, camera.distance);
     final placed = <_PlacedPin>[];
     for (final (index, pin) in widget.pins.indexed) {
-      final x = frame.x(pin.point.longitude);
-      final y = frame.y(pin.point.latitude);
+      final place = _placeOf(pin);
+      final x = frame.x(place.longitude);
+      final y = frame.y(place.latitude);
       final at = projection.toScreen(x, y, pin.lift);
       if (at == null) continue;
       final depth = projection.depthAt(x, y);
       final opacity = shown * (1 - smoothStep(farthest * 0.7, farthest, depth));
-      final size = _poppedSize(pin.point);
+      final size = _poppedSize(pin);
       if (opacity < 0.02 || size < 0.02) continue;
       final near = (0.5 + 0.5 * camera.distance / depth).clamp(0.62, 1.04);
       placed.add((

@@ -71,6 +71,7 @@ class ParkingMapState {
     this.destination,
     this.destinationLabel,
     this.destinationKind = GeocodingKind.place,
+    this.isAroundUser = false,
     this.userPosition,
     this.parkedPosition,
     this.parkedAt,
@@ -110,6 +111,10 @@ class ParkingMapState {
   final LatLng? destination;
   final String? destinationLabel;
   final GeocodingKind destinationKind;
+
+  /// Vrai si la destination a été choisie là où l'on était déjà (« Autour de
+  /// moi ») : y mener n'aiderait en rien.
+  final bool isAroundUser;
   final LatLng? userPosition;
   final LatLng? parkedPosition;
   final DateTime? parkedAt;
@@ -300,6 +305,7 @@ class ParkingMapState {
           ? this.destinationLabel
           : destinationLabel as String?,
       destinationKind: destinationKind ?? this.destinationKind,
+      isAroundUser: isAroundUser,
       userPosition: userPosition == _unset
           ? this.userPosition
           : userPosition as LatLng?,
@@ -576,6 +582,7 @@ class ParkingMapController extends ChangeNotifier {
     _drivingTimesPoints = const [];
     final place = PlaceContext.of(result.location);
     final planned = _state.plannedArrival;
+    final user = _state.userPosition;
     _emit(
       ParkingMapState(
         phase: ParkingMapPhase.loading,
@@ -583,6 +590,8 @@ class ParkingMapController extends ChangeNotifier {
         destination: result.location,
         destinationLabel: result.displayName,
         destinationKind: result.kind,
+        isAroundUser:
+            user != null && const Distance()(user, result.location) < 150,
         place: place,
         streetStatus: DataLayerStatus.loading,
         legalStatus: DataLayerStatus.loading,
@@ -591,7 +600,7 @@ class ParkingMapController extends ChangeNotifier {
         plannedArrival: planned == null
             ? null
             : place.nextHour(_clock(), planned.hour),
-        userPosition: _state.userPosition,
+        userPosition: user,
         parkedPosition: _state.parkedPosition,
         parkedAt: _state.parkedAt,
         insightsStatus: _fetchInsights != null
@@ -969,6 +978,10 @@ class ParkingMapController extends ChangeNotifier {
       _maybeReroute(position, accuracyMeters: accuracyMeters, course: course);
     }
   }
+
+  /// Remet le point bleu où il était avant une démonstration.
+  void restoreUserPosition(LatLng? position) =>
+      _emit(_state.copyWith(userPosition: position));
 
   /// Restaure une session locale après redémarrage, sans créer de signalement.
   void restoreParkedSession(LatLng position, DateTime parkedAt) {

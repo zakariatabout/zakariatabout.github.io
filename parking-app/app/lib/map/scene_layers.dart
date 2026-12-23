@@ -120,9 +120,11 @@ const double _raisedMeters = 9;
 
 /// Les mêmes repères que sur la carte à plat, plantés dans la ville. Celui de
 /// [raised] flotte au bout d'une tige : la voiture qui y arrive reste visible.
+/// Un repère qui a une clé se déplace ; les autres surgissent.
 List<ScenePin> scenePins(Iterable<Marker> markers, {LatLng? raised}) => [
   for (final marker in markers)
     ScenePin(
+      id: marker.key,
       point: marker.point,
       size: Size(marker.width, marker.height),
       alignment: marker.alignment ?? Alignment.center,

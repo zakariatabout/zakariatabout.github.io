@@ -62,9 +62,16 @@ sa zone**. Tant que l'écran montre un état en direct, il est relu toutes les
 - **Ouverture de la carte** : elle s'ouvre sur la voiture garée, sinon sur la
   dernière position que le téléphone connaît déjà (si l'autorisation a été
   donnée), sinon sur le dernier lieu enregistré, sinon sur la plus grande
-  ville du pays réglé dans l'appareil (Paris en France). Aucune autorisation n'est demandée au lancement et le
-  GPS n'est pas allumé, mais les **tuiles de carte de cet endroit** sont
+  ville du pays réglé dans l'appareil (Paris en France). Aucune autorisation
+  n'est demandée au lancement, mais les **tuiles de carte de cet endroit** sont
   chargées dès l'ouverture.
+- **Point bleu** : si la position est déjà autorisée, elle est lue en continu
+  tant que l'app est à l'écran, hors guidage (`_followMe`,
+  `lib/screens/map_screen.dart` ; une mesure tous les 5 m,
+  `strollingLocationSettings`, `lib/services/location_service.dart`). La
+  lecture s'arrête quand l'app quitte l'écran. Rien n'en est envoyé ni
+  enregistré ; quand la carte suit le point, les tuiles des lieux traversés
+  sont chargées, comme pour tout déplacement de la carte.
 - **Communauté** : hors de Paris, aucune requête ne part. Le service refuse
   toute coordonnée hors du rectangle parisien avant l'envoi
   (`_validateReport`, `lib/services/community_service.dart`).
@@ -191,9 +198,9 @@ Chaque requête expose en plus l'**adresse IP** de l'appareil à l'hôte contact
 
 Ce qui **ne part jamais** [V] :
 
-- le suivi continu de la position pendant le guidage (la progression est
-  calculée sur l'appareil ; seul un recalcul renvoie la position du moment au
-  service d'itinéraire) ;
+- le suivi continu de la position, sur la carte comme pendant le guidage (tout
+  est calculé sur l'appareil ; seul un recalcul renvoie la position du moment
+  au service d'itinéraire) ;
 - la position exacte de la voiture garée, hors « Y aller à pied » ;
 - les réglages, dont la carte mobilité inclusion ;
 - la liste des lieux enregistrés, le minuteur et son repère ;
@@ -574,6 +581,9 @@ flux continu n'existe que pendant un guidage (`_startPositionTracking`,
 l. 742-756), avec une précision élevée et un pas de 8 m
 (`lib/services/location_service.dart`, l. 110-115, 134-138). Rien n'est
 demandé au lancement de l'app.
+
+> Changé en 1.5.0 : une fois l'autorisation donnée, un second flux, plus
+> économe, fait avancer le point bleu hors guidage. Voir § 0.2.
 
 Le repère saisi par l'utilisateur figure dans le texte des rappels
 (`parking_reminder_service.dart`, l. 59) : il peut donc apparaître sur l'écran

@@ -45,15 +45,71 @@ class _NoGps implements LocationService {
   Stream<LocationSample> watch() => const Stream.empty();
 }
 
-/// Position connue sans rien demander ; [delay] simule un téléphone lent.
-class _KnownPosition extends _NoGps implements QuietLocation {
-  _KnownPosition(this.position, {this.delay = Duration.zero});
+LocationSample _sampleAt(
+  LatLng position, {
+  double accuracy = 8,
+  Duration age = Duration.zero,
+}) => LocationSample(
+  position: position,
+  timestamp: DateTime.now().subtract(age),
+  accuracyMeters: accuracy,
+);
 
-  final LatLng position;
+/// Position connue sans rien demander ; [delay] simule un téléphone lent, [age]
+/// une mesure qu'il gardait depuis longtemps, et [first] celle qu'il rend dès
+/// qu'on le suit.
+class _KnownPosition extends _NoGps implements QuietLocation {
+  _KnownPosition(
+    this.position, {
+    this.delay = Duration.zero,
+    this.age = Duration.zero,
+    this.first,
+  });
+
+  final LatLng? position;
   final Duration delay;
+  final Duration age;
+  final LatLng? first;
+
+  /// Nombre de suivis en cours, et ce qu'il en restait au départ d'un trajet :
+  /// le téléphone n'en mène qu'un à la fois.
+  int followers = 0;
+  int? followersAtDeparture;
+  StreamController<LocationSample>? _steps;
 
   @override
-  Future<LatLng?> lastKnown() => Future.delayed(delay, () => position);
+  Future<LocationResult> current() async =>
+      LocationResult.success(_sampleAt(position!));
+
+  @override
+  Stream<LocationSample> watch() {
+    followersAtDeparture = followers;
+    return super.watch();
+  }
+
+  void walkTo(LatLng place, {double accuracy = 8}) =>
+      _steps?.add(_sampleAt(place, accuracy: accuracy));
+
+  @override
+  Future<LocationSample?> lastKnown() => Future.delayed(
+    delay,
+    () => switch (position) {
+      final place? => _sampleAt(place, age: age),
+      null => null,
+    },
+  );
+
+  @override
+  Stream<LocationSample> follow() {
+    final steps = _steps = StreamController<LocationSample>(
+      onListen: () {
+        followers++;
+        if (first case final place?) walkTo(place);
+      },
+      onCancel: () => followers--,
+    );
+    return steps.stream;
+  }
 }
 
 /// Mémoire du téléphone qui ne répond jamais.
@@ -316,6 +372,177 @@ void main() {
       await _pump(tester, map);
       expect(_camera(tester).zoom, 13);
       expect(find.text('Où voulez-vous vous garer ?'), findsOneWidget);
+      await _dispose(tester, map);
+    });
+  });
+
+  group('point bleu', () {
+    LatLng north(double meters) => _distance.offset(berlin, meters, 0);
+
+    Future<void> settle(WidgetTester tester) async {
+      await tester.pump();
+      // L'annulation d'un suivi se termine hors du temps simulé.
+      await tester.runAsync(() async {});
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    testWidgets('il suit les pas, et la carte le suit jusqu’au premier geste', (
+      tester,
+    ) async {
+      final map = await _berlin(tester, isSelected: false);
+      final phone = _KnownPosition(berlin);
+      await _pump(tester, map, location: phone);
+      expect(phone.followers, 1);
+      final opening = _camera(tester).center;
+
+      phone.walkTo(north(40));
+      await settle(tester);
+      expect(map.state.userPosition, north(40));
+      expect(_camera(tester).center, opening, reason: 'elle ne tremble pas');
+
+      phone.walkTo(north(900));
+      await settle(tester);
+      expect(_isShown(tester, north(900)), isTrue);
+      expect(_distance(_camera(tester).center, opening), greaterThan(600));
+
+      await _dragMap(tester, const Offset(0, 120));
+      final chosen = _camera(tester).center;
+      phone.walkTo(north(1800));
+      await settle(tester);
+      expect(map.state.userPosition, north(1800));
+      expect(_camera(tester).center, chosen);
+      await _dispose(tester, map);
+      expect(phone.followers, 0);
+    });
+
+    testWidgets('immobile, il ne saute pas d’une mesure à l’autre', (
+      tester,
+    ) async {
+      final map = await _berlin(tester, isSelected: false);
+      final phone = _KnownPosition(berlin, first: berlin);
+      await _pump(tester, map, location: phone);
+      for (final (meters, accuracy, reason) in const [
+        (3.0, 8.0, 'trop près'),
+        (60.0, 90.0, 'plus vague, et compatible'),
+        (400.0, 200.0, 'trop vague'),
+      ]) {
+        phone.walkTo(north(meters), accuracy: accuracy);
+        await settle(tester);
+        expect(map.state.userPosition, berlin, reason: reason);
+      }
+      phone.walkTo(north(60));
+      await settle(tester);
+      expect(map.state.userPosition, north(60));
+      await _dispose(tester, map);
+    });
+
+    testWidgets('ancienne, la position ouvre la carte sans point bleu', (
+      tester,
+    ) async {
+      final map = await _berlin(tester, isSelected: false);
+      final phone = _KnownPosition(berlin, age: const Duration(hours: 3));
+      await _pump(tester, map, location: phone);
+      expect(_isShown(tester, berlin), isTrue);
+      expect(find.bySemanticsLabel('Votre position'), findsNothing);
+
+      phone.walkTo(tokyo);
+      await settle(tester);
+      expect(_isShown(tester, tokyo), isTrue);
+      expect(find.bySemanticsLabel('Votre position'), findsOneWidget);
+      await _dispose(tester, map);
+    });
+
+    testWidgets('apprise pendant que la carte se construit, elle y mène', (
+      tester,
+    ) async {
+      final map = await _berlin(tester, isSelected: false);
+      await _pump(
+        tester,
+        map,
+        recents: [_recent('Shibuya, Japon', tokyo)],
+        location: _KnownPosition(null, first: berlin),
+      );
+      expect(_isShown(tester, berlin), isTrue);
+      await _dispose(tester, map);
+    });
+
+    testWidgets('l’app hors de l’écran ne lit plus la position', (
+      tester,
+    ) async {
+      final map = await _berlin(tester, isSelected: false);
+      final phone = _KnownPosition(berlin);
+      await _pump(tester, map, location: phone);
+      for (final state in const [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await tester.pump();
+      expect(phone.followers, 0);
+      for (final state in const [
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await tester.pump();
+      expect(phone.followers, 1);
+      await _dispose(tester, map);
+    });
+
+    testWidgets('le trajet prend le relais, puis le lui rend', (tester) async {
+      final map = await _berlin(tester);
+      final phone = _KnownPosition(north(900));
+      await _pump(tester, map, location: phone);
+      expect(phone.followers, 1);
+      await tester.tap(find.text('Y aller').hitTestable());
+      await settle(tester);
+      expect(map.state.phase, ParkingMapPhase.guiding);
+      expect(phone.followersAtDeparture, 0);
+      expect(phone.followers, 0);
+
+      await tester.tap(find.byTooltip('Arrêter le guidage'));
+      await settle(tester);
+      expect(map.state.phase, ParkingMapPhase.ready);
+      expect(phone.followers, 1);
+      await _dispose(tester, map);
+    });
+
+    for (final (name, phone) in [
+      ('connue', _KnownPosition(north(900))),
+      ('inconnue', _NoGps()),
+    ]) {
+      testWidgets('après une démonstration, position $name : rien n’en reste', (
+        tester,
+      ) async {
+        final map = await _berlin(tester);
+        await _pump(tester, map, location: phone);
+        final before = map.state.userPosition;
+        await tester.tap(find.byTooltip('Voir une démo du guidage'));
+        await settle(tester);
+        await tester.pump(const Duration(seconds: 4));
+        expect(map.state.phase, ParkingMapPhase.guiding);
+        expect(map.state.userPosition, isNot(before));
+
+        await tester.tap(find.byTooltip('Arrêter le guidage'));
+        await settle(tester);
+        expect(map.state.userPosition, before);
+        await _dispose(tester, map);
+      });
+    }
+
+    testWidgets('la fiche de la voiture garée compte les pas', (tester) async {
+      final map = await _berlin(tester, isSelected: false);
+      final phone = _KnownPosition(north(80));
+      await _pump(tester, map, location: phone, parked: berlin);
+      expect(find.textContaining('80 m'), findsWidgets);
+      phone.walkTo(north(240));
+      await settle(tester);
+      expect(find.textContaining('240 m'), findsWidgets);
       await _dispose(tester, map);
     });
   });
