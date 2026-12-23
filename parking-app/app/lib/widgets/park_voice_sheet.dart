@@ -163,7 +163,7 @@ class _ParkVoiceSheetState extends State<ParkVoiceSheet> {
       return 'Pour en ajouter : Paramètres › Accessibilité › Sortie de la '
           'synthèse vocale.';
     }
-    return 'Ces voix sont celles de votre appareil. Celles qui passent par '
+    return 'Les autres voix sont celles de votre appareil. Celles qui passent par '
         'Internet ne sont pas proposées.';
   }
 }

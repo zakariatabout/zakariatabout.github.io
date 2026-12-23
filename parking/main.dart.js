@@ -127719,7 +127719,7 @@ n=B.b.al(k," \xb7 ")}e.push(A.b5S(B.T,A.a7(n,h,h,h,h,h,h,h),l,m,p))}g=A.b([new A
 if(q!=null)B.b.M(g,A.b([B.at,A.a7(q,h,h,h,b,h,h,h)],o))
 return A.bW(g,B.as,h,B.n,B.F)},
 auf(a){if(B.b.bG(a,new A.aVf()))return null
-return"Ces voix sont celles de votre appareil. Celles qui passent par Internet ne sont pas propos\xe9es."}}
+return"Les autres voix sont celles de votre appareil. Celles qui passent par Internet ne sont pas propos\xe9es."}}
 A.aVg.prototype={
 $0(){return this.a.d=this.b},
 $S:0}
