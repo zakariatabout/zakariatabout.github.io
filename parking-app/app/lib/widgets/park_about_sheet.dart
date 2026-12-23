@@ -74,11 +74,11 @@ class ParkAboutSheet extends StatelessWidget {
         'reste du monde, vers Photon et Postpass, avec votre région arrondie '
         'à une dizaine de kilomètres pour classer les réponses.',
     'Les coordonnées de votre destination, arrondies à une dizaine de '
-        'mètres, partent vers Postpass (et vers dresel.systems s’il est en '
-        'panne ou tarde), vers Paris Data si elle est à Paris, '
-        'et vers la source de la ville quand elle publie ses places en '
-        'direct\u00A0; les portions de carte affichées, vers OpenFreeMap et '
-        'OpenStreetMap. Comme tout site web, ces services voient l’adresse '
+        'mètres, partent vers Postpass (et, quand il est en panne ou lent, '
+        'puis dans les dix minutes qui suivent, vers dresel.systems aussi), '
+        'vers Paris Data si elle est à Paris, et vers la source de la ville '
+        'quand elle publie ses places en direct\u00A0; les portions de carte '
+        'affichées, vers OpenFreeMap et OpenStreetMap. Comme tout site web, ces services voient l’adresse '
         'IP de votre connexion.',
     'Sont enregistrés sur cet appareil, sans copie chez ParkRadar\u00A0: '
         'l’endroit où vous êtes garé, votre minuteur, vos réglages, vos '
