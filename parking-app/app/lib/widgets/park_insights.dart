@@ -335,10 +335,11 @@ class ParkInsightSheet extends StatelessWidget {
     final colors = context.parkRadarColors;
     final arrival = arrivalParis;
     final paid = ParisStreetParkingRules.isPaidAt(_at);
+    // D'un seul tenant : « 20 h » ne se coupe pas en fin de ligne.
     final change = formatRelativeHour(
       ParisStreetParkingRules.nextChange(_at),
       nowParis,
-    );
+    ).replaceAll(' ', '\u00A0');
     final tone = paid ? colors.info : colors.success;
     final sector = insights.residentialSector;
     final meter = insights.meters.isEmpty ? null : insights.meters.first;

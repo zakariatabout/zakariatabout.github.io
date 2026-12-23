@@ -6,6 +6,15 @@ import '../navigation/maneuver_icon.dart';
 import '../services/routing_service.dart';
 import 'park_motion.dart';
 
+/// Ce que valent les mesures du GPS pendant le guidage.
+enum GpsSignal {
+  good,
+
+  /// On est parti sans mesure précise : la voiture est par là.
+  rough,
+  lost,
+}
+
 /// Bandeau d'instruction du guidage : grande flèche blanche, distance
 /// énorme, nom de la voie — sur un bleu plein, comme un GPS de voiture.
 ///
@@ -23,7 +32,7 @@ class ParkNavBanner extends StatelessWidget {
     this.nextStep,
     this.zoneLabel,
     this.rerouting = false,
-    this.gpsLost = false,
+    this.gps = GpsSignal.good,
     this.demo = false,
   });
 
@@ -45,7 +54,7 @@ class ParkNavBanner extends StatelessWidget {
   /// Repère de boucle (« Étape 2/6 · Rue Oberkampf »), ou null.
   final String? zoneLabel;
   final bool rerouting;
-  final bool gpsLost;
+  final GpsSignal gps;
 
   /// Vrai en mode démonstration : l'écran le dit en toutes lettres.
   final bool demo;
@@ -223,10 +232,10 @@ class ParkNavBanner extends StatelessWidget {
                   ],
                 ),
               ),
-            if (gpsLost)
-              const Padding(
-                padding: EdgeInsets.only(top: 6),
-                child: _GpsLostBanner(),
+            if (gps != GpsSignal.good)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: _GpsNotice(isLost: gps == GpsSignal.lost),
               ),
           ],
         ),
@@ -481,32 +490,43 @@ class _BannerTag extends StatelessWidget {
   }
 }
 
-class _GpsLostBanner extends StatelessWidget {
-  const _GpsLostBanner();
+class _GpsNotice extends StatelessWidget {
+  const _GpsNotice({required this.isLost});
+
+  final bool isLost;
 
   @override
   Widget build(BuildContext context) {
+    final (background, accent, text) = isLost
+        ? ParkRadarNav.gpsLost
+        : ParkRadarNav.gpsRough;
     return Container(
       padding: const EdgeInsets.symmetric(
         horizontal: ParkRadarSpacing.sm,
         vertical: ParkRadarSpacing.xs,
       ),
       decoration: BoxDecoration(
-        color: const Color(0xFF3D1412),
-        border: Border.all(color: const Color(0xFFF97066)),
+        color: background,
+        border: Border.all(color: accent),
         borderRadius: ParkRadarRadii.control,
       ),
-      child: const Row(
+      child: Row(
         children: [
-          Icon(Icons.gps_off, size: 16, color: Color(0xFFF97066)),
-          SizedBox(width: 6),
+          Icon(
+            isLost ? Icons.gps_off : Icons.gps_not_fixed,
+            size: 16,
+            color: accent,
+          ),
+          const SizedBox(width: 6),
           Expanded(
             child: Text(
-              'Signal GPS perdu — reprise automatique en cours…',
+              isLost
+                  ? 'Signal GPS perdu — reprise automatique en cours…'
+                  : 'GPS imprécis : le trajet se corrige en roulant',
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
-                color: Color(0xFFFFD9D4),
+                color: text,
               ),
             ),
           ),

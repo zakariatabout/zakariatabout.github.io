@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
@@ -50,6 +53,59 @@ void main() {
     expect(sample(age: const Duration(seconds: 30)).isUsable(now), isFalse);
   });
 
+  group('locatePrecisely', () {
+    LocationResult within(double meters) => LocationResult.success(
+      LocationSample(
+        position: const LatLng(48.8566, 2.3522),
+        timestamp: DateTime.now(),
+        accuracyMeters: meters,
+      ),
+    );
+    Future<(double?, int)> ask(List<LocationResult> answers) async {
+      final phone = _Phone(answers);
+      final result = await locatePrecisely(phone, pause: Duration.zero);
+      return (result.sample?.accuracyMeters, phone.asked);
+    }
+
+    test('une mesure précise suffit', () async {
+      expect(await ask([within(12)]), (12, 1));
+    });
+
+    test('la borne Wi-Fi d’abord, le GPS ensuite', () async {
+      expect(await ask([within(1400), within(65), within(9)]), (9, 3));
+    });
+
+    test('faute de mieux, la meilleure des mesures', () async {
+      expect(await ask([within(900), within(65), within(120)]), (65, 5));
+    });
+
+    test('un refus ne se redemande pas', () async {
+      const refused = LocationResult.failure(LocationFailure.permissionDenied);
+      expect(await ask([refused, within(9)]), (null, 1));
+    });
+
+    test('un téléphone qui ne répond plus ne retient pas la réponse', () {
+      fakeAsync((time) {
+        double? found;
+        final phone = _Phone([within(65)], goesSilent: true);
+        unawaited(
+          locatePrecisely(
+            phone,
+          ).then((result) => found = result.sample?.accuracyMeters),
+        );
+        time.elapse(const Duration(seconds: 5));
+        expect(found, isNull);
+        time.elapse(const Duration(seconds: 1));
+        expect(found, 65);
+      });
+    });
+
+    test('un échec en route ne perd pas ce qu’on savait', () async {
+      const late = LocationResult.failure(LocationFailure.timeout);
+      expect(await ask([within(65), late]), (65, 5));
+    });
+  });
+
   test('rejette une précision absente ou non finie', () {
     expect(sample(accuracy: 0).isUsable(now), isFalse);
     expect(sample(accuracy: double.nan).isUsable(now), isFalse);
@@ -81,4 +137,24 @@ void main() {
       isTrue,
     );
   });
+}
+
+class _Phone implements LocationService {
+  _Phone(this.answers, {this.goesSilent = false});
+
+  final List<LocationResult> answers;
+  final bool goesSilent;
+  int asked = 0;
+
+  @override
+  Future<LocationResult> current() async {
+    final call = asked++;
+    if (call < answers.length) return answers[call];
+    return goesSilent ? Completer<Never>().future : answers.last;
+  }
+
+  @override
+  Future<bool> openSettings() async => true;
+  @override
+  Stream<LocationSample> watch() => const Stream.empty();
 }

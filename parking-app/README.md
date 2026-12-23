@@ -116,6 +116,10 @@ stratégique et technique 2026 est dans
   prend le relais ; ce qui a manqué est redemandé toutes les 15 secondes, une
   tuile à la fois tant que le serveur ne répond pas. La ville se coupe dans les
   réglages (« Ville en 3D »).
+- **Fiche du bas** : elle suit le doigt entre trois crans, le titre et les
+  actions, la moitié de l'écran, ou une longue liste. Faire défiler la liste
+  agrandit d'abord la fiche ; toucher la carte la baisse. Les messages se
+  posent au-dessus d'elle et ne cachent aucun bouton.
 - **Animations** : courtes, finies, et supprimées si le système demande de
   réduire les animations. À l'arrêt, plus rien ne se redessine.
 - **Itinéraire** : route OSRM, étapes de manœuvre structurées. Le suivi retient
@@ -123,6 +127,10 @@ stratégique et technique 2026 est dans
   même rue. Un nouvel itinéraire est demandé après un écart réel ou une marche à
   contresens, au plus toutes les 10 secondes ; en roulant, il part dans le sens
   de la marche, trois secondes devant la voiture.
+- **Départ sans GPS précis** : si la première position est vague, l'app attend
+  au plus cinq secondes une mesure à 45 m près, puis part de la meilleure
+  qu'elle ait, jusqu'à 1 km près, et l'écrit (« GPS imprécis : le trajet se
+  corrige en roulant »). Au-delà, elle ne part pas et dit pourquoi.
 - **Guidage façon GPS de voiture** : bandeau bleu (flèche de manœuvre
   dessinée, distance, voie, onglet « Puis »), voiture suivie par la caméra dans
   la ville en 3D, flèche peinte sur la chaussée avant chaque virage (en deux
@@ -164,7 +172,9 @@ stratégique et technique 2026 est dans
   un WebSocket ni une disponibilité « en vrai temps réel ».
 - **Session garée** : mémorisation locale indépendante du réseau, à la
   précision du GPS (c'est ce qui permet de retrouver sa voiture) et pendant
-  7 jours. ParkRadar n'envoie cette position nulle part de lui-même : elle
+  7 jours. Sans signal, en sous-sol surtout, la voiture est notée au dernier
+  point connu du trajet s'il a moins de dix minutes, et l'app le dit.
+  ParkRadar n'envoie cette position nulle part de lui-même : elle
   ne quitte l'appareil que sur une action explicite (« Y aller à pied » la
   passe à l'app de cartes du téléphone ; le partage communautaire en envoie
   une version arrondie). La grille tarifaire de la zone est mémorisée au

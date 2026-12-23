@@ -384,7 +384,7 @@ void main() {
             step: _step('Tournez à droite'),
             distanceLabel: '120 m',
             rerouting: true,
-            gpsLost: true,
+            gps: GpsSignal.lost,
           ),
         ),
       );
@@ -392,6 +392,22 @@ void main() {
       expect(find.text('Recalcul de l’itinéraire…'), findsOneWidget);
       expect(find.textContaining('Signal GPS perdu'), findsOneWidget);
       expect(find.byType(ManeuverIcon), findsNothing);
+    });
+
+    testWidgets('parti sans mesure précise : le bandeau le dit', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        host(
+          ParkNavBanner(
+            step: _step('Tournez à droite'),
+            distanceLabel: '120 m',
+            gps: GpsSignal.rough,
+          ),
+        ),
+      );
+      expect(find.textContaining('GPS imprécis'), findsOneWidget);
+      expect(find.textContaining('perdu'), findsNothing);
     });
 
     testWidgets('toutes les flèches se dessinent sans erreur', (tester) async {

@@ -1095,6 +1095,29 @@ void main() {
     await _dispose(tester, controller);
   });
 
+  testWidgets('fermer le clavier renonce à définir le domicile', (
+    tester,
+  ) async {
+    final controller = await _readyController(selectDestination: false);
+    await _pump(
+      tester,
+      controller: controller,
+      store: _MemoryStore(),
+      location: _FixedLocation(),
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('saved-place-home')));
+    await tester.pump();
+    expect(find.textContaining('puis touchez-la'), findsOneWidget);
+
+    FocusManager.instance.primaryFocus!.unfocus();
+    await tester.pump();
+    await tester.pump();
+    expect(find.textContaining('puis touchez-la'), findsNothing);
+    expect(find.text('Où allez-vous ?'), findsOneWidget);
+    await _dispose(tester, controller);
+  });
+
   testWidgets('définir le domicile passe par la recherche, sans lancer de '
       'trajet', (tester) async {
     final controller = await _readyController(selectDestination: false);
@@ -1112,7 +1135,8 @@ void main() {
     expect(find.textContaining('Cherchez une adresse'), findsOneWidget);
     await tester.tap(find.byKey(const Key('saved-place-home')));
     await tester.pump();
-    expect(find.textContaining('adresse de votre domicile'), findsWidgets);
+    expect(find.text('Adresse de votre domicile'), findsOneWidget);
+    expect(find.textContaining('puis touchez-la'), findsOneWidget);
 
     await tester.enterText(find.byType(TextField), 'rue ober');
     await tester.pump(const Duration(milliseconds: 80));
@@ -1127,10 +1151,8 @@ void main() {
     // La phrase de découverte a laissé la place aux raccourcis.
     expect(find.textContaining('Cherchez une adresse'), findsNothing);
 
-    // Toucher « Domicile » lance maintenant la recherche de place (une fois
-    // le message de confirmation, affiché en bas d'écran, disparu).
-    await tester.pump(const Duration(seconds: 5));
-    await tester.pumpAndSettle();
+    // Toucher « Domicile » lance maintenant la recherche de place, sans
+    // attendre que le message de confirmation disparaisse.
     await tester.tap(find.byKey(const Key('saved-place-home')));
     await tester.pumpAndSettle();
     expect(controller.state.destination, _destination);

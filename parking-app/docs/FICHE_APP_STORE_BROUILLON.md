@@ -119,7 +119,7 @@ stationnement,parking,place,garer,rue,ville,voiture,guidage,gps,tarif,horodateur
 Treize mots, sans accent (un caractère accentué compte deux octets), sans le
 nom de l'app, sans nom d'app ou de société.
 
-### Nouveautés de la 1.5.0 — 1 315 caractères sur 4 000
+### Nouveautés de la 1.5.0 — 1 453 caractères sur 4 000
 
 ```
 • La ville en 3D : immeubles en relief, lumière du jour ou de la nuit, votre voiture et votre trajet au milieu des rues. La même vue pour chercher, partir et arriver.
@@ -129,7 +129,8 @@ nom de l'app, sans nom d'app ou de société.
 • Nouvelle fiche de destination : rues, parkings et bornes, un seul sujet à la fois, avec le meilleur choix en premier.
 • Tours de recherche ordonnés selon les vrais temps de conduite entre les rues.
 • Guidage plus précis : flèche peinte sur la chaussée avant chaque virage, grands ronds-points en deux temps, recalcul plus rapide et dans le sens où vous roulez.
-• Partez en un geste vers vos lieux et vos destinations récentes.
+• Partez en un geste vers vos lieux et vos destinations récentes, même quand le GPS est encore approximatif.
+• En sous-sol, sans GPS, votre voiture est notée au dernier point connu, et l’app vous le dit.
 • Heure d’arrivée : choisissez-la, et toutes les règles s’affichent pour cette heure-là.
 • À Paris : noms de rue officiels, tarifs des deux zones et estimation plus régulière d’une heure à l’autre. Garé gratuitement, « Me prévenir » vous rappelle quand la rue redevient payante.
 • Grands caractères et mode sombre mieux pris en charge.

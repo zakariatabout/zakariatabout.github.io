@@ -86,9 +86,45 @@ class LocationSample {
 }
 
 abstract interface class LocationService {
+  /// Première mesure que rend le téléphone, bonne ou mauvaise.
   Future<LocationResult> current();
   Stream<LocationSample> watch();
   Future<bool> openSettings();
+}
+
+/// La première mesure précise ; à défaut, la meilleure de quelques-unes.
+///
+/// Un téléphone qui se réveille rend d'abord ce qu'il sait : la borne Wi-Fi, à
+/// 65 m près, ou l'antenne, à un kilomètre. Le GPS suit en quelques secondes.
+Future<LocationResult> locatePrecisely(
+  LocationService service, {
+  int attempts = 5,
+  Duration pause = const Duration(milliseconds: 600),
+  Duration patience = const Duration(seconds: 5),
+}) async {
+  final waited = Stopwatch()..start();
+  var best = await service.current();
+  for (var attempt = 1; attempt < attempts; attempt++) {
+    final sample = best.sample;
+    if (sample == null || sample.isUsable(DateTime.now())) break;
+    await Future<void>.delayed(pause);
+    final left = patience - waited.elapsed;
+    if (left <= Duration.zero) break;
+    final LocationResult next;
+    try {
+      next = await service.current().timeout(left);
+    } on TimeoutException {
+      // Sans signal, le téléphone peut mettre longtemps à répondre : ce qu'on
+      // sait déjà n'attend pas.
+      break;
+    }
+    if (next.sample case final other?
+        when other.isUsable(DateTime.now()) ||
+            other.accuracyMeters < sample.accuracyMeters) {
+      best = next;
+    }
+  }
+  return best;
 }
 
 /// Position lisible sans rien demander à l'utilisateur.

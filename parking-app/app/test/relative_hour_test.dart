@@ -29,7 +29,7 @@ void main() {
     expect(formatRelativeHour(DateTime(2026, 12, 23), tuesday), 'minuit');
     expect(
       formatRelativeHour(DateTime(2026, 12, 23), tuesday, sameDayPrefix: 'à '),
-      'minuit',
+      'à minuit',
     );
     expect(
       formatRelativeHour(DateTime(2026, 12, 23, 0, 30), tuesday),

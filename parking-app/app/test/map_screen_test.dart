@@ -27,34 +27,41 @@ import 'support/speech.dart';
 const position = LatLng(48.8566, 2.3522);
 
 class _FakeLocationService implements LocationService {
-  _FakeLocationService({List<LocationResult>? results})
-    : _results =
-          results ??
-          [
-            LocationResult.success(
-              LocationSample(
-                position: position,
-                timestamp: DateTime.now(),
-                accuracyMeters: 5,
-              ),
-            ),
-          ];
+  _FakeLocationService({
+    List<LocationResult>? results,
+    this.samples = const Stream.empty(),
+    this.goesSilent = false,
+  }) : _results =
+           results ??
+           [
+             LocationResult.success(
+               LocationSample(
+                 position: position,
+                 timestamp: DateTime.now(),
+                 accuracyMeters: 5,
+               ),
+             ),
+           ];
 
   final List<LocationResult> _results;
+  final Stream<LocationSample> samples;
+
+  /// Une fois ses réponses données, le téléphone ne répond plus.
+  final bool goesSilent;
   var _currentCalls = 0;
 
   @override
   Future<LocationResult> current() async {
-    final index = _currentCalls.clamp(0, _results.length - 1);
-    _currentCalls++;
-    return _results[index];
+    final call = _currentCalls++;
+    if (call >= _results.length && goesSilent) return Completer<Never>().future;
+    return _results[call.clamp(0, _results.length - 1)];
   }
 
   @override
   Future<bool> openSettings() async => true;
 
   @override
-  Stream<LocationSample> watch() => const Stream.empty();
+  Stream<LocationSample> watch() => samples;
 }
 
 class _FakeSessionStore implements ParkingSessionStore {
@@ -508,35 +515,231 @@ void main() {
     await tester.pump();
   });
 
-  testWidgets('un GPS imprécis bloque le démarrage du guidage', (tester) async {
-    final controller = await _readyController();
-    addTearDown(controller.dispose);
-    final store = _FakeSessionStore(null);
-    final location = _FakeLocationService(
-      results: [
+  group('GPS imprécis', () {
+    LocationResult within(double meters, {Duration age = Duration.zero}) =>
         LocationResult.success(
           LocationSample(
             position: position,
-            timestamp: DateTime.now(),
-            accuracyMeters: 90,
+            timestamp: DateTime.now().subtract(age),
+            accuracyMeters: meters,
           ),
+        );
+
+    Future<(ParkingMapController, _FakeSessionStore)> pumpWith(
+      WidgetTester tester,
+      List<LocationResult> results, {
+      Stream<LocationSample> samples = const Stream.empty(),
+      bool goesSilent = false,
+    }) async {
+      final controller = await _readyController();
+      addTearDown(controller.dispose);
+      final store = _FakeSessionStore(null);
+      await _pumpMap(
+        tester,
+        controller: controller,
+        store: store,
+        locationService: _FakeLocationService(
+          results: results,
+          samples: samples,
+          goesSilent: goesSilent,
         ),
-      ],
-    );
-    await _pumpMap(
+      );
+      return (controller, store);
+    }
+
+    Future<void> leave(WidgetTester tester) async {
+      await tester.ensureVisible(find.text('Démarrer avec le GPS'));
+      await tester.tap(find.text('Démarrer avec le GPS'));
+      await tester.pump();
+    }
+
+    /// Le temps des nouvelles tentatives.
+    Future<void> insist(WidgetTester tester) async {
+      for (var attempt = 0; attempt < 4; attempt++) {
+        await tester.pump(const Duration(milliseconds: 600));
+      }
+      await tester.pump();
+    }
+
+    final rough = find.text('GPS imprécis : le trajet se corrige en roulant');
+
+    testWidgets('on attend mieux, puis on part en le disant', (tester) async {
+      final (controller, _) = await pumpWith(tester, [within(90)]);
+      await leave(tester);
+      expect(controller.state.phase, ParkingMapPhase.preview);
+      expect(find.text('Départ imminent…'), findsOneWidget);
+
+      await insist(tester);
+      expect(controller.state.phase, ParkingMapPhase.guiding);
+      expect(rough, findsOneWidget);
+      expect(find.text('–'), findsOneWidget, reason: 'vitesse inconnue');
+    });
+
+    testWidgets('il se précise à temps : rien à signaler', (tester) async {
+      final (controller, _) = await pumpWith(tester, [within(90), within(8)]);
+      await leave(tester);
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump();
+      expect(controller.state.phase, ParkingMapPhase.guiding);
+      expect(rough, findsNothing);
+    });
+
+    testWidgets('on peut renoncer pendant qu’il cherche', (tester) async {
+      final (controller, _) = await pumpWith(tester, [within(90)]);
+      await leave(tester);
+      await tester.tap(find.byTooltip('Ne pas partir tout de suite'));
+      await insist(tester);
+      expect(controller.state.phase, ParkingMapPhase.preview);
+      expect(find.text('Démarrer avec le GPS'), findsOneWidget);
+    });
+
+    testWidgets('à 5 km près, on ne part pas et on dit pourquoi', (
       tester,
-      controller: controller,
-      store: store,
-      locationService: location,
-    );
+    ) async {
+      final (controller, _) = await pumpWith(tester, [within(5000)]);
+      await leave(tester);
+      await insist(tester);
+      expect(controller.state.phase, ParkingMapPhase.preview);
+      expect(
+        find.textContaining('Position connue à 5 km près seulement'),
+        findsOneWidget,
+      );
+    });
 
-    await tester.ensureVisible(find.text('Démarrer avec le GPS'));
-    await tester.tap(find.text('Démarrer avec le GPS'));
-    await tester.pump();
+    testWidgets('« Place trouvée » : la voiture est notée, l’écart est dit', (
+      tester,
+    ) async {
+      final (controller, store) = await pumpWith(tester, [
+        within(5),
+        within(90),
+      ]);
+      await leave(tester);
+      expect(controller.state.phase, ParkingMapPhase.guiding);
+      await tester.ensureVisible(find.text('Place trouvée'));
+      await tester.tap(find.text('Place trouvée'));
+      await tester.pump();
+      expect(controller.state.phase, ParkingMapPhase.guiding);
+      await insist(tester);
+      await tester.tap(find.text('Sur cet appareil'));
+      await tester.pump();
+      await tester.pump();
+      expect(store.session?.position, position);
+      expect(find.textContaining('Voiture notée à 90 m près'), findsOneWidget);
+    });
 
-    expect(controller.state.phase, ParkingMapPhase.preview);
-    expect(find.textContaining('Précision GPS insuffisante'), findsOneWidget);
-    expect(store.session, isNull);
+    testWidgets('une seconde mesure qui tarde ne retient pas le départ', (
+      tester,
+    ) async {
+      final (controller, _) = await pumpWith(tester, [
+        within(90),
+      ], goesSilent: true);
+      await leave(tester);
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump(const Duration(seconds: 4));
+      expect(controller.state.phase, ParkingMapPhase.preview);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(controller.state.phase, ParkingMapPhase.guiding);
+    });
+
+    group('sous terre', () {
+      const entrance = LatLng(48.8602, 2.3488);
+      LocationSample lastPoint(Duration age) => LocationSample(
+        position: entrance,
+        timestamp: DateTime.now().subtract(age),
+        accuracyMeters: 6,
+      );
+      LocationResult at(LatLng place, double meters) => LocationResult.success(
+        LocationSample(
+          position: place,
+          timestamp: DateTime.now(),
+          accuracyMeters: meters,
+        ),
+      );
+
+      Future<ParkedSession?> parkAfter(
+        WidgetTester tester,
+        LocationSample last, {
+        LocationResult? then,
+        Duration silence = Duration.zero,
+      }) async {
+        final samples = StreamController<LocationSample>();
+        addTearDown(samples.close);
+        final (_, store) = await pumpWith(
+          tester,
+          [within(5), ?then],
+          samples: samples.stream,
+          goesSilent: then == null,
+        );
+        await leave(tester);
+        await tester.pump();
+        samples.add(last);
+        await tester.pump();
+        await tester.runAsync(() => Future<void>.delayed(silence));
+        await tester.ensureVisible(find.text('Place trouvée'));
+        await tester.tap(find.text('Place trouvée'));
+        // Jamais plus de trois secondes d'attente.
+        await tester.pump(const Duration(seconds: 3));
+        await tester.pump();
+        await tester.tap(find.text('Sur cet appareil'));
+        await tester.pump();
+        await tester.pump();
+        return store.session;
+      }
+
+      testWidgets('la voiture est notée là où le signal s’est arrêté', (
+        tester,
+      ) async {
+        final session = await parkAfter(
+          tester,
+          lastPoint(const Duration(milliseconds: 19500)),
+          silence: const Duration(milliseconds: 600),
+        );
+        expect(session?.position, entrance);
+        expect(find.textContaining('au dernier point connu'), findsOneWidget);
+      });
+
+      testWidgets('une mesure vague tout près confirme ce point', (
+        tester,
+      ) async {
+        final session = await parkAfter(
+          tester,
+          lastPoint(const Duration(seconds: 8)),
+          then: at(const LatLng(48.8608, 2.3490), 120),
+        );
+        expect(session?.position, entrance);
+        expect(find.textContaining('Voiture notée'), findsNothing);
+      });
+
+      testWidgets('une mesure vague plus loin le remplace, et on le dit', (
+        tester,
+      ) async {
+        const beyond = LatLng(48.8690, 2.3488);
+        final session = await parkAfter(
+          tester,
+          lastPoint(const Duration(seconds: 8)),
+          then: at(beyond, 120),
+        );
+        expect(session?.position, beyond);
+        expect(find.textContaining('notée à 120 m près'), findsOneWidget);
+      });
+    });
+
+    testWidgets('« Place trouvée » à 400 m près : le guidage continue', (
+      tester,
+    ) async {
+      final (controller, store) = await pumpWith(tester, [
+        within(5),
+        within(400),
+      ]);
+      await leave(tester);
+      await tester.ensureVisible(find.text('Place trouvée'));
+      await tester.tap(find.text('Place trouvée'));
+      await insist(tester);
+      expect(controller.state.phase, ParkingMapPhase.guiding);
+      expect(find.textContaining('trop peu pour noter'), findsOneWidget);
+      expect(store.session, isNull);
+    });
   });
 
   testWidgets('annuler le consentement conserve le guidage sans partage', (
@@ -747,9 +950,12 @@ void main() {
 
     await tester.ensureVisible(find.text('Place trouvée'));
     await tester.tap(find.text('Place trouvée'));
-    await tester.pump();
+    for (var attempt = 0; attempt < 5; attempt++) {
+      await tester.pump(const Duration(milliseconds: 600));
+    }
 
     expect(find.text('Mémoriser votre stationnement'), findsNothing);
+    expect(find.textContaining('Position GPS trop ancienne'), findsOneWidget);
     expect(controller.state.phase, ParkingMapPhase.guiding);
     expect(store.session, isNull);
   });

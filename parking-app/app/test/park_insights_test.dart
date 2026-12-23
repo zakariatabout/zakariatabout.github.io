@@ -262,7 +262,10 @@ void main() {
       );
 
       expect(find.text('Stationnement en voirie · zone 1'), findsOneWidget);
-      expect(find.text('Payant en ce moment, jusqu’à 20 h.'), findsOneWidget);
+      expect(
+        find.text('Payant en ce moment, jusqu’à 20\u00A0h.'),
+        findsOneWidget,
+      );
       expect(find.text('12 €'), findsOneWidget); // 2 h
       expect(find.text('75 €'), findsOneWidget); // 6 h
       expect(find.text('11C'), findsOneWidget);
@@ -350,7 +353,9 @@ void main() {
         now: DateTime(2026, 11, 15, 11),
       );
       expect(
-        find.text('Gratuit en ce moment. Payant à partir de demain 9 h.'),
+        find.text(
+          'Gratuit en ce moment. Payant à partir de demain\u00A09\u00A0h.',
+        ),
         findsOneWidget,
       );
       expect(find.text('gratuit'), findsNWidgets(5));
@@ -374,7 +379,9 @@ void main() {
         ),
       );
       expect(
-        find.text('À votre arrivée, 22 h : gratuit jusqu’à demain 9 h.'),
+        find.text(
+          'À votre arrivée, 22 h : gratuit jusqu’à demain\u00A09\u00A0h.',
+        ),
         findsOneWidget,
       );
       expect(
@@ -383,6 +390,35 @@ void main() {
       );
       expect(find.text('gratuit'), findsNWidgets(5));
       expect(find.textContaining('maintenant'), findsNothing);
+    });
+
+    testWidgets('arrivée à minuit : la phrase reste du français', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        _host(
+          ParkInsightSheet(
+            section: InsightSection.tariff,
+            insights: const CityInsights(tariff: _zone1),
+            destination: _destination,
+            nowParis: DateTime(2026, 11, 13, 22),
+            arrivalParis: DateTime(2026, 11, 14),
+          ),
+        ),
+      );
+      expect(
+        find.text(
+          'À votre arrivée, minuit : gratuit jusqu’à demain\u00A09\u00A0h.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Si vous vous garez à minuit (voiture, tarif visiteur)'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('travaux, marchés et restrictions se lisent', (tester) async {

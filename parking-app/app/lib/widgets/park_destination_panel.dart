@@ -41,6 +41,7 @@ class ParkDestinationPanel extends StatefulWidget {
     required this.onRetry,
     this.onPickArrival,
     this.onDemo,
+    this.isLeaving = false,
     this.onStay,
     this.vehicle = TariffVehicle.car,
     this.hasDisabledPermit = false,
@@ -73,8 +74,10 @@ class ParkDestinationPanel extends StatefulWidget {
   final VoidCallback? onPickArrival;
   final VoidCallback? onDemo;
 
-  /// Départ déjà demandé, dès que les rues seront connues : y renoncer. Null
-  /// sinon.
+  /// Départ demandé : on attend les rues, la position ou l'itinéraire.
+  final bool isLeaving;
+
+  /// Y renoncer ; null une fois l'itinéraire demandé.
   final VoidCallback? onStay;
 
   final TariffVehicle vehicle;
@@ -414,7 +417,7 @@ class _ParkDestinationPanelState extends State<ParkDestinationPanel> {
 
   Widget _footer(BuildContext context) {
     final isBusy = _state.routing;
-    if (widget.onStay case final onStay?) {
+    if (widget.isLeaving) {
       return Row(
         children: [
           Expanded(
@@ -428,7 +431,7 @@ class _ParkDestinationPanelState extends State<ParkDestinationPanel> {
           ),
           const SizedBox(width: ParkRadarSpacing.xs),
           IconButton.outlined(
-            onPressed: onStay,
+            onPressed: widget.onStay,
             tooltip: 'Ne pas partir tout de suite',
             icon: const Icon(Icons.close),
           ),
@@ -577,11 +580,14 @@ class _PrimaryButton extends StatelessWidget {
               ),
             )
           : Icon(icon),
-      label: Text(
-        ParkRadarBreakpoints.usesLargeText(context) ? shortLabel : label,
-        semanticsLabel: label,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
+      // Un peu plus petit plutôt que coupé.
+      label: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          ParkRadarBreakpoints.usesLargeText(context) ? shortLabel : label,
+          semanticsLabel: label,
+          maxLines: 1,
+        ),
       ),
     ),
   );

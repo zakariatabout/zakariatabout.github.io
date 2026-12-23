@@ -16,9 +16,9 @@ String formatClock(DateTime moment) =>
 String formatHour(DateTime moment) =>
     moment.minute == 0 ? '${moment.hour} h' : formatClock(moment);
 
-/// « 20 h », « minuit », « demain 9 h », « lundi 9 h ». Le jour même, l'heure
-/// seule suffit ; [sameDayPrefix] permet d'écrire « aujourd’hui 7 h » quand la
-/// phrase l'exige.
+/// « 20 h », « minuit », « demain 9 h », « lundi 9 h ». Le jour même, minuit
+/// compris, l'heure seule suffit ; [sameDayPrefix] permet d'écrire « à 7 h » ou
+/// « aujourd’hui 7 h » quand la phrase l'exige.
 ///
 /// [now] est l'heure qu'il est pour qui lit la phrase ; [moment] et [now] sont
 /// deux heures murales du même lieu.
@@ -33,7 +33,9 @@ String formatRelativeHour(
     moment.month,
     moment.day,
   ).difference(DateTime.utc(now.year, now.month, now.day)).inDays;
-  if (days == 1 && moment.hour == 0 && moment.minute == 0) return 'minuit';
+  if (days == 1 && moment.hour == 0 && moment.minute == 0) {
+    return '${sameDayPrefix}minuit';
+  }
   final prefix = switch (days) {
     0 => sameDayPrefix,
     1 => 'demain ',

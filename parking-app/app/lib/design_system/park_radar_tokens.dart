@@ -505,6 +505,18 @@ abstract final class ParkRadarNav {
     Radius.circular(22),
   );
 
+  /// Avis sur le GPS, sous le bandeau : fond, accent, texte.
+  static const (Color, Color, Color) gpsLost = (
+    Color(0xFF3D1412),
+    Color(0xFFF97066),
+    Color(0xFFFFD9D4),
+  );
+  static const (Color, Color, Color) gpsRough = (
+    Color(0xFF3A2A08),
+    Color(0xFFFBBF24),
+    Color(0xFFFEF3C7),
+  );
+
   /// Flèche de manœuvre du bandeau.
   static const double arrowSize = 64;
 

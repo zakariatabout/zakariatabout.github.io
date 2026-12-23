@@ -15,6 +15,7 @@ class ParkMapFab extends StatelessWidget {
     this.onPressed,
     this.active = false,
     this.opaque = false,
+    this.isBusy = false,
   });
 
   /// Passe un [Icon] (ou un AnimatedSwitcher d'icônes).
@@ -27,6 +28,9 @@ class ParkMapFab extends StatelessWidget {
 
   /// Mode conduite : surface 100 % opaque, le contraste prime.
   final bool opaque;
+
+  /// La demande est partie, on attend la réponse.
+  final bool isBusy;
 
   @override
   Widget build(BuildContext context) {
@@ -54,7 +58,7 @@ class ParkMapFab extends StatelessWidget {
         shadowColor: Colors.black38,
         clipBehavior: Clip.antiAlias,
         child: IconButton(
-          onPressed: onPressed,
+          onPressed: isBusy ? null : onPressed,
           tooltip: tooltip,
           color: foreground,
           iconSize: ParkRadarSizes.icon,
@@ -62,7 +66,15 @@ class ParkMapFab extends StatelessWidget {
             width: ParkRadarSizes.mapFab,
             height: ParkRadarSizes.mapFab,
           ),
-          icon: icon,
+          icon: isBusy
+              ? SizedBox.square(
+                  dimension: 20,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.5,
+                    color: foreground,
+                  ),
+                )
+              : icon,
         ),
       ),
     );

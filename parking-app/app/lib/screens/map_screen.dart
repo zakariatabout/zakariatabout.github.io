@@ -21,7 +21,6 @@ import '../map/place_layers.dart';
 import '../map/scene_layers.dart';
 import '../map/vector_base_map.dart';
 import '../models/city_insights.dart';
-import '../models/course.dart';
 import '../models/saved_place.dart';
 import '../navigation/maneuver.dart';
 import '../navigation/nav_pose_animator.dart';
@@ -147,7 +146,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   final _mapController = MapController();
   late final MapCameraAnimator _camera;
   final _searchController = TextEditingController();
-  final _searchFocusNode = FocusNode();
+  late final _searchFocusNode = FocusNode()..addListener(_onSearchFocusChanged);
 
   /// Carte « Places » : filtre choisi.
   CurbSpotFilter _spotFilter = CurbSpotFilter.all;
@@ -156,8 +155,9 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   /// pour lui. Repart de zéro à chaque destination.
   PlaceLens? _lens;
 
-  /// Fiche déployée, ou baissée pour voir la carte.
-  bool _sheetExpanded = true;
+  /// Place laissée à la fiche, sur un téléphone.
+  ParkSheetExtent _sheetExtent = ParkSheetExtent.half;
+  final _panelKey = GlobalKey<ParkResponsiveMapPanelState>();
   final _sheetKey = GlobalKey();
   final _searchFieldKey = GlobalKey();
   final _legendKey = GlobalKey();
@@ -234,7 +234,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   late final VoiceGuidanceService _voiceGuidance;
   bool _voiceMuted = false;
   bool _cameraFollowing = true;
-  bool _gpsLost = false;
+  GpsSignal _gps = GpsSignal.good;
 
   // ── Conduite ─────────────────────────────────────────────────────────────
   /// Lisse la pose du véhicule entre deux mesures GPS (flèche + caméra).
@@ -504,7 +504,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
           next.destination != null && next.parkedPosition != null;
       // Nouveau lieu : la fiche se rouvre, l'app rechoisit quoi montrer.
       _lens = null;
-      _sheetExpanded = true;
+      _sheetExtent = ParkSheetExtent.half;
       _mapMovedByUser = false;
       _framedFor = null;
       _searchHere = null;
@@ -521,7 +521,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       // Fin du trajet : la carte revient à ce que la fiche propose.
       _mapMovedByUser = false;
       _framedFor = null;
-      _sheetExpanded = true;
+      _sheetExtent = ParkSheetExtent.half;
     }
     if (previous.destination != next.destination && next.destination != null) {
       _afterMapReady(() {
@@ -593,15 +593,18 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       return await load();
     } finally {
       _startingTrip = false;
+      if (mounted) setState(() {});
     }
   }
 
   /// Effets de bord d'entrée en conduite : écran maintenu allumé, caméra
-  /// asservie.
-  void _enterGuidanceSideEffects() {
+  /// asservie. [from] : mesure d'où l'on part.
+  void _enterGuidanceSideEffects({LocationSample? from}) {
     _cameraFollowing = true;
     _overview = false;
-    _gpsLost = false;
+    _gps = from == null || from.isUsable(DateTime.now())
+        ? GpsSignal.good
+        : GpsSignal.rough;
     _gpsRetryDelaySeconds = 3;
     // Un navigateur peut refuser (batterie faible, page masquée).
     WakelockPlus.enable().ignore();
@@ -610,7 +613,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   void _exitGuidanceSideEffects() {
     _gpsRetryTimer?.cancel();
     _gpsSilenceTimer?.cancel();
-    _gpsLost = false;
+    _gps = GpsSignal.good;
+    _awaitedOrigin = null;
     _lastSample = null;
     _speedReader = SpeedReader();
     _simulating = false;
@@ -851,13 +855,15 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     return _rectOf(key)?.bottom;
   }
 
-  /// Hauteur d'écran prise par la fiche, marge du bas comprise.
+  /// Hauteur d'écran prise par la fiche, marge du bas comprise, une fois
+  /// arrivée à son cran.
   double get _sheetHeight {
     final sheet = _sheetKey.currentContext?.findRenderObject();
     if (sheet is! RenderBox || !sheet.hasSize) return _viewportHeight * 0.5;
     final screen = context.findRenderObject()! as RenderBox;
     return screen.size.height -
-        sheet.localToGlobal(Offset.zero, ancestor: screen).dy;
+        sheet.localToGlobal(Offset.zero, ancestor: screen).dy +
+        (_panelKey.currentState?.remainingTravel ?? 0);
   }
 
   /// Au-dessus de la fiche : l'attribution, et la moitié d'un repère.
@@ -1074,7 +1080,9 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     setState(() {
       _departure = null;
       _lens = lens;
-      _sheetExpanded = true;
+      if (_sheetExtent == ParkSheetExtent.low) {
+        _sheetExtent = ParkSheetExtent.half;
+      }
       _mapMovedByUser = false;
       _framedFor = null;
     });
@@ -1100,8 +1108,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         : null;
     final changesOffer = (here == null) != (_searchHere == null);
     _searchHere = here;
-    if (_sheetExpanded || changesOffer) {
-      setState(() => _sheetExpanded = false);
+    if (_sheetExtent != ParkSheetExtent.low || changesOffer) {
+      setState(() => _sheetExtent = ParkSheetExtent.low);
     }
   }
 
@@ -1345,57 +1353,88 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     return true;
   }
 
-  /// Sens dans lequel on roulait à la dernière position demandée : on peut
-  /// lancer le guidage en route.
-  Course? _departureCourse;
+  /// Au-delà, le dernier point du trajet ne dit plus où est la voiture.
+  static const _lastPointLife = Duration(minutes: 10);
 
-  Future<LatLng?> _requestCurrentLocation({bool moveCamera = false}) async {
-    late final LocationResult result;
+  /// Vrai pendant qu'on cherche où est le téléphone, sans vouloir partir.
+  bool _isLocating = false;
+
+  /// Où est le téléphone, assez précisément pour [use] ; `null` sinon, une
+  /// fois dit pourquoi.
+  Future<LocationSample?> _locate(_LocationUse use) async {
+    if (use == _LocationUse.leave) return _measure(use);
+    setState(() => _isLocating = true);
+    final sample = await _measure(use);
+    if (mounted) setState(() => _isLocating = false);
+    return sample;
+  }
+
+  Future<LocationSample?> _measure(_LocationUse use) async {
+    final LocationResult result;
     try {
-      result = await _locationService.current();
+      result = await locatePrecisely(_locationService);
     } catch (_) {
       if (mounted) _showSnack('Position indisponible pour le moment.');
       return null;
     }
     if (!mounted) return null;
     final sample = result.sample;
-    if (sample != null) {
-      if (!sample.isUsable(DateTime.now())) {
-        _showSnack(
-          'Précision GPS insuffisante (±${sample.accuracyMeters.round()} m). '
-          'Réessayez à ciel ouvert.',
-        );
-        return null;
-      }
-      _departureCourse = sample.course;
-      _controller.updateUserPosition(sample.position);
-      if (moveCamera && _mapReady) {
-        _camera.animateTo(center: sample.position, zoom: 17);
-      }
-      return sample.position;
+    if (sample == null) {
+      final canOpenSettings =
+          result.failure == LocationFailure.servicesDisabled ||
+          result.failure == LocationFailure.permissionDeniedForever;
+      _showSnack(
+        result.userMessage,
+        actionLabel: canOpenSettings ? 'Réglages' : null,
+        onAction: canOpenSettings ? _locationService.openSettings : null,
+      );
+      return null;
     }
+    final now = DateTime.now();
+    final error = _formatError(sample.accuracyMeters);
+    if (!sample.isUsable(
+      now,
+      maxAge: use.maxAge,
+      maxAccuracyMeters: use.maxAccuracyMeters,
+    )) {
+      _showSnack(
+        now.difference(sample.timestamp) > use.maxAge
+            ? 'Position GPS trop ancienne. Réessayez dans un instant.'
+            : sample.accuracyMeters > _LocationUse.look.maxAccuracyMeters
+            ? 'Position connue à $error près seulement. Vérifiez que la '
+                  'position exacte est autorisée.'
+            : sample.accuracyMeters > use.maxAccuracyMeters
+            ? 'Position connue à $error près : trop peu pour noter la '
+                  'voiture. Réessayez à ciel ouvert.'
+            : 'Position indisponible pour le moment.',
+      );
+      return null;
+    }
+    if (use == _LocationUse.look && !sample.isUsable(now)) {
+      _showSnack('Votre position est connue à $error près.');
+    }
+    _controller.updateUserPosition(sample.position);
+    return sample;
+  }
 
-    final canOpenSettings =
-        result.failure == LocationFailure.servicesDisabled ||
-        result.failure == LocationFailure.permissionDeniedForever;
-    _showSnack(
-      result.userMessage,
-      actionLabel: canOpenSettings ? 'Réglages' : null,
-      onAction: canOpenSettings ? _locationService.openSettings : null,
-    );
-    return null;
+  Future<void> _showMyPosition() async {
+    final sample = await _locate(_LocationUse.look);
+    if (sample == null || !mounted || !_mapReady) return;
+    _camera.animateTo(center: sample.position, zoom: 17);
   }
 
   /// Montre le trajet : la fiche se baisse pour lui laisser la carte.
   Future<void> _previewRoute() async {
     setState(() {
-      _sheetExpanded = false;
+      _sheetExtent = ParkSheetExtent.low;
       _mapMovedByUser = false;
     });
     final isShown = await _controller.previewRoute(
       origin: _controller.state.userPosition,
     );
-    if (!isShown && mounted) setState(() => _sheetExpanded = true);
+    if (!isShown && mounted) {
+      setState(() => _sheetExtent = ParkSheetExtent.half);
+    }
   }
 
   /// La fiche a fini de se baisser ou de se déployer : la carte profite de la
@@ -1411,22 +1450,43 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     _frameResults(state);
   }
 
-  /// [from] : position déjà demandée, au moment du toucher.
-  Future<void> _startGuidance({Future<LatLng?>? from}) async {
-    // Une vraie navigation part toujours d'une mesure GPS fraîche. La
-    // destination n'est jamais utilisée comme origine de secours.
+  /// Position qu'un départ attend.
+  Future<LocationSample?>? _awaitedOrigin;
+
+  /// Vrai du toucher de « Y aller » jusqu'au guidage.
+  bool get _isLeaving =>
+      _departure != null || _awaitedOrigin != null || _startingTrip;
+
+  /// D'où partir ; `null` si on ne le sait pas, si l'on y renonce ou si l'on
+  /// change de destination entre-temps. [asked] : position déjà demandée, au
+  /// moment du toucher.
+  Future<LocationSample?> _originOfTrip(Future<LocationSample?>? asked) async {
+    final destination = _controller.state.destination;
+    final request = asked ?? _locate(_LocationUse.leave);
+    setState(() {
+      _awaitedOrigin = request;
+    });
+    final origin = await request;
+    if (!mounted || !identical(_awaitedOrigin, request)) return null;
+    setState(() => _awaitedOrigin = null);
+    return _controller.state.destination == destination ? origin : null;
+  }
+
+  /// La destination n'est jamais prise pour point de départ : sans position,
+  /// pas de guidage.
+  Future<void> _startGuidance({Future<LocationSample?>? from}) async {
     _voiceGuidance.engine.prepare();
-    final origin = await (from ?? _requestCurrentLocation());
+    final origin = await _originOfTrip(from);
     if (origin == null || !mounted) return;
     final started = await _startTrip(
-      () => _controller.startGuidance(origin, course: _departureCourse),
+      () => _controller.startGuidance(origin.position, course: origin.course),
     );
     if (!started || !mounted) return;
     Haptics.medium();
     _releaseForNewTrip();
-    _enterGuidanceSideEffects();
+    _enterGuidanceSideEffects(from: origin);
     _capturePendingSearch();
-    _placeVehicleAtStart(origin);
+    _placeVehicleAtStart(origin.position);
     await _startPositionTracking();
   }
 
@@ -1454,7 +1514,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     _voiceGuidance.engine.prepare();
     final selection = _goToSavedPlace(place);
     // La position se cherche pendant que les rues se chargent.
-    final departure = _Departure(place.position, _requestCurrentLocation());
+    final departure = _Departure(place.position, _locate(_LocationUse.leave));
     setState(() => _departure = departure);
     unawaited(
       departure.origin.then((origin) {
@@ -1474,7 +1534,10 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   }
 
   /// Renonce au départ : la fiche reste ouverte.
-  void _stay() => setState(() => _departure = null);
+  void _stay() => setState(() {
+    _departure = null;
+    _awaitedOrigin = null;
+  });
 
   void _leaveIfReady(ParkingMapState state) {
     final departure = _departure;
@@ -1542,29 +1605,24 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     LatLng target,
     String label, {
     bool demo = false,
-    Future<LatLng?>? from,
+    Future<LocationSample?>? from,
   }) async {
     _voiceGuidance.engine.prepare();
-    final LatLng? origin;
-    if (demo) {
-      final state = _controller.state;
-      origin =
-          state.userPosition ??
-          LatLng(target.latitude - 0.0062, target.longitude - 0.0084);
-    } else {
-      origin = await (from ?? _requestCurrentLocation());
-    }
-    if (origin == null || !mounted) return;
+    final measured = demo ? null : await _originOfTrip(from);
+    if ((measured == null && !demo) || !mounted) return;
+    final origin =
+        measured?.position ??
+        _controller.state.userPosition ??
+        LatLng(target.latitude - 0.0062, target.longitude - 0.0084);
     final wasGuiding = _controller.state.phase == ParkingMapPhase.guiding;
     final wasSimulating = _simulating;
     _simulating = demo;
-    final start = origin;
     final started = await _startTrip(
       () => _controller.startDirectGuidance(
-        start,
+        origin,
         target,
         label: label,
-        course: demo ? null : _departureCourse,
+        course: measured?.course,
       ),
     );
     if (!mounted) return;
@@ -1573,7 +1631,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       return;
     }
     Haptics.medium();
-    _enterGuidanceSideEffects();
+    _enterGuidanceSideEffects(from: measured);
     _controller.updateUserPosition(origin);
     _placeVehicleAtStart(origin);
     await _startPositionTracking();
@@ -1650,9 +1708,9 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
           return;
         }
         if (!sample.isUsable(DateTime.now(), maxAccuracyMeters: 60)) return;
-        if (_gpsLost) {
+        if (_gps != GpsSignal.good) {
           _gpsRetryTimer?.cancel();
-          _gpsLost = false;
+          _gps = GpsSignal.good;
           _gpsRetryDelaySeconds = 3;
         }
         final measured = _speedReader.read(sample);
@@ -1711,7 +1769,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
 
   /// Vitesse à afficher, `null` sans signal : la dernière connue serait fausse.
   double? get _shownSpeed =>
-      _gpsLost ? null : _lastSample?.speedMetersPerSecond ?? 0;
+      _gps == GpsSignal.good ? _lastSample?.speedMetersPerSecond ?? 0 : null;
 
   /// Cible de pose pour une nouvelle mesure GPS.
   ///
@@ -1837,8 +1895,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   void _handleGpsLoss(int generation) {
     if (!mounted || generation != _trackingGeneration) return;
     if (_controller.state.phase != ParkingMapPhase.guiding) return;
-    if (!_gpsLost) {
-      _gpsLost = true;
+    if (_gps != GpsSignal.lost) {
+      _gps = GpsSignal.lost;
       unawaited(_voiceGuidance.announceGpsLost());
       if (mounted) setState(() {});
     }
@@ -1887,6 +1945,42 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         : null;
   }
 
+  /// Où est la voiture qu'on vient de garer. Le GPS se tait en sous-sol : on
+  /// la note alors là où il s'est arrêté, l'entrée du parking le plus souvent.
+  Future<LocationSample?> _locateCar() async {
+    final last = _lastSample;
+    if (last == null ||
+        DateTime.now().difference(last.timestamp) > _lastPointLife) {
+      return _locate(_LocationUse.park);
+    }
+    setState(() => _isLocating = true);
+    LocationSample? now;
+    try {
+      const patience = Duration(seconds: 3);
+      final result = await locatePrecisely(
+        _locationService,
+        patience: patience,
+      ).timeout(patience);
+      now = result.sample;
+    } catch (_) {
+      // Pas de réponse à temps : reste le dernier point connu.
+    }
+    if (mounted) setState(() => _isLocating = false);
+    if (now == null ||
+        !now.isUsable(
+          DateTime.now(),
+          maxAge: _LocationUse.park.maxAge,
+          maxAccuracyMeters: _LocationUse.park.maxAccuracyMeters,
+        )) {
+      return last;
+    }
+    // Une mesure vague qui confirme le dernier point ne le remplace pas.
+    final isConfirming =
+        !now.isUsable(DateTime.now()) &&
+        _distance(now.position, last.position) < now.accuracyMeters + 100;
+    return isConfirming ? last : now;
+  }
+
   Future<void> _reportParked() async {
     if (_controller.state.phase != ParkingMapPhase.guiding) return;
     if (_simulating) {
@@ -1903,11 +1997,13 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final direct = _controller.state.isDirectGuidance;
     final garage = _garageEntered;
     // Le trajet vient de mesurer la voiture : inutile d'attendre encore.
-    final position =
-        garage?.position ??
-        _freshSample?.position ??
-        await _requestCurrentLocation();
-    if (position == null || !mounted) return;
+    final measured = garage == null ? _freshSample ?? await _locateCar() : null;
+    final position = garage?.position ?? measured?.position;
+    if (position == null ||
+        !mounted ||
+        _controller.state.phase != ParkingMapPhase.guiding) {
+      return;
+    }
     // Parking couvert ou adresse choisie : rien à partager avec la
     // communauté de la voirie, on mémorise seulement où est la voiture.
     final saveMode = direct
@@ -1977,6 +2073,18 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         state.parkedAt == parkedAt;
     if (share && isStillActive) {
       unawaited(_shareParkedAndConfirm(position, parkedAt, sessionGeneration));
+    }
+    if (measured == null) return;
+    if (parkedAt.difference(measured.timestamp) > _LocationUse.park.maxAge) {
+      _showSnack(
+        'Pas de GPS ici : voiture notée au dernier point connu. Un repère '
+        'aidera à la retrouver.',
+      );
+    } else if (measured.accuracyMeters > 45) {
+      _showSnack(
+        'Voiture notée à ${_formatError(measured.accuracyMeters)} près : '
+        'un repère aidera à la retrouver.',
+      );
     }
   }
 
@@ -2453,21 +2561,46 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     Future<bool> Function()? onAction,
   }) {
     if (!mounted) return;
-    // Le dernier message remplace le précédent : une confirmation ne doit
-    // pas attendre derrière une consigne déjà périmée.
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(message),
-          action: actionLabel == null || onAction == null
-              ? null
-              : SnackBarAction(
-                  label: actionLabel,
-                  onPressed: () => unawaited(onAction()),
-                ),
-        ),
-      );
+    // La fiche change souvent avec le message : on attend sa nouvelle taille.
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (!mounted) return;
+        // Le dernier message remplace le précédent : une confirmation ne doit
+        // pas attendre derrière une consigne déjà périmée.
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(message),
+              margin: _messageMargin(),
+              action: actionLabel == null || onAction == null
+                  ? null
+                  : SnackBarAction(
+                      label: actionLabel,
+                      onPressed: () => unawaited(onAction()),
+                    ),
+            ),
+          );
+      })
+      ..ensureVisualUpdate();
+  }
+
+  /// Un message se pose au-dessus de la fiche : il ne cache jamais le bouton
+  /// qu'on vise.
+  EdgeInsets _messageMargin() {
+    if (_sidePanelLayout) {
+      final free = _sceneInsets();
+      return EdgeInsets.fromLTRB(free.left, 0, free.right, 12);
+    }
+    final sheetTop = _bottomOf(_aboveSheetKey) ?? _viewportHeight;
+    final covered =
+        _viewportHeight - sheetTop - MediaQuery.paddingOf(context).bottom;
+    return EdgeInsets.fromLTRB(
+      12,
+      0,
+      12,
+      covered.clamp(12.0, _viewportHeight * 0.76),
+    );
   }
 
   /// La pastille d'attribution ouvre « À propos » : c'est là que figurent
@@ -3633,71 +3766,75 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                 44,
               )
             : const EdgeInsets.all(ParkRadarSpacing.sm),
-        child: Column(
-          key: _controlsKey,
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            if (!guiding) _buildCompass(),
-            if (!guiding)
-              ParkMapFab(
-                icon: const Icon(Icons.my_location),
-                tooltip: 'Afficher ma position',
-                onPressed: () =>
-                    unawaited(_requestCurrentLocation(moveCamera: true)),
-              )
-            else ...[
-              _guidanceFab(),
-              const SizedBox(height: ParkRadarSpacing.sm),
-              ParkSpeedometer(speedMetersPerSecond: _shownSpeed),
-            ],
-            if (showLegalToggle) ...[
-              const SizedBox(height: ParkRadarSpacing.sm),
-              Semantics(
-                selected: state.showLegalLayer,
-                child: ParkMapFab(
-                  icon: AnimatedSwitcher(
-                    duration: ParkRadarMotion.standard,
-                    switchInCurve: ParkRadarMotion.enter,
-                    switchOutCurve: ParkRadarMotion.exit,
-                    transitionBuilder: (child, animation) =>
-                        ScaleTransition(scale: animation, child: child),
-                    child: Icon(
-                      state.showLegalLayer
-                          ? Icons.local_parking
-                          : Icons.local_parking_outlined,
-                      key: ValueKey<bool>(state.showLegalLayer),
+        child: _FadeAway(
+          // La fiche agrandie passe devant les boutons.
+          isAway: !sidePanel && _sheetExtent == ParkSheetExtent.tall,
+          child: Column(
+            key: _controlsKey,
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              if (!guiding) _buildCompass(),
+              if (!guiding)
+                ParkMapFab(
+                  icon: const Icon(Icons.my_location),
+                  tooltip: 'Afficher ma position',
+                  isBusy: _isLocating,
+                  onPressed: () => unawaited(_showMyPosition()),
+                )
+              else ...[
+                _guidanceFab(),
+                const SizedBox(height: ParkRadarSpacing.sm),
+                ParkSpeedometer(speedMetersPerSecond: _shownSpeed),
+              ],
+              if (showLegalToggle) ...[
+                const SizedBox(height: ParkRadarSpacing.sm),
+                Semantics(
+                  selected: state.showLegalLayer,
+                  child: ParkMapFab(
+                    icon: AnimatedSwitcher(
+                      duration: ParkRadarMotion.standard,
+                      switchInCurve: ParkRadarMotion.enter,
+                      switchOutCurve: ParkRadarMotion.exit,
+                      transitionBuilder: (child, animation) =>
+                          ScaleTransition(scale: animation, child: child),
+                      child: Icon(
+                        state.showLegalLayer
+                            ? Icons.local_parking
+                            : Icons.local_parking_outlined,
+                        key: ValueKey<bool>(state.showLegalLayer),
+                      ),
                     ),
+                    tooltip: spotsAroundMe
+                        ? 'Voir les places autour de moi'
+                        : state.showLegalLayer
+                        ? 'Revenir à la fiche'
+                        : 'Afficher les places une par une',
+                    active: state.showLegalLayer,
+                    onPressed: spotsAroundMe
+                        ? () => unawaited(_goAroundMe(showsSpots: true))
+                        : _controller.toggleLegalLayer,
                   ),
-                  tooltip: spotsAroundMe
-                      ? 'Voir les places autour de moi'
-                      : state.showLegalLayer
-                      ? 'Revenir à la fiche'
-                      : 'Afficher les places une par une',
-                  active: state.showLegalLayer,
-                  onPressed: spotsAroundMe
-                      ? () => unawaited(_goAroundMe(showsSpots: true))
-                      : _controller.toggleLegalLayer,
                 ),
-              ),
+              ],
+              if (state.parkedPosition != null && !guiding) ...[
+                const SizedBox(height: ParkRadarSpacing.sm),
+                ParkMapFab(
+                  icon: const Icon(Icons.directions_car),
+                  tooltip: 'Retrouver ma voiture',
+                  onPressed: _findMyCar,
+                ),
+              ],
+              if (!guiding) ...[
+                const SizedBox(height: ParkRadarSpacing.sm),
+                ParkMapFab(
+                  icon: const Icon(Icons.tune),
+                  tooltip: 'Réglages',
+                  onPressed: () => unawaited(_openSettings()),
+                ),
+              ],
             ],
-            if (state.parkedPosition != null && !guiding) ...[
-              const SizedBox(height: ParkRadarSpacing.sm),
-              ParkMapFab(
-                icon: const Icon(Icons.directions_car),
-                tooltip: 'Retrouver ma voiture',
-                onPressed: _findMyCar,
-              ),
-            ],
-            if (!guiding) ...[
-              const SizedBox(height: ParkRadarSpacing.sm),
-              ParkMapFab(
-                icon: const Icon(Icons.tune),
-                tooltip: 'Réglages',
-                onPressed: () => unawaited(_openSettings()),
-              ),
-            ],
-          ],
+          ),
         ),
       ),
     );
@@ -3805,6 +3942,13 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
               isLoading: state.searching,
               suggestions: state.suggestions.isNotEmpty
                   ? _buildSuggestions(state)
+                  : _definingPlace != null && _searchController.text.isEmpty
+                  ? const _SearchNote(
+                      icon: Icons.touch_app_outlined,
+                      text:
+                          'Cherchez l’adresse, puis touchez-la : elle sera '
+                          'enregistrée sur cet appareil.',
+                    )
                   : _foundNothing(state)
                   ? const _SearchNote(
                       icon: Icons.search_off,
@@ -4071,7 +4215,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       hasArrived: _arrived,
       zoneLabel: _zoneLabel(state),
       rerouting: _rerouting,
-      gpsLost: _gpsLost,
+      gps: _gps,
       demo: _simulating,
     );
   }
@@ -4305,15 +4449,20 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       ),
       _ => ('welcome', _buildWelcomePanel()),
     };
-    // Conduite et voiture garée : tout doit rester sous les yeux.
-    final canLower = !guiding && panelKey != 'parked';
+    // Voiture garée : tout doit rester sous les yeux. En conduite, la fiche ne
+    // bouge pas du tout.
+    final canLower = panelKey != 'parked';
+    final isFixed =
+        guiding || (!canLower && _sheetExtent == ParkSheetExtent.low);
     return ParkResponsiveMapPanel(
+      key: _panelKey,
       sideAlignment: Alignment.centerRight,
       sheetKey: _sheetKey,
-      expanded: !canLower || _sheetExpanded,
-      onExpandedChanged: canLower
-          ? (expanded) => setState(() => _sheetExpanded = expanded)
-          : null,
+      extent: isFixed ? ParkSheetExtent.half : _sheetExtent,
+      canLower: canLower,
+      onExtentChanged: guiding
+          ? null
+          : (extent) => setState(() => _sheetExtent = extent),
       onSettled: _onSheetSettled,
       // Au ras de la feuille : le compteur de vitesse (en conduite) et
       // l'attribution, discrète mais toujours accessible.
@@ -4403,7 +4552,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       onDemo: AppConfig.simulationEnabled
           ? () => unawaited(_startDemo())
           : null,
-      onStay: _departure == null ? null : _stay,
+      isLeaving: _isLeaving,
+      onStay: _startingTrip ? null : _stay,
     );
   }
 
@@ -4569,7 +4719,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   ///
   /// [showsSpots] ouvre ensuite la carte « Places ».
   Future<void> _goAroundMe({bool showsSpots = false}) async {
-    final position = await _requestCurrentLocation();
+    final position = (await _locate(_LocationUse.look))?.position;
     if (position == null || !mounted) return;
     final area = WorldCityIndex.shared.areaOf(position);
     await _controller.selectDestination(
@@ -4671,11 +4821,16 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     setState(() => _definingPlace = kind);
     _searchController.clear();
     _searchFocusNode.requestFocus();
-    _showSnack(
-      kind == SavedPlaceKind.home
-          ? 'Cherchez l’adresse de votre domicile, puis touchez-la.'
-          : 'Cherchez l’adresse de votre travail, puis touchez-la.',
-    );
+  }
+
+  /// Le clavier refermé sans rien chercher : on renonce à définir le lieu.
+  void _onSearchFocusChanged() {
+    if (_definingPlace == null ||
+        _searchFocusNode.hasFocus ||
+        _searchController.text.isNotEmpty) {
+      return;
+    }
+    setState(() => _definingPlace = null);
   }
 
   void _toggleFavorite(ParkingMapState state) {
@@ -4743,7 +4898,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       caption: caption,
       primaryLabel: direct ? 'Je suis garé' : 'Place trouvée',
       primaryIcon: Icons.local_parking,
-      primaryBusy: state.reporting,
+      primaryBusy: state.reporting || _isLocating,
       onPrimary: _reportParked,
       secondaryLabel: _arrived && !direct ? 'Refaire un tour' : null,
       onSecondary: _arrived && !direct ? _restartLoop : null,
@@ -4833,6 +4988,11 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       ? '${(meters / 1000).round()} km'
       : formatWalkDistance(meters);
 
+  /// Ordre de grandeur d'une erreur : « 90 m », « 5 km ».
+  String _formatError(double meters) => meters >= 1000
+      ? '${(meters / 1000).round()} km'
+      : formatWalkDistance(meters);
+
   String _formatDuration(double seconds) {
     final minutes = (seconds / 60).ceil();
     if (minutes < 60) return '$minutes min';
@@ -4893,6 +5053,24 @@ class _ParkingNoteDialogState extends State<_ParkingNoteDialog> {
   }
 }
 
+/// À quoi servira la position demandée : ce qui décide de la précision voulue.
+enum _LocationUse {
+  /// Se voir sur la carte, chercher autour de soi.
+  look(1000, Duration(minutes: 5)),
+
+  /// Partir, même d'un parking ou d'un salon : l'itinéraire se refait dès que
+  /// le GPS se précise.
+  leave(1000, Duration(minutes: 5)),
+
+  /// Noter où est la voiture, pour la retrouver à pied.
+  park(150, Duration(seconds: 20));
+
+  const _LocationUse(this.maxAccuracyMeters, this.maxAge);
+
+  final double maxAccuracyMeters;
+  final Duration maxAge;
+}
+
 /// Départ demandé d'un seul toucher.
 class _Departure {
   _Departure(this.destination, this.origin);
@@ -4900,7 +5078,7 @@ class _Departure {
   final LatLng destination;
 
   /// Position du conducteur, demandée au moment du toucher.
-  final Future<LatLng?> origin;
+  final Future<LocationSample?> origin;
 
   /// Vrai une fois que toutes les sources ont répondu : le tour ne changera
   /// plus.
@@ -4922,6 +5100,29 @@ typedef _MapLayers = ({
   List<CircleMarker> spaces,
   List<Marker> markers,
 });
+
+/// S'efface en fondu, et ne répond plus tant qu'il est caché.
+class _FadeAway extends StatelessWidget {
+  const _FadeAway({required this.isAway, required this.child});
+
+  final bool isAway;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    ignoring: isAway,
+    child: ExcludeFocus(
+      excluding: isAway,
+      child: AnimatedOpacity(
+        opacity: isAway ? 0 : 1,
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : ParkRadarMotion.standard,
+        child: child,
+      ),
+    ),
+  );
+}
 
 /// Message sous le champ de recherche.
 class _SearchNote extends StatelessWidget {
