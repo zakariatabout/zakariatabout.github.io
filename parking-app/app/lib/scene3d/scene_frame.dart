@@ -25,6 +25,7 @@ class SceneFrame {
     this.clearsView = false,
     this.landmark,
     this.visible,
+    this.shown,
     this.opacity = 1,
     this.fontFamily,
     this.ribbons = const [],
@@ -60,6 +61,9 @@ class SceneFrame {
 
   /// Partie de l'écran que rien ne recouvre ; tout l'écran si null.
   final Rect? visible;
+
+  /// Partie de l'écran où la ville se voit ; [visible] si null.
+  final Rect? shown;
 
   /// Opacité de toute la scène, au-dessus de la carte à plat.
   final double opacity;

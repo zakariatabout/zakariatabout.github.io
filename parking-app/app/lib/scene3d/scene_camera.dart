@@ -79,7 +79,14 @@ class SceneCamera {
 /// et à l'écran `centerX + focal·right/depth`, `centerY − focal·up/depth`.
 class Projection {
   /// [visible] : partie de l'écran que rien ne recouvre ; tout l'écran si null.
-  factory Projection(SceneCamera camera, Size size, {Rect? visible}) {
+  /// [shown] : celle où la ville se voit, même au bord d'une fiche ;
+  /// [visible] si null.
+  factory Projection(
+    SceneCamera camera,
+    Size size, {
+    Rect? visible,
+    Rect? shown,
+  }) {
     const radians = math.pi / 180;
     final sinPitch = math.sin(camera.pitch * radians);
     final cosPitch = math.cos(camera.pitch * radians);
@@ -99,6 +106,7 @@ class Projection {
     return Projection._(
       size: size,
       visible: visible ?? Offset.zero & size,
+      shown: shown ?? visible ?? Offset.zero & size,
       focal: focalLength(size),
       centerX: size.width * camera.anchorX,
       centerY: size.height * camera.anchor,
@@ -122,6 +130,7 @@ class Projection {
   const Projection._({
     required this.size,
     required this.visible,
+    required this.shown,
     required this.focal,
     required this.centerX,
     required this.centerY,
@@ -150,6 +159,7 @@ class Projection {
 
   final Size size;
   final Rect visible;
+  final Rect shown;
   final double focal;
   final double centerX;
   final double centerY;
@@ -205,14 +215,14 @@ class Projection {
   }
 
   /// Vrai si le cercle ([x], [y], [radius]), ou ce qui s'y dresse jusqu'à
-  /// [height] mètres, peut apparaître dans la partie visible de l'écran.
+  /// [height] mètres, peut apparaître là où la ville se voit.
   bool canSee(double x, double y, double radius, [double height = 0]) {
     final depth = depthAt(x, y);
     if (depth < near - radius) return false;
     final side = rightX * x + rightY * y + right0;
     final wide = math.max(depth, 0) + radius;
-    if (side + radius < wide * (visible.left - centerX) / focal ||
-        side - radius > wide * (visible.right - centerX) / focal) {
+    if (side + radius < wide * (shown.left - centerX) / focal ||
+        side - radius > wide * (shown.right - centerX) / focal) {
       return false;
     }
     final nearest = depth - upZ * radius + depthZ * height;
@@ -225,6 +235,6 @@ class Projection {
     final lowest = up - reach;
     final top = focal * highest / (highest > 0 ? nearest : farthest);
     final bottom = focal * lowest / (lowest > 0 ? farthest : nearest);
-    return centerY - top <= visible.bottom && centerY - bottom >= visible.top;
+    return centerY - top <= shown.bottom && centerY - bottom >= shown.top;
   }
 }

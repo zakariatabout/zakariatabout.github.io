@@ -145,6 +145,10 @@ abstract interface class QuietLocation {
   /// Suit le téléphone pas à pas, hors trajet. Se tait et se termine si l'app
   /// n'y est pas déjà autorisée.
   Stream<LocationSample> follow();
+
+  /// Vrai si une mesure peut se demander pendant [follow]. Un navigateur n'y
+  /// répond qu'au déplacement suivant : sur un ordinateur posé, jamais.
+  bool get measuresWhileFollowing;
 }
 
 /// Réglages du GPS pendant le guidage : une mesure par seconde, même à
@@ -195,6 +199,11 @@ LocationSettings strollingLocationSettings(TargetPlatform platform) {
 
 class DeviceLocationService implements LocationService, QuietLocation {
   const DeviceLocationService();
+
+  static const _measureLimit = Duration(seconds: 12);
+
+  @override
+  bool get measuresWhileFollowing => !kIsWeb;
 
   /// Vrai si la position se lit sans rien demander.
   static Future<bool> _isAllowed() async {
@@ -271,9 +280,10 @@ class DeviceLocationService implements LocationService, QuietLocation {
       final position = await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
           accuracy: LocationAccuracy.high,
-          timeLimit: Duration(seconds: 12),
+          timeLimit: _measureLimit,
         ),
-      );
+        // Le navigateur, lui, reçoit cette limite mille fois trop longue.
+      ).timeout(_measureLimit);
       return LocationResult.success(_sampleOf(position));
     } on TimeoutException {
       return const LocationResult.failure(LocationFailure.timeout);

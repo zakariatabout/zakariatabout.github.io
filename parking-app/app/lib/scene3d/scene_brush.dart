@@ -21,7 +21,12 @@ class SceneBrush {
   void begin(Canvas canvas, Size size, SceneFrame frame) {
     this.canvas = canvas;
     this.frame = frame;
-    projection = Projection(frame.camera, size, visible: frame.visible);
+    projection = Projection(
+      frame.camera,
+      size,
+      visible: frame.visible,
+      shown: frame.shown,
+    );
     _haze = frame.palette.haze.toARGB32();
     batch.drawn = 0;
   }

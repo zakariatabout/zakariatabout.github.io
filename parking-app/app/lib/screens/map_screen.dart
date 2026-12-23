@@ -1636,12 +1636,20 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   }
 
   Future<LocationSample?> _measure(_LocationUse use) async {
+    final service = _locationService;
+    final mustPause =
+        service is QuietLocation &&
+        !(service as QuietLocation).measuresWhileFollowing &&
+        _controller.state.phase != ParkingMapPhase.guiding;
     final LocationResult result;
     try {
-      result = await locatePrecisely(_locationService);
+      if (mustPause) await _stopPositionTracking();
+      result = await locatePrecisely(service);
     } catch (_) {
       if (mounted) _showSnack('Position indisponible pour le moment.');
       return null;
+    } finally {
+      if (mustPause && mounted) unawaited(_followMe());
     }
     if (!mounted) return null;
     final sample = result.sample;

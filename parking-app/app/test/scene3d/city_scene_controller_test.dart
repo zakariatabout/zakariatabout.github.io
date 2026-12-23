@@ -144,6 +144,32 @@ void main() {
       expect(scene.opacity, 1);
     });
 
+    test('sur un grand écran, se charge jusqu’au bord, fiche ou pas', () async {
+      const screen = Size(1280, 800);
+      Future<int> asked({Rect? shown}) async {
+        final server = FakeCityServer();
+        final scene =
+            CitySceneController(tiles: server.store(), clock: () => _noon)
+              ..visible = const Rect.fromLTRB(500, 8, 820, 792)
+              ..shown = shown;
+        addTearDown(scene.dispose);
+        scene.look(
+          FlatView(center: _bastille, zoom: 16.8, bearing: 0, size: screen),
+        );
+        for (var frame = 0; frame < 90; frame++) {
+          scene.advance(1 / 30, screen);
+        }
+        await pumpEventQueue();
+        return server.tileRequests.length;
+      }
+
+      final besideTheSheet = await asked();
+      expect(
+        await asked(shown: Offset.zero & screen),
+        greaterThan(besideTheSheet),
+      );
+    });
+
     test('se pose, puis ne consomme plus rien', () async {
       final scene = await _ready(FakeCityServer());
       expect(_play(scene, 10), isFalse);

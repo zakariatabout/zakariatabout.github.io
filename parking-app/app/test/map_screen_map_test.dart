@@ -64,12 +64,15 @@ class _KnownPosition extends _NoGps implements QuietLocation {
     this.delay = Duration.zero,
     this.age = Duration.zero,
     this.first,
+    this.measuresWhileFollowing = true,
   });
 
   final LatLng? position;
   final Duration delay;
   final Duration age;
   final LatLng? first;
+  @override
+  final bool measuresWhileFollowing;
 
   /// Nombre de suivis en cours, et ce qu'il en restait au départ d'un trajet :
   /// le téléphone n'en mène qu'un à la fois.
@@ -78,8 +81,9 @@ class _KnownPosition extends _NoGps implements QuietLocation {
   StreamController<LocationSample>? _steps;
 
   @override
-  Future<LocationResult> current() async =>
-      LocationResult.success(_sampleAt(position!));
+  Future<LocationResult> current() => followers > 0 && !measuresWhileFollowing
+      ? Completer<LocationResult>().future
+      : Future.value(LocationResult.success(_sampleAt(position!)));
 
   @override
   Stream<LocationSample> watch() {
@@ -511,6 +515,35 @@ void main() {
       expect(phone.followers, 1);
       await _dispose(tester, map);
     });
+
+    testWidgets(
+      'un navigateur suivi ne répond plus : le suivi se tait le temps '
+      'd’une mesure',
+      (tester) async {
+        final map = await _berlin(tester);
+        final browser = _KnownPosition(
+          north(900),
+          measuresWhileFollowing: false,
+        );
+        await _pump(tester, map, location: browser);
+        expect(browser.followers, 1);
+
+        await tester.tap(find.byTooltip('Afficher ma position'));
+        await settle(tester);
+        expect(_isShown(tester, north(900)), isTrue);
+        expect(browser.followers, 1);
+
+        await tester.tap(find.text('Y aller').hitTestable());
+        await settle(tester);
+        expect(map.state.phase, ParkingMapPhase.guiding);
+        expect(browser.followers, 0);
+
+        await tester.tap(find.byTooltip('Arrêter le guidage'));
+        await settle(tester);
+        expect(browser.followers, 1);
+        await _dispose(tester, map);
+      },
+    );
 
     for (final (name, phone) in [
       ('connue', _KnownPosition(north(900))),

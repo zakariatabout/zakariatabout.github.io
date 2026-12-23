@@ -83,6 +83,30 @@ void main() {
       expect(projection.canSee(foot.$1, foot.$2, 1), isFalse);
       expect(projection.canSee(foot.$1, foot.$2, 1, 40), isTrue);
     });
+
+    test('au-dessus de la fiche d’un grand écran, la ville se voit', () {
+      const screen = Size(1280, 800);
+      const free = Rect.fromLTRB(72, 8, 820, 792);
+      final camera = _camera(pitch: 40, bearing: 0);
+      final all = Projection(camera, screen);
+      final (x, y) = all.toGround(const Offset(1200, 40))!;
+
+      expect(all.canSee(x, y, 5), isTrue);
+      expect(
+        Projection(camera, screen, visible: free).canSee(x, y, 5),
+        isFalse,
+        reason: 'un téléphone ne dessine pas sous sa fiche',
+      );
+      expect(
+        Projection(
+          camera,
+          screen,
+          visible: free,
+          shown: Offset.zero & screen,
+        ).canSee(x, y, 5),
+        isTrue,
+      );
+    });
   });
 
   group('caméra', () {

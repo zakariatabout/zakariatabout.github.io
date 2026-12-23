@@ -144,6 +144,9 @@ class CitySceneController extends ChangeNotifier {
 
   /// Partie de l'écran que l'interface ne recouvre pas.
   Rect? visible;
+
+  /// Partie de l'écran où la ville se voit ; [visible] si null.
+  Rect? shown;
   Size _size = Size.zero;
 
   double _seconds = 0;
@@ -761,8 +764,13 @@ class CitySceneController extends ChangeNotifier {
       }
       return 0;
     }
-    final projection = Projection(_camera, size, visible: visible);
-    final region = projection.visible;
+    final projection = Projection(
+      _camera,
+      size,
+      visible: visible,
+      shown: shown,
+    );
+    final region = projection.shown;
     var radius = 300.0;
     for (final corner in [
       region.topLeft,
@@ -895,6 +903,7 @@ class CitySceneController extends ChangeNotifier {
       clearsView: _isFollowing,
       landmark: _content.landmark,
       visible: visible,
+      shown: shown,
       opacity: opacity,
       fontFamily: fontFamily,
       ribbons: _content.ribbons,
