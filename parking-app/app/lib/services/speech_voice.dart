@@ -24,7 +24,7 @@ enum SpeechPace {
   final String label;
 
   /// Le même débit pour iOS et Android (0,5 : la vitesse normale), et pour un
-  /// navigateur (1 : la vitesse normale).
+  /// navigateur ou un enregistrement (1 : la vitesse normale).
   final double native;
   final double browser;
 }
@@ -39,6 +39,15 @@ class SpeechVoice {
     this.quality = VoiceQuality.basic,
     this.isOnline = false,
   });
+
+  /// Voix livrée avec l'app : des phrases enregistrées, les mêmes sur tous les
+  /// appareils.
+  static const recorded = SpeechVoice(
+    id: 'parkradar',
+    name: 'Voix ParkRadar',
+    locale: 'fr-FR',
+    quality: VoiceQuality.premium,
+  );
 
   /// Identité que lui donne l'appareil : celle qu'on retient.
   final String id;
@@ -70,8 +79,12 @@ class SpeechVoice {
     };
   }
 
+  bool get isRecorded => id == recorded.id;
+
   /// « France · très naturelle »
-  String get description => [?accent, quality.label].join(' · ');
+  String get description => isRecorded
+      ? 'Voix de synthèse enregistrée, sans les noms de rue'
+      : [?accent, quality.label].join(' · ');
 
   SpeechVoice named(String name) => SpeechVoice(
     id: id,

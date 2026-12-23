@@ -19,7 +19,8 @@ class ParkVoiceSheet extends StatefulWidget {
 
   final AppSettings settings;
 
-  /// Voix françaises de l'appareil, la plus naturelle d'abord.
+  /// Voix françaises, celle de l'app puis celles de l'appareil, la plus
+  /// naturelle d'abord.
   final Future<List<SpeechVoice>> voices;
 
   /// Appelé à chaque choix : c'est l'appelant qui fait parler la voix.
@@ -105,7 +106,11 @@ class _ParkVoiceSheetState extends State<ParkVoiceSheet> {
 
   Widget _choices(List<SpeechVoice> voices, TextStyle? muted) {
     final isKnown = voices.any((voice) => voice.id == _settings.voiceId);
-    final hint = _hint(voices);
+    final ofDevice = [
+      for (final voice in voices)
+        if (!voice.isRecorded) voice,
+    ];
+    final hint = _hint(ofDevice);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -120,9 +125,10 @@ class _ParkVoiceSheetState extends State<ParkVoiceSheet> {
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Automatique'),
                 subtitle: Text(
-                  voices.isEmpty || _isAndroidApp
+                  ofDevice.isEmpty || _isAndroidApp
                       ? 'La voix réglée sur cet appareil'
-                      : 'La plus naturelle ici : ${voices.first.name}',
+                      : 'La plus naturelle de l’appareil : '
+                            '${ofDevice.first.name}',
                 ),
               ),
               for (final voice in voices)

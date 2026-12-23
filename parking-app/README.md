@@ -230,7 +230,10 @@ stratégique et technique 2026 est dans
   téléphone, la plus naturelle qui y soit installée ; une voix calculée en
   ligne n'est jamais proposée, elle recevrait le nom des rues où l'on passe.
   Sur iOS, elle passe en mode silencieux et baisse la musique le temps d'une
-  annonce.
+  annonce. L'app apporte aussi la sienne, à choisir dans la même liste, sur
+  iPhone et sur le site : 128 phrases enregistrées (`assets/voix/`), mises bout
+  à bout. Elle ne dit pas les noms de rue, qui restent à l'écran ; une phrase
+  qu'elle n'a pas revient entière à la voix du téléphone.
 - **Carte** : fournisseur de tuiles et attribution configurables. L'attribution
   doit rester visible et conforme à la licence du fournisseur choisi.
 
@@ -453,6 +456,21 @@ signé en CI et ne devient distribuable qu'avec un `android/key.properties` et
 un keystore de production conservés hors dépôt. Le job iOS valide un build
 `--no-codesign`; l'archive App Store exige les certificats et profils réels.
 
+## Voix enregistrée
+
+`app/tool/voix/phrases.txt` liste les phrases, une par ligne, avec leur code.
+Pour en changer la voix : un fichier `code.wav` par phrase (24 kHz, mono,
+16 bits), puis
+
+```bash
+python3 tool/voix/assemble.py <dossier des .wav> assets/voix/femme
+```
+
+depuis `app/`. L'outil coupe les silences, égalise le volume et vérifie qu'il
+ne manque rien. Les enregistrements actuels sont une voix de synthèse,
+fabriquée le 23 décembre 2026 avec Muse (Meta) ; le droit de la diffuser dans
+une app publique reste à confirmer (voir ci-dessous).
+
 ## Portes externes avant publication publique
 
 - déployer le schéma Supabase v4, le cron, l'Edge Function et ses secrets, puis
@@ -462,6 +480,8 @@ un keystore de production conservés hors dépôt. Le job iOS valide un build
   Les adresses publiques par défaut conviennent aux essais et à un usage
   personnel ; leurs exploitants excluent ou déconseillent une app très
   diffusée (`docs/FLUX_DE_DONNEES.md`, § 0.4) ;
+- confirmer par écrit le droit de diffuser la voix enregistrée, ou refaire les
+  mêmes phrases avec un comédien ou un outil dont la licence le permet ;
 - faire traduire l'interface et la voix avant de proposer l'app à des
   conducteurs qui ne lisent pas le français ;
 - publier une politique de confidentialité et des mentions légales avec le

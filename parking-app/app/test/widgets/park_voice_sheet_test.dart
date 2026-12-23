@@ -55,7 +55,10 @@ void main() {
   testWidgets('chaque choix est réglé tout de suite', (tester) async {
     await pump(tester);
     expect(selected(tester), '');
-    expect(find.text('La plus naturelle ici : Audrey'), findsOneWidget);
+    expect(
+      find.text('La plus naturelle de l’appareil : Audrey'),
+      findsOneWidget,
+    );
     expect(find.text('France · très naturelle'), findsOneWidget);
 
     await tester.tap(find.text('Thomas'));
