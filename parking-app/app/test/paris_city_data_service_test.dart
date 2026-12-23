@@ -799,7 +799,8 @@ void main() {
         expect(repaired.unavailableSources, isEmpty);
         expect(repaired.garages, hasLength(5));
         expect(api.osmRequests, hasLength(2));
-        expect(api.backupRequests, hasLength(1));
+        // Elle vient de manquer : le secours est interrogé avec elle.
+        expect(api.backupRequests, hasLength(2));
         // Paris Data, lui, était en cache.
         expect(api.requests, hasLength(9));
       },

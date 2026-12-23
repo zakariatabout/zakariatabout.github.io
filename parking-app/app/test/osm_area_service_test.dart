@@ -394,6 +394,51 @@ void main() {
       }
     });
 
+    test('après une panne : les deux ensemble pendant 10 min, sans attendre, '
+        'et la source seule dès qu’elle va mieux', () async {
+      var now = DateTime.utc(2026, 12, 23, 15);
+      var answer = (http.Request request) => isBackup(request)
+          ? Future.value(street('Gasse'))
+          : Future.value(json(null, 503));
+      final api = fake(
+        (request) => answer(request),
+        backupUrl: backup,
+        clock: () => now,
+      );
+      List<bool> asked() {
+        final targets = [for (final request in api.requests) isBackup(request)];
+        api.requests.clear();
+        return targets;
+      }
+
+      await api.service.fetch(center);
+      expect(asked(), [false, true]);
+
+      // La source ne répond plus du tout : personne n'attend [patience].
+      final silent = Completer<http.Response>();
+      answer = (request) =>
+          isBackup(request) ? Future.value(street('Gasse')) : silent.future;
+      now = now.add(const Duration(minutes: 9));
+      await api.service
+          .fetch(newYork)
+          .timeout(const Duration(milliseconds: 500));
+      expect(asked(), unorderedEquals([false, true]));
+
+      // Elle n'a pas fini la demande précédente : elle n'en reçoit pas deux.
+      await api.service
+          .fetch(const LatLng(48.8566, 2.3522))
+          .timeout(const Duration(milliseconds: 500));
+      expect(asked(), [true]);
+
+      // La voilà revenue, et prompte : le secours n'est plus dérangé.
+      answer = (request) => Future.value(json(postpassPayload([node(1)])));
+      silent.complete(json(postpassPayload([node(1)])));
+      await pumpEventQueue();
+      api.requests.clear();
+      await api.service.fetch(const LatLng(35.6595, 139.7005));
+      expect(asked(), [false]);
+    });
+
     test('secours en panne aussi : la source lente garde sa chance', () async {
       final usual = Completer<http.Response>();
       final api = fake(

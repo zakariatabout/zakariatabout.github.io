@@ -29,7 +29,7 @@ class OsmAreaService {
     String? overpassUrl,
     String? backupUrl,
     Duration? timeout,
-    this.patience = const Duration(seconds: 7),
+    this.patience = const Duration(seconds: 4),
     Duration cacheTtl = const Duration(hours: 24),
     DateTime Function()? clock,
   }) : _overpass = _optional(
@@ -45,6 +45,7 @@ class OsmAreaService {
          client: client,
          timeout: timeout ?? AppConfig.overpassTimeout,
        ),
+       _clock = clock ?? DateTime.now,
        _cache = TtlCache(ttl: cacheTtl, clock: clock);
 
   /// Rues, places dessinées : là où l'on accepte de marcher.
@@ -67,9 +68,20 @@ class OsmAreaService {
   final String _backupUrl;
   final Uri _postpass;
   final NetworkClient _network;
+  final DateTime Function() _clock;
   final TtlCache<String, OsmArea> _cache;
   final Map<String, Future<OsmArea>> _inFlight = {};
   Future<void> _queue = Future.value();
+
+  /// Demandes faites à la source, l'une après l'autre : elle le demande, et le
+  /// secours a pu répondre avant elle à la précédente.
+  Future<void> _usualQueue = Future.value();
+
+  /// Dernière fois que la source a manqué. Pendant [_troubleSpan], le secours
+  /// est interrogé en même temps qu'elle, sans attendre.
+  DateTime? _troubledAt;
+
+  static const _troubleSpan = Duration(minutes: 10);
 
   /// Zone autour de [center]. Lève une [NetworkException] si le service ne
   /// répond pas correctement ; une erreur n'est jamais gardée en mémoire.
@@ -105,20 +117,40 @@ class OsmAreaService {
   }
 
   Future<OsmArea> _fetch(LatLng center) async {
-    final overpass = _overpass;
-    final usual = overpass == null
-        ? _ask(_postpass, center, isPostpass: true)
-        : _ask(overpass, center);
     final backup = _backupFor(center);
-    if (backup == null) return usual;
-    try {
-      return await usual.timeout(patience);
-    } on NetworkClientClosedException {
-      rethrow;
-    } on Exception {
-      // Lente, elle répondra peut-être encore : la première l'emporte.
-      return _firstOf([usual, _askBackup(backup, center)]);
+    if (backup == null) return _askUsual(center);
+    final watch = Stopwatch()..start();
+    final usual = _askUsual(center);
+    final troubledAt = _troubledAt;
+    if (troubledAt == null || _clock().difference(troubledAt) >= _troubleSpan) {
+      try {
+        return await usual.timeout(patience);
+      } on NetworkClientClosedException {
+        rethrow;
+      } on Exception {
+        _troubledAt = _clock();
+      }
     }
+    unawaited(
+      usual.then(
+        // De nouveau prompte : le secours n'a plus à être dérangé.
+        (_) => watch.elapsed < patience ? _troubledAt = null : null,
+        onError: (Object _) => _troubledAt = _clock(),
+      ),
+    );
+    // Lente, elle répondra peut-être encore : la première l'emporte.
+    return _firstOf([usual, _askBackup(backup, center)]);
+  }
+
+  Future<OsmArea> _askUsual(LatLng center) {
+    final overpass = _overpass;
+    final answer = _usualQueue.then(
+      (_) => overpass == null
+          ? _ask(_postpass, center, isPostpass: true)
+          : _ask(overpass, center),
+    );
+    _usualQueue = answer.then<void>((_) {}, onError: (Object _) {});
+    return answer;
   }
 
   /// Serveur de secours pour [center] ; null s'il n'y en a pas.
