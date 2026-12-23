@@ -1005,6 +1005,7 @@ void main() {
     tester,
   ) async {
     final signals = <String>[];
+    final freed = Completer<bool>();
     final controller = ParkingMapController(
       searchAddresses: (_) async => const [],
       fetchSegments: (_) async => const [],
@@ -1013,7 +1014,7 @@ void main() {
       fetchRoute: (_, {course}) async => null,
       reportEvent: (type, _) async {
         signals.add(type);
-        return true;
+        return type == 'freed' ? freed.future : true;
       },
       communityPollInterval: Duration.zero,
     );
@@ -1038,6 +1039,10 @@ void main() {
     expect(signals, ['freed']);
     await tester.pump(const Duration(milliseconds: 400));
     await tester.tap(find.text('Annuler'));
+    await _settleAsync(tester);
+    // Le réseau traîne : « garé » n'arrive jamais avant « libre ».
+    expect(signals, ['freed']);
+    freed.complete(true);
     await _settleAsync(tester);
     expect(signals, ['freed', 'parked']);
     expect(controller.state.parkedPosition, _destination);

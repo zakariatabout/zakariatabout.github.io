@@ -456,6 +456,50 @@ void main() {
       await world.close(tester);
     });
 
+    testWidgets('téléphone couché puis redressé : la voiture reste en vue', (
+      tester,
+    ) async {
+      final world = _World();
+      await world.show(tester);
+      await start(tester, world);
+      world.gps.moveTo(onRoute(0.3));
+      await tester.pumpAndSettle();
+
+      for (final size in const [Size(844, 390), _phone]) {
+        tester.view.physicalSize = size;
+        await tester.pumpAndSettle();
+        world.gps.moveTo(onRoute(size == _phone ? 0.4 : 0.35));
+        await tester.pumpAndSettle();
+        expect(world.scene.isFollowing, isTrue, reason: '$size');
+        final car = world.scene.frameFor(reach: 620).car!;
+        final place = Projection(
+          world.scene.camera,
+          size,
+        ).toScreen(car.x, car.y)!;
+        final sheet = tester.getRect(find.byType(ParkMapPanelSurface));
+        final banner = tester.getRect(find.byType(ParkNavBanner));
+        expect(place.dy, greaterThan(banner.bottom), reason: '$size');
+        if (size == _phone) {
+          expect(place.dy, lessThan(sheet.top));
+        } else {
+          expect(place.dx, lessThan(sheet.left - 40));
+        }
+        // Aucun nom de rue ne s'écrit sous le bouton de vue d'ensemble.
+        final button = tester.getCenter(
+          find.byTooltip('Voir tout l’itinéraire'),
+        );
+        final obstacles = tester
+            .widget<CityScene>(find.byType(CityScene))
+            .obstacles!();
+        expect(
+          obstacles.any((taken) => taken.contains(button)),
+          isTrue,
+          reason: '$size',
+        );
+      }
+      await world.close(tester);
+    });
+
     testWidgets('l’arrêter rend la vue de la ville', (tester) async {
       final world = _World();
       await world.show(tester);

@@ -165,6 +165,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   final _noticeKey = GlobalKey();
   final _bannerKey = GlobalKey();
   final _controlsKey = GlobalKey();
+  final _guidanceFabKey = GlobalKey();
   final _aboveSheetKey = GlobalKey();
   final _attributionKey = GlobalKey();
 
@@ -709,6 +710,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   List<Rect> _sceneObstacles() => [
     for (final key in [
       _controlsKey,
+      _guidanceFabKey,
       _legendKey,
       _noticeKey,
       _aboveSheetKey,
@@ -2237,9 +2239,17 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         _controller.state;
     if (position == null) return;
     final timer = _timer;
-    final share = _parkedSharedWithCommunity;
+    final wasShared = _parkedSharedWithCommunity;
+    if (!silent) Haptics.light();
+    final session = ++_parkingSessionGeneration;
+    _parkedSharedWithCommunity = false;
+    _resetParkingTimer();
+    _controller.clearParkedLocally();
+    final signal = wasShared
+        ? _controller.shareCommunityEvent('freed', position)
+        : null;
     void tell(String message) {
-      if (silent || !mounted) return;
+      if (silent || !mounted || session != _parkingSessionGeneration) return;
       _showSnack(
         message,
         // Touché par erreur, ce bouton ferait perdre la voiture.
@@ -2248,23 +2258,18 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
           position,
           parkedAt ?? DateTime.now(),
           timer,
-          wasShared: share,
+          freed: signal,
         ),
       );
     }
 
-    if (!silent) Haptics.light();
-    _parkingSessionGeneration++;
-    _parkedSharedWithCommunity = false;
-    _resetParkingTimer();
-    _controller.clearParkedLocally();
     tell('Place libérée.');
     try {
       await _enqueueSessionStore(_parkingSessionStore.clear);
     } catch (_) {
       tell('Place libérée, mais le nettoyage local a échoué.');
     }
-    if (share && !await _controller.shareCommunityEvent('freed', position)) {
+    if (signal != null && !await signal) {
       tell('Place libérée, mais le signal aux autres n’est pas parti.');
     }
   }
@@ -2275,7 +2280,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     LatLng position,
     DateTime parkedAt,
     ParkingTimer timer, {
-    required bool wasShared,
+    required Future<bool>? freed,
   }) async {
     final state = _controller.state;
     if (state.parkedPosition != null ||
@@ -2285,9 +2290,11 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final session = ++_parkingSessionGeneration;
     _controller.rememberParkedLocally(position, parkedAt: parkedAt);
     _saveTimer(timer);
-    // Les autres la croient libre : on les détrompe.
-    if (wasShared) {
-      unawaited(_shareParkedAndConfirm(position, parkedAt, session));
+    // Les autres la croient libre : on les détrompe, après ce premier signal.
+    if (freed != null) {
+      unawaited(
+        freed.then((_) => _shareParkedAndConfirm(position, parkedAt, session)),
+      );
     }
     if (_reminders.isSupported) {
       final now = DateTime.now();
@@ -4097,6 +4104,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   /// Conduite : un seul bouton à la fois. Tant que la caméra suit le véhicule,
   /// « Vue d'ensemble » ; dès qu'elle l'a quitté, « Recentrer ».
   Widget _guidanceFab() => AnimatedSwitcher(
+    key: _guidanceFabKey,
     duration: ParkRadarMotion.standard,
     transitionBuilder: (child, animation) =>
         ScaleTransition(scale: animation, child: child),
