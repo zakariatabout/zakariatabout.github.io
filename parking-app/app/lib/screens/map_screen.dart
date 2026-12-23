@@ -74,6 +74,7 @@ import '../widgets/park_destination_panel.dart';
 import '../widgets/park_garage_sheet.dart';
 import '../widgets/park_insights.dart';
 import '../widgets/park_motion.dart';
+import '../widgets/park_modal_sheet.dart';
 import '../widgets/park_nav_banner.dart';
 import '../widgets/park_nav_bottom_bar.dart';
 import '../widgets/park_onboarding_sheet.dart';
@@ -164,6 +165,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   final _bannerKey = GlobalKey();
   final _controlsKey = GlobalKey();
   final _aboveSheetKey = GlobalKey();
+  final _attributionKey = GlobalKey();
 
   /// Vrai dès que l'utilisateur a déplacé la carte : elle ne se recadre plus
   /// toute seule.
@@ -1406,14 +1408,18 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
             ? 'Position connue à $error près seulement. Vérifiez que la '
                   'position exacte est autorisée.'
             : sample.accuracyMeters > use.maxAccuracyMeters
-            ? 'Position connue à $error près : trop peu pour noter la '
-                  'voiture. Réessayez à ciel ouvert.'
+            ? 'Position à $error près : trop vague pour noter la voiture.'
             : 'Position indisponible pour le moment.',
       );
       return null;
     }
     if (use == _LocationUse.look && !sample.isUsable(now)) {
-      _showSnack('Votre position est connue à $error près.');
+      final isPreciseButOld = sample.isUsable(now, maxAge: use.maxAge);
+      _showSnack(
+        isPreciseButOld
+            ? 'Dernière position connue : le GPS cherche encore.'
+            : 'Votre position est connue à $error près.',
+      );
     }
     _controller.updateUserPosition(sample.position);
     return sample;
@@ -1958,11 +1964,10 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     setState(() => _isLocating = true);
     LocationSample? now;
     try {
-      const patience = Duration(seconds: 3);
       final result = await locatePrecisely(
         _locationService,
-        patience: patience,
-      ).timeout(patience);
+        patience: const Duration(seconds: 3),
+      ).timeout(const Duration(seconds: 4));
       now = result.sample;
     } catch (_) {
       // Pas de réponse à temps : reste le dernier point connu.
@@ -2300,10 +2305,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   Future<void> _chooseTimer() async {
     final now = DateTime.now();
     final isParis = _isOnParisStreet;
-    final choice = await showModalBottomSheet<ParkTimerChoice>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
+    final choice = await showParkSheet<ParkTimerChoice>(
+      context,
       builder: (_) => ParkTimerSheet(
         now: now,
         hasTimer: _timer.endsAt != null,
@@ -2442,10 +2445,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   /// qu'elle soit fermée par « Commencer » ou balayée.
   Future<void> _showOnboarding() async {
     var openAbout = false;
-    await showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
+    await showParkSheet<void>(
+      context,
       builder: (sheetContext) => ParkOnboardingSheet(
         onStart: () => Navigator.pop(sheetContext),
         onAbout: () {
@@ -2473,10 +2474,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
 
   Future<void> _openSettings() async {
     Haptics.selection();
-    await showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
+    await showParkSheet<void>(
+      context,
       builder: (sheetContext) => ParkSettingsSheet(
         settings: _settings,
         version: AppConfig.appVersion,
@@ -2587,21 +2586,27 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       ..ensureVisualUpdate();
   }
 
-  /// Un message se pose au-dessus de la fiche : il ne cache jamais le bouton
-  /// qu'on vise.
+  /// Un message se pose au-dessus de la fiche et de la mention des sources :
+  /// il ne cache jamais le bouton qu'on vise. En conduite, il prend la place de
+  /// cette mention, à côté du compteur : plus haut, il cacherait la voiture.
   EdgeInsets _messageMargin() {
     if (_sidePanelLayout) {
       final free = _sceneInsets();
       return EdgeInsets.fromLTRB(free.left, 0, free.right, 12);
     }
-    final sheetTop = _bottomOf(_aboveSheetKey) ?? _viewportHeight;
-    final covered =
-        _viewportHeight - sheetTop - MediaQuery.paddingOf(context).bottom;
+    final guiding = _controller.state.phase == ParkingMapPhase.guiding;
+    final mention = _rectOf(_attributionKey);
+    final row = _rectOf(_aboveSheetKey);
+    final edge = (guiding ? row?.bottom : row?.top) ?? _viewportHeight;
+    final below = _viewportHeight - edge - MediaQuery.paddingOf(context).bottom;
     return EdgeInsets.fromLTRB(
-      12,
+      guiding ? mention?.left ?? 12 : 12,
       0,
       12,
-      covered.clamp(12.0, _viewportHeight * 0.76),
+      (guiding ? below : below + ParkRadarSpacing.xxs).clamp(
+        12.0,
+        _viewportHeight * 0.78,
+      ),
     );
   }
 
@@ -2611,10 +2616,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   Future<void> _openMapAttribution() => _openAbout();
 
   Future<void> _openAbout() async {
-    await showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
+    await showParkSheet<void>(
+      context,
       builder: (_) => ParkAboutSheet(
         version: AppConfig.appVersion,
         onOpenLink: (url) => unawaited(_openExternalLink(url)),
@@ -2627,10 +2630,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final localNow = state.place?.localTime(DateTime.now());
     if (localNow == null) return;
     Haptics.selection();
-    await showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
+    await showParkSheet<void>(
+      context,
       builder: (sheetContext) => ParkArrivalSheet(
         localNow: localNow,
         selectedHour: state.plannedArrival?.hour,
@@ -3274,10 +3275,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   Future<void> _openSpot(ParkingSpot spot, {int? streetPlaces}) {
     final street = spot.streetName;
     final label = street == null ? 'Place' : prettyStreetName(street);
-    return showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
+    return showParkSheet<void>(
+      context,
       builder: (sheetContext) => ParkSpotSheet(
         spot: spot,
         streetPlaces: streetPlaces,
@@ -3576,10 +3575,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   Future<void> _openGarage(GarageSummary summary) {
     Haptics.selection();
     final garage = summary.garage;
-    return showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
+    return showParkSheet<void>(
+      context,
       builder: (sheetContext) => ParkGarageSheet(
         summary: summary,
         now: DateTime.now(),
@@ -3610,10 +3607,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   Future<void> _openStation(ChargingStation station) {
     final state = _controller.state;
     Haptics.selection();
-    return showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
+    return showParkSheet<void>(
+      context,
       builder: (sheetContext) => ParkStationSheet(
         station: station,
         distanceMeters: station.distanceTo(state.destination!),
@@ -3639,10 +3634,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final destination = state.destination;
     if (insights == null || destination == null) return;
     Haptics.selection();
-    await showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
+    await showParkSheet<void>(
+      context,
       builder: (_) => ParkInsightSheet(
         section: section,
         insights: insights,
@@ -3753,21 +3746,13 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         state.phase != ParkingMapPhase.preview &&
         !guiding;
     return Align(
-      alignment: !sidePanel
-          ? const Alignment(1, -0.48)
-          : guiding
-          // Sous le bandeau, au ras de l'attribution.
-          ? Alignment.bottomLeft
-          : Alignment.centerLeft,
+      // À côté d'une fiche latérale : sous le bandeau ou les filtres, au ras de
+      // l'attribution.
+      alignment: sidePanel ? Alignment.bottomLeft : const Alignment(1, -0.48),
       child: SafeArea(
-        minimum: guiding
-            ? const EdgeInsets.fromLTRB(
-                ParkRadarSpacing.sm,
-                ParkRadarSpacing.sm,
-                ParkRadarSpacing.sm,
-                44,
-              )
-            : const EdgeInsets.all(ParkRadarSpacing.sm),
+        minimum: const EdgeInsets.all(
+          ParkRadarSpacing.sm,
+        ).copyWith(bottom: sidePanel ? 44 : null),
         child: _FadeAway(
           // La fiche agrandie passe devant les boutons.
           isAway: !sidePanel && _sheetExtent == ParkSheetExtent.tall,
@@ -4487,6 +4472,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                     : ParkRadarSizes.mapFab + ParkRadarSpacing.xs,
               ),
               child: _AttributionPill(
+                key: _attributionKey,
                 label: _attributionLabel(state),
                 onTap: _openMapAttribution,
               ),
@@ -5187,7 +5173,7 @@ class _MapAttribution extends StatelessWidget {
 /// OSM/CARTO), visuel réduit à une petite étiquette translucide. L'InkWell
 /// déborde en zone transparente au-dessus de l'étiquette.
 class _AttributionPill extends StatelessWidget {
-  const _AttributionPill({required this.label, required this.onTap});
+  const _AttributionPill({super.key, required this.label, required this.onTap});
 
   final String label;
   final VoidCallback onTap;
@@ -5207,11 +5193,13 @@ class _AttributionPill extends StatelessWidget {
             constraints: const BoxConstraints(
               minHeight: ParkRadarSizes.minimumTouchTarget,
             ),
-            // widthFactor OBLIGATOIRE : sans lui la pilule s'étirerait sur
-            // toute la largeur disponible (leçon du « voile » corrigé).
+            // Les deux facteurs sont OBLIGATOIRES : sans eux, la pilule
+            // s'étire sur toute la place disponible et couvre la carte d'un
+            // voile invisible qui prend les touchers.
             child: Align(
               alignment: Alignment.bottomLeft,
               widthFactor: 1,
+              heightFactor: 1,
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   color: theme.colorScheme.surface.withValues(alpha: 0.88),

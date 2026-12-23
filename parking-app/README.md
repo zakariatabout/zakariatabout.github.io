@@ -120,6 +120,9 @@ stratégique et technique 2026 est dans
   actions, la moitié de l'écran, ou une longue liste. Faire défiler la liste
   agrandit d'abord la fiche ; toucher la carte la baisse. Les messages se
   posent au-dessus d'elle et ne cachent aucun bouton.
+- **Repères** : quand leurs zones sensibles se chevauchent, celui qu'on vise
+  répond, pas celui du dessus. Un lecteur d'écran les trouve là où ils se
+  voient. Menus, dialogues et libellés du système sont en français.
 - **Animations** : courtes, finies, et supprimées si le système demande de
   réduire les animations. À l'arrêt, plus rien ne se redessine.
 - **Itinéraire** : route OSRM, étapes de manœuvre structurées. Le suivi retient

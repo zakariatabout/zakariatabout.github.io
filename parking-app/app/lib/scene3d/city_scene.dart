@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:latlong2/latlong.dart';
@@ -150,15 +151,22 @@ class _CitySceneState extends State<CityScene>
     _shareCamera(seconds, isLast: !isGliding && _grabbedCamera == null);
     // Rien ne bouge plus : la dernière image reste, sans rien consommer. Le
     // premier battement après un réveil ne dure rien : il ne prouve rien.
-    if (seconds > 0 &&
+    final isAtRest =
+        seconds > 0 &&
         !isMoving &&
         !isGliding &&
         _seconds >= _pinsSettleAt &&
         _paletteAge >= _paletteSeconds &&
-        !_renderer.isAnimating) {
-      _ticker.stop();
-    }
+        !_renderer.isAnimating;
+    if (isAtRest) _ticker.stop();
+    _announcedAge += seconds;
+    _mustAnnouncePins = isAtRest || _announcedAge >= 0.5;
+    if (_mustAnnouncePins) _announcedAge = 0;
   }
+
+  /// Un lecteur d'écran n'a pas besoin de soixante places par seconde.
+  bool _mustAnnouncePins = false;
+  double _announcedAge = 0;
 
   // ── Apparitions ─────────────────────────────────────────────────────────
 
@@ -427,10 +435,7 @@ class _CitySceneState extends State<CityScene>
         isExploring: widget.palette != null,
         obstacles: [
           ..._obstacles,
-          for (final (:index, :at, :scale, depth: _, opacity: _) in _placePins(
-            size,
-          ))
-            _pinRect(widget.pins[index], at, scale).inflate(2),
+          for (final pin in _placePins(size)) _boxOf(pin).inflate(2),
         ],
         stems: [
           for (final pin in widget.pins)
@@ -444,6 +449,9 @@ class _CitySceneState extends State<CityScene>
       ),
     );
   }
+
+  /// Repères de la dernière image.
+  List<_PlacedPin> _placed = const [];
 
   /// Repères visibles, du plus lointain au plus proche.
   List<_PlacedPin> _placePins(Size size) {
@@ -475,14 +483,22 @@ class _CitySceneState extends State<CityScene>
     return placed..sort((a, b) => b.depth.compareTo(a.depth));
   }
 
-  static Rect _pinRect(ScenePin pin, Offset at, double scale) {
-    final size = pin.size * scale;
+  Rect _boxOf(_PlacedPin placed) {
+    final pin = widget.pins[placed.index];
+    final size = pin.size * placed.scale;
     return Rect.fromLTWH(
-      at.dx - size.width * (1 - pin.alignment.x) / 2,
-      at.dy - size.height * (1 - pin.alignment.y) / 2,
+      placed.at.dx - size.width * (1 - pin.alignment.x) / 2,
+      placed.at.dy - size.height * (1 - pin.alignment.y) / 2,
       size.width,
       size.height,
     );
+  }
+
+  Matrix4 _transformOf(_PlacedPin placed) {
+    final corner = _boxOf(placed).topLeft;
+    return Matrix4.identity()
+      ..translateByDouble(corner.dx, corner.dy, 0, 1)
+      ..scaleByDouble(placed.scale, placed.scale, 1, 1);
   }
 
   @override
@@ -516,10 +532,7 @@ class _CitySceneState extends State<CityScene>
               ),
             ),
             if (widget.pins.isNotEmpty)
-              Flow(
-                delegate: _PinLayout(this, widget.pins),
-                children: [for (final pin in widget.pins) pin.child],
-              ),
+              _Pins(this, children: [for (final pin in widget.pins) pin.child]),
           ],
         );
       },
@@ -547,6 +560,80 @@ class _ScenePainter extends CustomPainter {
   bool shouldRepaint(_ScenePainter oldDelegate) => true;
 }
 
+class _Pins extends Flow {
+  _Pins(this._scene, {super.children})
+    : super(delegate: _PinLayout(_scene, _scene.widget.pins));
+
+  final _CitySceneState _scene;
+
+  @override
+  RenderFlow createRenderObject(BuildContext context) =>
+      _RenderPins(_scene, delegate: delegate);
+}
+
+class _RenderPins extends RenderFlow {
+  _RenderPins(this._scene, {required super.delegate});
+
+  final _CitySceneState _scene;
+
+  /// Les zones sensibles se chevauchent : c'est le repère visé qui répond, pas
+  /// celui du dessus.
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    final children = getChildrenAsList();
+    final aimed = <({_PlacedPin pin, double miss})>[
+      for (final pin in _scene._placed.reversed)
+        if (_scene._boxOf(pin) case final box when box.contains(position))
+          (pin: pin, miss: _missBy(box, position)),
+    ];
+    mergeSort(aimed, compare: (a, b) => a.miss.compareTo(b.miss));
+    for (final (:pin, miss: _) in aimed) {
+      final isHit = result.addWithPaintTransform(
+        transform: _scene._transformOf(pin),
+        position: position,
+        hitTest: (result, position) =>
+            children[pin.index].hitTest(result, position: position),
+      );
+      if (isHit) return true;
+    }
+    return false;
+  }
+
+  /// De combien [position] manque le dessin d'un repère : un disque ou une
+  /// pilule, au milieu d'une zone sensible plus large.
+  static double _missBy(Rect box, Offset position) {
+    final axis = box.deflate(box.shortestSide / 2);
+    final gap = Offset(
+      position.dx - clampDouble(position.dx, axis.left, axis.right),
+      position.dy - clampDouble(position.dy, axis.top, axis.bottom),
+    );
+    return math.max(0, gap.distance - box.shortestSide * 0.3);
+  }
+
+  Set<int> _announced = const {};
+
+  /// Dit aux lecteurs d'écran où sont les repères. Flutter ne le fait pas quand
+  /// la caméra bouge : le doigt qui explore l'écran tomberait à côté.
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    super.paint(context, offset);
+    final shown = {for (final pin in _scene._placed) pin.index};
+    if (_scene._mustAnnouncePins || !setEquals(_announced, shown)) {
+      _announced = shown;
+      markNeedsSemanticsUpdate();
+    }
+  }
+
+  /// Un repère hors de vue n'a pas de place : il ne s'annonce pas.
+  @override
+  void visitChildrenForSemantics(RenderObjectVisitor visitor) {
+    var index = 0;
+    for (var pin = firstChild; pin != null; pin = childAfter(pin)) {
+      if (_announced.contains(index++)) visitor(pin);
+    }
+  }
+}
+
 /// Pose chaque repère à sa place dans la scène, le plus lointain d'abord.
 class _PinLayout extends FlowDelegate {
   _PinLayout(this._scene, this._pins) : super(repaint: _scene._repaint);
@@ -560,16 +647,12 @@ class _PinLayout extends FlowDelegate {
 
   @override
   void paintChildren(FlowPaintingContext context) {
-    for (final (:index, :at, :scale, :opacity, depth: _) in _scene._placePins(
-      context.size,
-    )) {
-      final corner = _CitySceneState._pinRect(_pins[index], at, scale).topLeft;
+    _scene._placed = _scene._placePins(context.size);
+    for (final pin in _scene._placed) {
       context.paintChild(
-        index,
-        opacity: opacity,
-        transform: Matrix4.identity()
-          ..translateByDouble(corner.dx, corner.dy, 0, 1)
-          ..scaleByDouble(scale, scale, 1, 1),
+        pin.index,
+        opacity: pin.opacity,
+        transform: _scene._transformOf(pin),
       );
     }
   }

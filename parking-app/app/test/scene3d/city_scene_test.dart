@@ -331,4 +331,84 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getRect(find.byType(ColoredBox)).bottom, greaterThan(450));
   });
+
+  testWidgets('deux repères serrés : celui qu’on vise répond', (tester) async {
+    final scene = _scene();
+    final taps = <String>[];
+    ScenePin pin(String name, LatLng point) => ScenePin(
+      point: point,
+      size: const Size(48, 48),
+      child: GestureDetector(
+        key: ValueKey(name),
+        behavior: HitTestBehavior.opaque,
+        onTap: () => taps.add(name),
+      ),
+    );
+    final behind = const Distance().offset(_bastille, 24, 315);
+    await _show(
+      tester,
+      scene,
+      pins: [pin('devant', _bastille), pin('derrière', behind)],
+    );
+    scene.look(_view());
+    await tester.pumpAndSettle();
+
+    final front = tester.getRect(find.byKey(const ValueKey('devant')));
+    final back = tester.getRect(find.byKey(const ValueKey('derrière')));
+    expect(front.contains(back.center), isTrue, reason: 'ils se chevauchent');
+    expect((front.center - back.center).distance, greaterThan(16));
+    await tester.tapAt(back.center);
+    await tester.tapAt(front.center);
+    await tester.tapAt(front.bottomRight - const Offset(4, 4));
+    expect(taps, ['derrière', 'devant', 'devant']);
+  });
+
+  testWidgets('un lecteur d’écran trouve le repère là où il se voit', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final scene = _scene();
+    await _show(
+      tester,
+      scene,
+      pins: [
+        ScenePin(
+          point: _bastille,
+          size: const Size(48, 48),
+          child: Semantics(
+            button: true,
+            label: 'Parking',
+            child: const ColoredBox(color: Color(0xFFFF0000)),
+          ),
+        ),
+      ],
+    );
+    void expectAnnouncedWhereSeen() {
+      final node = tester.getSemantics(find.byType(ColoredBox));
+      var announced = node.rect;
+      for (SemanticsNode? part = node; part != null; part = part.parent) {
+        if (part.transform case final transform?) {
+          announced = MatrixUtils.transformRect(transform, announced);
+        }
+      }
+      final seen = tester.getRect(find.byType(ColoredBox));
+      final ratio = tester.view.devicePixelRatio;
+      expect(announced.center.dx / ratio, closeTo(seen.center.dx, 1));
+      expect(announced.center.dy / ratio, closeTo(seen.center.dy, 1));
+    }
+
+    scene.look(_view());
+    await tester.pumpAndSettle();
+    expectAnnouncedWhereSeen();
+
+    scene.look(_view(const LatLng(48.8536, 2.3702)));
+    await tester.pumpAndSettle();
+    expectAnnouncedWhereSeen();
+
+    // Loin derrière la caméra, il ne s'annonce plus.
+    scene.look(_view(const LatLng(48.9, 2.3692)));
+    await tester.pumpAndSettle();
+    expect(find.semantics.byLabel('Parking'), findsNothing);
+    semantics.dispose();
+  });
 }

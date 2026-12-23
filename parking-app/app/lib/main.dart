@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'config.dart';
 import 'design_system/design_system.dart';
@@ -38,6 +39,8 @@ class ParkingApp extends StatelessWidget {
     return MaterialApp(
       title: 'ParkRadar',
       debugShowCheckedModeBanner: false,
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      supportedLocales: const [Locale('fr')],
       theme: ParkRadarTheme.light,
       darkTheme: ParkRadarTheme.dark,
       themeMode: ThemeMode.system,

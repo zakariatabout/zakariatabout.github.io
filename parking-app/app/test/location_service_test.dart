@@ -84,6 +84,13 @@ void main() {
       expect(await ask([refused, within(9)]), (null, 1));
     });
 
+    test('une panne passagère se redemande', () async {
+      const down = LocationResult.failure(LocationFailure.unavailable);
+      expect(await ask([down, within(65), within(9)]), (9, 3));
+      expect(await ask([down, within(400), down]), (400, 5));
+      expect(await ask([down]), (null, 5));
+    });
+
     test('un téléphone qui ne répond plus ne retient pas la réponse', () {
       fakeAsync((time) {
         double? found;

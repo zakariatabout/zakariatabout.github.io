@@ -99,6 +99,8 @@ abstract interface class LocationService {
 ///
 /// Un téléphone qui se réveille rend d'abord ce qu'il sait : la borne Wi-Fi, à
 /// 65 m près, ou l'antenne, à un kilomètre. Le GPS suit en quelques secondes.
+/// Un navigateur, lui, répond parfois « indisponible » avant de trouver : cela
+/// passe, contrairement à un refus.
 Future<LocationResult> locatePrecisely(
   LocationService service, {
   int attempts = 5,
@@ -109,7 +111,10 @@ Future<LocationResult> locatePrecisely(
   var best = await service.current();
   for (var attempt = 1; attempt < attempts; attempt++) {
     final sample = best.sample;
-    if (sample == null || sample.isUsable(DateTime.now())) break;
+    final isDone = sample == null
+        ? best.failure != LocationFailure.unavailable
+        : sample.isUsable(DateTime.now());
+    if (isDone) break;
     await Future<void>.delayed(pause);
     final left = patience - waited.elapsed;
     if (left <= Duration.zero) break;
@@ -122,7 +127,8 @@ Future<LocationResult> locatePrecisely(
       break;
     }
     if (next.sample case final other?
-        when other.isUsable(DateTime.now()) ||
+        when sample == null ||
+            other.isUsable(DateTime.now()) ||
             other.accuracyMeters < sample.accuracyMeters) {
       best = next;
     }

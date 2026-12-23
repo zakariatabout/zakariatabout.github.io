@@ -6,6 +6,11 @@ import 'package:parking_app/widgets/park_responsive_map_panel.dart';
 
 /// La fiche du bas suit le doigt, d'un cran à l'autre.
 void main() {
+  // Une liste rebondit sur iPhone, et s'arrête net sur Android.
+  const phones = TargetPlatformVariant({
+    TargetPlatform.android,
+    TargetPlatform.iOS,
+  });
   late ParkSheetExtent extent;
   late int settled;
   final panel = GlobalKey<ParkResponsiveMapPanelState>();
@@ -111,7 +116,7 @@ void main() {
     await letGo(tester, await pull(tester, find.text('Rue 4'), -120));
     expect(listOffset(tester), closeTo(120, 1));
     expect(top(tester), closeTo(half - 800 * 0.18, 1));
-  });
+  }, variant: phones);
 
   testWidgets('d’un même geste, la liste revient au début puis se baisse', (
     tester,
@@ -127,33 +132,35 @@ void main() {
     expect(top(tester), closeTo(tall + 60, 1));
     await letGo(tester, gesture);
     expect(extent, ParkSheetExtent.half);
-  });
+  }, variant: phones);
 
-  testWidgets('la poignée se tire jusqu’en bas, sans perdre titre ni action', (
-    tester,
-  ) async {
-    await pump(tester);
-    final half = top(tester);
-    final handle = find.byKey(const Key('sheet-handle'));
-    final gesture = await pull(tester, handle, 100);
-    expect(top(tester), closeTo(half + 100, 1));
-    // La carte est déjà attendue là où la fiche s'arrêtera.
-    expect(panel.currentState!.remainingTravel, closeTo(100, 1));
+  testWidgets(
+    'la poignée se tire jusqu’en bas, sans perdre titre ni action',
+    (tester) async {
+      await pump(tester);
+      final half = top(tester);
+      final handle = find.byKey(const Key('sheet-handle'));
+      final gesture = await pull(tester, handle, 100);
+      expect(top(tester), closeTo(half + 100, 1));
+      // La carte est déjà attendue là où la fiche s'arrêtera.
+      expect(panel.currentState!.remainingTravel, closeTo(100, 1));
 
-    await letGo(tester, gesture);
-    expect(extent, ParkSheetExtent.low);
-    expect(settled, 1);
-    expect(find.text('Titre').hitTestable(), findsOneWidget);
-    expect(find.text('Y aller').hitTestable(), findsOneWidget);
-    expect(find.text('Rue 0').hitTestable(), findsNothing);
-    expect(panel.currentState!.remainingTravel, 0);
+      await letGo(tester, gesture);
+      expect(extent, ParkSheetExtent.low);
+      expect(settled, 1);
+      expect(find.text('Titre').hitTestable(), findsOneWidget);
+      expect(find.text('Y aller').hitTestable(), findsOneWidget);
+      expect(find.text('Rue 0').hitTestable(), findsNothing);
+      expect(panel.currentState!.remainingTravel, 0);
 
-    // D'un seul geste, du bas jusqu'en haut.
-    final whole = half - top(tester) - 800 * 0.18;
-    await letGo(tester, await pull(tester, handle, whole));
-    expect(extent, ParkSheetExtent.tall);
-    expect(settled, 2);
-  });
+      // D'un seul geste, du bas jusqu'en haut.
+      final whole = half - top(tester) - 800 * 0.18;
+      await letGo(tester, await pull(tester, handle, whole));
+      expect(extent, ParkSheetExtent.tall);
+      expect(settled, 2);
+    },
+    variant: phones,
+  );
 
   /// Un coup de pouce : 40 px en 40 ms.
   Future<void> flick(WidgetTester tester, Finder finder, double dy) async {
@@ -186,7 +193,7 @@ void main() {
     await flick(tester, find.text('Rue 1'), -40);
     expect(extent, ParkSheetExtent.tall);
     expect(listOffset(tester), 0);
-  });
+  }, variant: phones);
 
   testWidgets('la liste change sous le doigt : jamais entre deux crans', (
     tester,
@@ -200,7 +207,7 @@ void main() {
     expect(top(tester), closeTo(half, 0.1));
     await letGo(tester, gesture);
     expect(extent, ParkSheetExtent.half);
-  });
+  }, variant: phones);
 
   testWidgets('une fiche qui montre déjà tout ne grandit pas', (tester) async {
     await pump(tester, rows: 3);
@@ -209,7 +216,7 @@ void main() {
     expect(top(tester), closeTo(half, 0.1));
     await letGo(tester, gesture);
     expect(extent, ParkSheetExtent.half);
-  });
+  }, variant: phones);
 
   testWidgets('à peine plus longue que l’écran : aucune course à vide', (
     tester,
@@ -231,7 +238,7 @@ void main() {
     await tester.tap(handle);
     await tester.pumpAndSettle();
     expect(top(tester), greaterThanOrEqualTo(half - 0.1));
-  });
+  }, variant: phones);
 
   testWidgets('voiture garée : elle grandit, sans jamais se baisser', (
     tester,
@@ -251,7 +258,7 @@ void main() {
     expect(extent, ParkSheetExtent.half);
     await flick(tester, handle, 40);
     expect(extent, ParkSheetExtent.half);
-  });
+  }, variant: phones);
 
   testWidgets('la molette agrandit la fiche et parcourt la liste', (
     tester,
@@ -263,7 +270,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(extent, ParkSheetExtent.tall);
     expect(listOffset(tester), closeTo(90, 1));
-  });
+  }, variant: phones);
 
   testWidgets('sans animation, elle va droit à son cran', (tester) async {
     await pump(tester, isStill: true);
@@ -273,7 +280,7 @@ void main() {
     await tester.pump();
     expect(top(tester), greaterThan(half + 100));
     expect(settled, 1);
-  });
+  }, variant: phones);
 
   testWidgets('texte très grand : le titre défile avec la liste', (
     tester,
@@ -290,7 +297,7 @@ void main() {
     expect(extent, ParkSheetExtent.low);
     expect(find.text('Titre').hitTestable(), findsOneWidget);
     expect(find.text('Rue 0').hitTestable(), findsNothing);
-  });
+  }, variant: phones);
 
   testWidgets('sur grand écran, un panneau que rien ne replie', (tester) async {
     extent = ParkSheetExtent.low;
@@ -301,5 +308,5 @@ void main() {
     await letGo(tester, await pull(tester, find.text('Rue 4'), -90));
     expect(listOffset(tester), greaterThan(80));
     expect(extent, ParkSheetExtent.low);
-  });
+  }, variant: phones);
 }

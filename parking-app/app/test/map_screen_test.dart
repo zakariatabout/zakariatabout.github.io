@@ -274,6 +274,46 @@ void main() {
     );
   });
 
+  testWidgets('anti-voile : fiche sur le côté, la carte répond partout', (
+    tester,
+  ) async {
+    final controller = _controller();
+    addTearDown(controller.dispose);
+    await _pumpMap(
+      tester,
+      controller: controller,
+      store: _FakeSessionStore(null),
+      size: const Size(844, 390),
+    );
+    await tester.pump();
+
+    final mention = tester.getRect(
+      find
+          .ancestor(
+            of: find.textContaining('OpenStreetMap'),
+            matching: find.byType(InkWell),
+          )
+          .first,
+    );
+    expect(mention.height, lessThan(80));
+
+    final search = tester.getRect(find.byType(ParkSearchShell));
+    final mapRender = tester.renderObject(find.byType(FlutterMap));
+    for (var y = search.bottom + 12; y < mention.top; y += 24) {
+      final result = HitTestResult();
+      tester.binding.hitTestInView(
+        result,
+        Offset(mention.center.dx, y),
+        tester.view.viewId,
+      );
+      expect(
+        result.path.any((entry) => entry.target == mapRender),
+        isTrue,
+        reason: 'La carte ne répond pas à ${y.round()} px du haut.',
+      );
+    }
+  });
+
   testWidgets('restaure une place garée et permet seulement de la libérer', (
     tester,
   ) async {
@@ -606,6 +646,22 @@ void main() {
       );
     });
 
+    for (final (name, fix, message) in [
+      ('vague', within(400), 'Votre position est connue à 400 m près.'),
+      (
+        'ancienne',
+        within(5, age: const Duration(minutes: 3)),
+        'Dernière position connue : le GPS cherche encore.',
+      ),
+    ]) {
+      testWidgets('« Afficher ma position » $name : on le dit', (tester) async {
+        await pumpWith(tester, [fix]);
+        await tester.tap(find.byTooltip('Afficher ma position'));
+        await insist(tester);
+        expect(find.text(message), findsOneWidget);
+      });
+    }
+
     testWidgets('« Place trouvée » : la voiture est notée, l’écart est dit', (
       tester,
     ) async {
@@ -678,8 +734,8 @@ void main() {
         await tester.runAsync(() => Future<void>.delayed(silence));
         await tester.ensureVisible(find.text('Place trouvée'));
         await tester.tap(find.text('Place trouvée'));
-        // Jamais plus de trois secondes d'attente.
-        await tester.pump(const Duration(seconds: 3));
+        // Jamais plus de quatre secondes d'attente.
+        await tester.pump(const Duration(seconds: 4));
         await tester.pump();
         await tester.tap(find.text('Sur cet appareil'));
         await tester.pump();
@@ -737,7 +793,7 @@ void main() {
       await tester.tap(find.text('Place trouvée'));
       await insist(tester);
       expect(controller.state.phase, ParkingMapPhase.guiding);
-      expect(find.textContaining('trop peu pour noter'), findsOneWidget);
+      expect(find.textContaining('trop vague pour noter'), findsOneWidget);
       expect(store.session, isNull);
     });
   });
