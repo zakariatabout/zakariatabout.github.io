@@ -95,7 +95,7 @@ que le service répond, et cesse après trois échecs.
 | **Donnée** | la position GPS de l'appareil |
 | **Finalité** | vous situer sur la carte, calculer l'itinéraire, vous guider, mémoriser l'endroit où vous êtes garé |
 | **Quand** | quand vous touchez le bouton de localisation, quand vous lancez un guidage (puis en continu jusqu'à son arrêt), quand vous signalez que vous êtes garé. Au lancement, si vous avez déjà autorisé la position, l'app relit la dernière position que le téléphone connaît, sans allumer le GPS, pour ouvrir la carte au bon endroit. Jamais quand l'app est fermée. |
-| **Ce qui quitte l'appareil** | le **point de départ** de l'itinéraire, et votre position du moment lors d'un recalcul, **arrondis au mètre** et envoyés avec la destination au service d'itinéraire |
+| **Ce qui quitte l'appareil** | le **point de départ** de l'itinéraire, et votre position du moment lors d'un recalcul, **arrondis au mètre** et envoyés avec la destination au service d'itinéraire. Si vous roulez, votre **sens de marche** y est joint, pour que l'itinéraire parte devant vous. |
 | **Ce qui ne quitte pas l'appareil** | le suivi continu de votre position pendant le guidage : la progression est calculée sur le téléphone |
 | **Destinataire** | serveur d'itinéraire OSRM (`router.project-osrm.org`), exploité par l'association FOSSGIS. Celle-ci indique que les demandes d'itinéraire sont enregistrées dans les journaux du serveur. `[À COMPLÉTER : pays et durée]` |
 | **Base légale proposée** | exécution du service que vous demandez (article 6.1.b). L'accès à la position passe en outre par l'autorisation de votre téléphone, que vous pouvez retirer à tout moment dans ses réglages. |
@@ -106,8 +106,8 @@ que le service répond, et cesse après trois échecs.
 | | |
 |---|---|
 | **Donnée** | la référence des portions de carte affichées, y compris à l'ouverture de l'app : autour de votre voiture garée, de votre dernière position connue ou de votre dernier lieu enregistré |
-| **Finalité** | afficher le fond de carte |
-| **Destinataires** | OpenFreeMap (`tiles.openfreemap.org`, Hyperknot Software Kft., Hongrie, diffusé par le réseau Cloudflare) ; en secours et sur le web, les serveurs de tuiles de la fondation OpenStreetMap (`tile.openstreetmap.org`) |
+| **Finalité** | afficher le fond de carte et la ville en 3D |
+| **Destinataires** | OpenFreeMap (`tiles.openfreemap.org`, Hyperknot Software Kft., Hongrie, diffusé par le réseau Cloudflare), sur le web aussi pour la ville en 3D ; en secours et sur le web, les serveurs de tuiles de la fondation OpenStreetMap (`tile.openstreetmap.org`) |
 | **Base légale proposée** | exécution du service que vous demandez (article 6.1.b) |
 | **Conservation par ParkRadar** | aucune sur un serveur ; les portions de carte sont gardées en cache sur l'appareil (14 jours et 60 Mo au plus pour le fond principal) |
 
@@ -152,8 +152,8 @@ téléphone. L'éditeur n'y a pas accès.
 | Information | Durée |
 |---|---|
 | L'endroit où vous êtes garé, à la précision du GPS, et l'heure | jusqu'à ce que vous libériez la place, 7 jours au plus |
-| L'heure de fin de votre ticket, le repère que vous avez saisi et le tarif de la zone relevé au moment de vous garer | jusqu'à ce que vous libériez la place |
-| Vos réglages : type de véhicule, carte mobilité inclusion, guidage vocal | jusqu'à modification ou effacement |
+| L'heure de fin de votre ticket, le repère que vous avez saisi, le tarif de la zone relevé au moment de vous garer ou, dans un parking, son nom et son prix | jusqu'à ce que vous libériez la place |
+| Vos réglages : type de véhicule, carte mobilité inclusion, guidage vocal, ville en 3D | jusqu'à modification ou effacement |
 | Vos lieux enregistrés : domicile, travail, favoris | jusqu'à suppression ou effacement |
 | Vos 8 dernières destinations, ajoutées automatiquement | jusqu'à ce que vous les vidiez |
 | Un historique de vos guidages : date, estimation affichée, durée, place trouvée ou non. **Aucune position.** | 500 guidages au plus |
@@ -193,8 +193,8 @@ services qui répondent aux demandes de l'app :
 | Postpass, serveur public de Geofabrik | rues, règles, parkings et bornes d'OpenStreetMap ; recherche de secours | coordonnées arrondies de la destination, adresse IP ; en secours, texte recherché et ville citée |
 | Ville de Paris — Paris Data, hébergée par Opendatasoft | règles de stationnement, informations du quartier | coordonnées arrondies de la destination, adresse IP |
 | Villes de Los Angeles, Nantes, Strasbourg, Gand et Hong Kong ; MobiData BW | règles ou places libres en direct, seulement pour une destination chez elles | coordonnées arrondies de la destination, adresse IP |
-| Serveur d'itinéraire OSRM, exploité par FOSSGIS | calcul de l'itinéraire, temps de conduite entre rues | point de départ arrondi au mètre, points de passage, destination, adresse IP |
-| OpenFreeMap (Hyperknot Software Kft., Hongrie), via Cloudflare | fond de carte | portions de carte affichées, adresse IP |
+| Serveur d'itinéraire OSRM, exploité par FOSSGIS | calcul de l'itinéraire, temps de conduite entre rues | point de départ arrondi au mètre, sens de marche en roulant, points de passage, destination, adresse IP |
+| OpenFreeMap (Hyperknot Software Kft., Hongrie), via Cloudflare | fond de carte, ville en 3D | portions de carte affichées, adresse IP |
 | Fondation OpenStreetMap | fond de carte de secours | portions de carte affichées, adresse IP |
 | Supabase `[À COMPLÉTER]` | serveur communautaire de ParkRadar | zone élargie autour de la destination, adresse IP ; **[SI COMMUNAUTÉ ACTIVE]** en cas de partage : zone arrondie, identifiant aléatoire |
 | Application de cartes du téléphone (Apple ou Google) | itinéraire à pied vers la voiture | l'endroit où vous êtes garé, à votre demande |

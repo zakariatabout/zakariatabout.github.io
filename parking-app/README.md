@@ -58,8 +58,10 @@ stratégique et technique 2026 est dans
   interpréter sont montrées telles quelles, « à vérifier sur place ». Une règle
   absente reste inconnue ; elle n'est jamais lue comme une autorisation.
 - **Heure locale** : toutes les règles sont évaluées à l'heure de la ville
-  visée, changements d'heure compris. L'heure d'arrivée se choisit dans une
-  feuille dédiée.
+  visée, changements d'heure compris. Chaque rue dit jusqu'à quand elle est
+  gratuite ou payante quand la règle le permet. L'heure d'arrivée se choisit
+  dans une feuille dédiée ; « demain » se compte alors du jour où on lit, pas
+  du jour où on arrive.
 - **Réglementation à Paris** : les décisions utilisent des unités dérivées de
   Paris Data ; un way OSM contextuel ne peut pas étendre une autorisation à
   toute une rue. Inventaire paginé, régime interprété comme
@@ -103,13 +105,31 @@ stratégique et technique 2026 est dans
 - **Rues, parkings, bornes** : un seul de ces trois points de vue à la fois
   sur la carte et dans la liste, avec les mêmes couleurs partout (vert
   gratuit, bleu payant, violet prix inconnu).
-- **Itinéraire** : route OSRM, étapes de manœuvre structurées et reroutage
-  seulement après un écart réel à la polyligne.
+- **Ville en 3D** (`lib/scene3d/`) : moteur écrit pour ParkRadar, en Dart et
+  Canvas, le même sur iPhone, Android et web. Immeubles à leur hauteur, rues,
+  eau, parcs et arbres viennent des tuiles OpenFreeMap (OpenStreetMap) ; l'ombre
+  et la lumière suivent le soleil de l'endroit pendant le guidage. Une seule
+  ville sert partout : accueil, destination, aperçu du trajet, guidage, voiture
+  garée. Les arbres sont décoratifs : leur place exacte n'est pas connue. Aucun
+  véhicule n'est dessiné le long des trottoirs, pour qu'on n'y lise jamais une
+  place libre ou prise. De loin, ou si les tuiles manquent, la carte à plat
+  prend le relais ; ce qui a manqué est redemandé toutes les 15 secondes, une
+  tuile à la fois tant que le serveur ne répond pas. La ville se coupe dans les
+  réglages (« Ville en 3D »).
+- **Animations** : courtes, finies, et supprimées si le système demande de
+  réduire les animations. À l'arrêt, plus rien ne se redessine.
+- **Itinéraire** : route OSRM, étapes de manœuvre structurées. Le suivi retient
+  à quel passage du tour on en est, ce qui compte quand le tour repasse par la
+  même rue. Un nouvel itinéraire est demandé après un écart réel ou une marche à
+  contresens, au plus toutes les 10 secondes ; en roulant, il part dans le sens
+  de la marche, trois secondes devant la voiture.
 - **Guidage façon GPS de voiture** : bandeau bleu (flèche de manœuvre
-  dessinée, distance, voie, onglet « Puis »), carte orientée selon le cap,
-  véhicule recalé sur la route et placé au tiers bas de l'écran, trait
-  d'itinéraire qui s'efface derrière soi, compteur de vitesse, heure
-  d'arrivée / durée / distance restantes, vue d'ensemble et recentrage.
+  dessinée, distance, voie, onglet « Puis »), voiture suivie par la caméra dans
+  la ville en 3D, flèche peinte sur la chaussée avant chaque virage (en deux
+  temps sur un grand rond-point), clignotant, trait d'itinéraire qui s'efface
+  derrière soi, compteur de vitesse, heure d'arrivée / durée / distance
+  restantes, vue d'ensemble et recentrage. Le parking visé flotte au-dessus de
+  la voiture à l'arrivée.
   Ronds-points avec rang de sortie, virages légers ou serrés, fourches et
   bretelles sont distingués à l'écran et à la voix. La voix enchaîne deux
   manœuvres rapprochées (« …, puis tournez à gauche »), annonce l'entrée dans
@@ -155,6 +175,9 @@ stratégique et technique 2026 est dans
   avec compte à rebours et rappels (10 minutes avant, puis à la fin), repère
   libre (« niveau -2, place 214 »), itinéraire à pied dans l'app de cartes du
   téléphone, lien vers la page officielle de paiement de la Ville de Paris.
+  Garé gratuitement dans une rue de Paris, « Me prévenir » règle le rappel
+  avant la reprise du payant. Dans un parking, la fiche garde son nom et son
+  prix au lieu des règles de la rue.
   Les rappels sont des notifications locales : natives sur iOS
   (`ios/Runner/AppDelegate.swift`, canal `parkradar/reminders`) ; sur Android
   et le web, seul le compte à rebours dans l'app existe pour l'instant, et
@@ -165,7 +188,9 @@ stratégique et technique 2026 est dans
 - **Dernier bout à pied** : garé à distance de la destination, la fiche
   propose l'itinéraire piéton vers celle-ci.
 - **Lieux enregistrés** : Domicile, Travail, favoris (étoile de la fiche de
-  destination) et destinations récentes, sur l'appareil uniquement.
+  destination) et destinations récentes, sur l'appareil uniquement. Un geste
+  suffit pour partir vers l'un d'eux (flèche à droite de la ligne) ; glisser
+  la ligne vers la gauche le retire, avec « Annuler ».
 - **Minimisation des données** : les positions envoyées aux services tiers
   sont arrondies à ce dont ils ont besoin (itinéraire : ~1 m ; rues, règles et
   données des villes : ~11 m ; voisinage d'une recherche : ~11 km ; lecture
@@ -206,6 +231,9 @@ parking-app/
       config.dart                 dart-define et valeurs par défaut
       controllers/                état et orchestration de la carte
       models/                     tronçons et estimations auditables
+      map/                        repères et calques, à plat et dans la ville
+      navigation/                 manœuvres, vitesse, avancée du tour, démo
+      scene3d/                    ville en 3D : tuiles, caméra, dessin, conduite
       services/                   données, prédiction, routage, communauté
       screens/                    écrans Flutter
       widgets/                    composants UI accessibles
@@ -230,7 +258,7 @@ parking-app/
 | OpenStreetMap — parkings | Nom, exploitant, capacité, accès, entrées ; à Paris, ceux qui sont hors concession | Données de contributeurs ; presque jamais de tarif (affiché « non publié ») ; une panne n'empêche pas les parkings de la Ville |
 | Paris Data — Belib' temps réel | Bornes de recharge libres / occupées | Une borne libre peut être prise avant l'arrivée |
 | Paris Data — chantiers perturbants, marchés, ZTL, Paris Respire, secteurs résidentiels, horodateurs | Alertes et repères autour de la destination | Jeux parfois datés (horodateurs : 2024) ; l'itinéraire ne contourne pas les chantiers |
-| OpenFreeMap | Fond de carte vectoriel (iOS / Android) | L'URL des tuiles est versionnée : elle est lue dans le TileJSON au démarrage |
+| OpenFreeMap | Ville en 3D (toutes plateformes), fond de carte vectoriel (iOS / Android) | Les hauteurs viennent d'OpenStreetMap : là où elles manquent, elles sont supposées. L'URL des tuiles est versionnée : elle est lue dans le TileJSON |
 | Supabase | Signalements communautaires | Signal indirect et temporaire, jamais preuve qu'une place attend l'utilisateur |
 
 ## Configuration de compilation
@@ -246,8 +274,8 @@ ci-dessous sont celles de `app/lib/config.dart`.
 | `PARIS_DATA_BASE_URL` | `https://opendata.paris.fr/api/explore/v2.1/catalog/datasets` | Réglementation Paris |
 | `OVERPASS_URL` | vide | Une instance Overpass contractuelle ou autohébergée, à la place de Postpass pour les rues, parkings et bornes |
 | `OSRM_DRIVING_BASE_URL` | `https://router.project-osrm.org/route/v1/driving` | Routage voiture |
-| `MAP_RENDERER` | `vector` | `vector` = fond vectoriel GPU (iOS / Android) ; `raster` = tuiles image. Le web utilise toujours le raster |
-| `VECTOR_TILEJSON_URL` | `https://tiles.openfreemap.org/planet` | TileJSON lu au démarrage pour obtenir le gabarit versionné des tuiles |
+| `MAP_RENDERER` | `vector` | Carte à plat : `vector` = fond vectoriel GPU (iOS / Android) ; `raster` = tuiles image. Le web utilise toujours le raster |
+| `VECTOR_TILEJSON_URL` | `https://tiles.openfreemap.org/planet` | TileJSON lu pour obtenir le gabarit versionné des tuiles (ville en 3D et fond vectoriel) |
 | `VECTOR_TILE_URL_TEMPLATE` | vide | Gabarit explicite (fournisseur contractuel) ; vide = résolu depuis le TileJSON |
 | `MAP_TILE_URL_TEMPLATE` | `https://tile.openstreetmap.org/{z}/{x}/{y}.png` | Fond raster (web, repli) |
 | `MAP_TILE_URL_TEMPLATE_DARK` | vide | Fond raster sombre dédié ; vide = fond clair assombri par filtre |
@@ -276,9 +304,14 @@ code : les fonds CARTO sans clé renvoient désormais une tuile filigranée
 (`…/planet/{z}/{x}/{y}.pbf`) répond 200 avec un corps vide. Le premier n'est
 plus un défaut ; le second est évité en lisant le TileJSON.
 
-Le moteur vectoriel (`vector_map_tiles` 10, via `flutter_gpu` et `dart:ffi`)
-n'existe pas sur le web : il est isolé derrière `lib/map/vector_base_map.dart`
-(import conditionnel) pour que `flutter build web` compile.
+Le moteur de la carte à plat (`vector_map_tiles` 10, via `flutter_gpu` et
+`dart:ffi`) n'existe pas sur le web : il est isolé derrière
+`lib/map/vector_base_map.dart` (import conditionnel) pour que `flutter build
+web` compile. La ville en 3D n'en dépend pas.
+
+Sous `flutter test`, la ville en 3D n'existe que si le test en donne une
+(`MapScreen(scene: …)`) ; `test/support/city.dart` fabrique une ville et son
+serveur de tuiles.
 
 Le template de tuiles OSM par défaut convient au développement et aux faibles
 volumes, pas à une montée en charge sans accord. En production, fournir un

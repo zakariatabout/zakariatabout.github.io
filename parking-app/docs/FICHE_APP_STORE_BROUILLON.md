@@ -58,7 +58,7 @@ Variante : « Où se garer, dans le monde » (26).
 Indiquez où vous allez, à Paris ou ailleurs dans le monde. ParkRadar montre les rues où l’on peut se garer, à quel prix, et vous y guide à la voix.
 ```
 
-### Description — 3 127 caractères sur 4 000
+### Description — 3 258 caractères sur 4 000
 
 ```
 ParkRadar vous aide à vous garer en ville, à Paris comme à l’étranger.
@@ -70,7 +70,8 @@ CE QUE FAIT PARKRADAR
 • Une recherche mondiale : adresses, lieux et grandes villes, avec des noms lisibles même quand l’écriture locale ne l’est pas pour vous.
 • Les règles, rue par rue : gratuit, payant, réservé, interdit, durée limitée, à l’heure locale de la ville. Elles viennent de l’inventaire officiel à Paris et à Los Angeles, et des contributeurs d’OpenStreetMap ailleurs.
 • Un tour de recherche : un parcours qui enchaîne les rues où vous pouvez vous garer, ordonné selon les vrais temps de conduite entre elles.
-• Un guidage de type GPS : flèche de manœuvre, distance, nom de la voie, carte orientée dans le sens de la marche, voix en français, recalcul si vous quittez l’itinéraire.
+• Une ville en 3D : immeubles en relief, lumière du jour ou de la nuit, votre voiture et votre trajet au milieu des rues.
+• Un guidage de type GPS : flèche de manœuvre, distance, nom de la voie, flèche peinte sur la chaussée avant chaque virage, voix en français, recalcul si vous quittez l’itinéraire.
 • Les parkings : adresse de l’entrée, tarif, hauteur et horaires quand ils sont publiés, et le guidage direct pour y aller.
 • Les places libres en direct là où la ville les publie : parkings de Nantes, Strasbourg, Gand, Hong Kong et de villes du Bade-Wurtemberg ; capteurs de rue à Los Angeles ; bornes de recharge à Paris.
 • Votre voiture en mémoire : où elle est, depuis quand, et l’itinéraire à pied pour la rejoindre.
@@ -118,16 +119,19 @@ stationnement,parking,place,garer,rue,ville,voiture,guidage,gps,tarif,horodateur
 Treize mots, sans accent (un caractère accentué compte deux octets), sans le
 nom de l'app, sans nom d'app ou de société.
 
-### Nouveautés de la 1.5.0 — 820 caractères sur 4 000
+### Nouveautés de la 1.5.0 — 1 315 caractères sur 4 000
 
 ```
+• La ville en 3D : immeubles en relief, lumière du jour ou de la nuit, votre voiture et votre trajet au milieu des rues. La même vue pour chercher, partir et arriver.
 • ParkRadar sort de Paris : cherchez une adresse, un lieu ou une grande ville partout dans le monde.
-• Règles de stationnement rue par rue, à l’heure locale : gratuit, payant, réservé, interdit, durée limitée.
+• Règles de stationnement rue par rue, à l’heure locale : gratuit, payant, réservé, interdit, durée limitée, et jusqu’à quand.
 • Places libres en direct quand la ville les publie : parkings de Nantes, Strasbourg, Gand, Hong Kong et du Bade-Wurtemberg, capteurs de rue à Los Angeles.
 • Nouvelle fiche de destination : rues, parkings et bornes, un seul sujet à la fois, avec le meilleur choix en premier.
 • Tours de recherche ordonnés selon les vrais temps de conduite entre les rues.
+• Guidage plus précis : flèche peinte sur la chaussée avant chaque virage, grands ronds-points en deux temps, recalcul plus rapide et dans le sens où vous roulez.
+• Partez en un geste vers vos lieux et vos destinations récentes.
 • Heure d’arrivée : choisissez-la, et toutes les règles s’affichent pour cette heure-là.
-• À Paris : noms de rue officiels, tarifs des deux zones et estimation plus régulière d’une heure à l’autre.
+• À Paris : noms de rue officiels, tarifs des deux zones et estimation plus régulière d’une heure à l’autre. Garé gratuitement, « Me prévenir » vous rappelle quand la rue redevient payante.
 • Grands caractères et mode sombre mieux pris en charge.
 ```
 
@@ -190,6 +194,10 @@ viennent du relevé de la 1.3.0.
 | places libres en direct | `lib/services/live_parking_service.dart`, `_feeds` ; `los_angeles_meters_service.dart` ; Belib' : `paris_city_data_service.dart` |
 | règles peu renseignées dans certaines villes | `README.md` (couverture mesurée par ville) ; `StreetRulesCoverage.isUsable`, `osm_curb_parser.dart` |
 | emplacements compatibles avec le véhicule, d'après l'inventaire public | `lib/services/parking_eligibility_service.dart` ; contrôleur, `setProfile` (l. 644) |
+| ville en 3D | `lib/scene3d/` ; réglage « Ville en 3D », `lib/widgets/park_settings_sheet.dart` |
+| flèche peinte sur la chaussée, ronds-points en deux temps | `lib/scene3d/drive_trip.dart`, `DriveTurn` |
+| départ en un geste | `map_screen.dart`, `_leaveFor` |
+| « Me prévenir » avant la reprise du payant | `lib/widgets/park_parked_card.dart` ; `ParisStreetParkingRules.paidAgainAfter` |
 | guidage, voix en français, recalcul | `lib/services/voice_guidance_service.dart`, l. 29 ; contrôleur, `_maybeReroute` (l. 938) |
 | règles sur la carte | couche réglementaire, `README.md` (« payant, gratuit, résident, réservé et interdit ») |
 | infos du quartier | `lib/services/paris_city_data_service.dart`, `fetchInsights` (l. 119) |

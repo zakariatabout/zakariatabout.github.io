@@ -49,6 +49,9 @@ gardent le relevé de la 1.3.0, complété ici.
 | Temps de conduite entre rues | service `table` du même serveur OSRM (`drivingTimes`, `lib/services/routing_service.dart`) | la **destination** et 16 points de rue au plus, à 5 décimales. **La position de l'utilisateur n'y figure pas.** Réponse gardée 1 h en mémoire. |
 | Nom officiel des rues de Paris | jeu `denominations-emprises-voies-actuelles` de Paris Data (`lib/services/paris_parking_service.dart`) | centre à 4 décimales |
 | Tarifs des deux zones de Paris | jeu des zones tarifaires, lu en entier (`fetchTariffs`) | rien de localisé |
+| Ville en 3D | tuiles vectorielles d'OpenFreeMap, `tiles.openfreemap.org` (`lib/scene3d/city_tile_store.dart`), **désormais sur le web aussi** | les numéros des tuiles de zoom 14 (environ 1,6 km de large à Paris) autour de l'endroit regardé et de la destination. Ce qui a manqué est redemandé toutes les 15 s, une tuile à la fois tant que le serveur ne répond pas. Gardées en mémoire, perdues à la fermeture. Le réglage « Ville en 3D » coupe ces demandes. |
+| Itinéraire demandé en roulant | même serveur OSRM (`Course`, `lib/models/course.dart` ; `routeOrThrow`) | en plus du reste, le **sens de marche** (degré entier). Le point de départ est alors pris jusqu'à 3 s devant la voiture, calculé sur l'appareil. Si aucune rue ne va dans ce sens, la demande repart une fois sans lui. |
+| Recalcul pendant le guidage | après trois mesures hors de l'itinéraire ou à contresens (`_maybeReroute`) | la position du moment, au plus une fois toutes les 10 s (30 s en 1.3.0), de moins en moins souvent si l'écart dure |
 
 Chaque ville en direct n'est contactée **que pour une destination située dans
 sa zone**. Tant que l'écran montre un état en direct, il est relu toutes les
@@ -65,18 +68,22 @@ sa zone**. Tant que l'écran montre un état en direct, il est relu toutes les
 - **Communauté** : hors de Paris, aucune requête ne part. Le service refuse
   toute coordonnée hors du rectangle parisien avant l'envoi
   (`_validateReport`, `lib/services/community_service.dart`).
+- **Voiture garée** : dans un parking, son nom et son prix sont gardés avec le
+  minuteur, sur l'appareil seulement (`ParkedGarage`,
+  `lib/services/parking_timer_store.dart`).
+- **Réglages** : le choix « Ville en 3D » s'ajoute à `app_settings_v1`.
 - **Règles rappelées dans l'app** : elles viennent de l'inventaire officiel à
   Paris et à Los Angeles, des contributeurs d'OpenStreetMap ailleurs. L'app le
   dit dans chaque fiche.
 
 ### 0.3 Vérifié et non vérifié
 
-- **[O]** Le 22/12/2026, la version web locale a été suivie dans un navigateur
-  sans fenêtre. Destination à Shibuya : `postpass.geofabrik.de` (1 requête) et
+- **[O]** Le 22/12/2026, avant l'arrivée de la ville en 3D, la version web
+  locale a été suivie dans un navigateur sans fenêtre. Destination à Shibuya : `postpass.geofabrik.de` (1 requête) et
   `tile.openstreetmap.org`. Destination à la Bastille : `opendata.paris.fr`,
   `postpass.geofabrik.de`, `router.project-osrm.org`, le serveur Supabase et
   `tile.openstreetmap.org`. Aucun autre hôte, aucune police chargée chez un
-  tiers.
+  tiers. Depuis, `tiles.openfreemap.org` s'y ajoute.
 - **[V]** `test/data_minimization_test.dart` verrouille ces arrondis pour la
   recherche, Postpass, Los Angeles, Paris Data, l'itinéraire, les temps de
   conduite et la communauté. Il ne couvre pas les flux des villes en direct.
@@ -171,8 +178,8 @@ seulement leur lecture sur une réponse réelle enregistrée.
 | 2 | Postpass — `postpass.geofabrik.de` | coordonnées de la destination, carrés de 450 et 1 000 m | au choix d'une destination ; recherche de secours | 4 décimales, environ 11 m ; en secours, les mots saisis et le centre de la ville |
 | 3 | Paris Data — `opendata.paris.fr` | coordonnées de la destination, rayons 250 à 1 200 m | au choix d'une destination à Paris | 4 décimales, environ 11 m |
 | 3 bis | Villes en direct — `data.lacity.org`, `data.nantesmetropole.fr`, `data.strasbourg.eu`, `data.stad.gent`, `api.data.gov.hk`, `api.mobidata-bw.de` | coordonnées de la destination, rayons 450 à 1 500 m | au choix d'une destination dans leur zone, puis toutes les 2 min tant que l'état est affiché (30 fois au plus) | 4 décimales, environ 11 m |
-| 4 | OSRM — `router.project-osrm.org` | point de départ, points de passage, destination ; pour les temps de conduite, destination et rues seulement | au choix d'une destination (temps entre rues), aperçu, départ du guidage, recalcul | 5 décimales, environ 1 m |
-| 5 | OpenFreeMap — `tiles.openfreemap.org` | numéros des tuiles affichées | affichage de la carte (iOS, Android) | tuile d'environ 1,6 km au plus fin |
+| 4 | OSRM — `router.project-osrm.org` | point de départ, points de passage, destination, sens de marche en roulant ; pour les temps de conduite, destination et rues seulement | au choix d'une destination (temps entre rues), aperçu, départ du guidage, recalcul | 5 décimales, environ 1 m ; sens de marche au degré |
+| 5 | OpenFreeMap — `tiles.openfreemap.org` | numéros des tuiles affichées | ville en 3D (partout) et fond de carte (iOS, Android) | tuile d'environ 1,6 km au plus fin |
 | 6 | OpenStreetMap — `tile.openstreetmap.org` | numéros des tuiles affichées | carte de repli (web, démarrage, panne) | tuile d'environ 50 m au plus fin |
 | 7 | Supabase — `xkhsvwqzuzmrvdrghshv.supabase.co` (lecture) | rectangle autour de la destination | au choix d'une destination **à Paris**, puis toutes les 20 s tant que le service répond | rectangle calé sur une grille de 0,001° ; voir § 2.8 |
 | 8 | Supabase — même hôte (écriture) | type d'événement, zone arrondie, jeton d'installation | seulement si le service répond **et** si l'utilisateur choisit « Partager la zone » | 3 décimales (cellule d'environ 111 m × 73 m) |
@@ -291,7 +298,8 @@ communautaire : `test/data_minimization_test.dart`, tous les tests verts le
 ### 2.5 Itinéraire — OSRM
 
 > Complété en 1.5.0 par les temps de conduite entre rues, sans la position de
-> l'utilisateur. Voir § 0.1.
+> l'utilisateur, et par le sens de marche en roulant. Le recalcul peut partir
+> toutes les 10 s. Voir § 0.1.
 
 - **Hôte** : `https://router.project-osrm.org/route/v1/driving` [V]
   `lib/config.dart`, `osrmDrivingBaseUrl` (l. 55-58). Ce nom est un alias de
@@ -324,6 +332,8 @@ communautaire : `test/data_minimization_test.dart`, tous les tests verts le
   derrière un contrôle anti-robot).
 
 ### 2.6 Fond de carte vectoriel — OpenFreeMap (iOS, Android)
+
+> En 1.5.0, la ville en 3D lit les mêmes tuiles, sur le web aussi. Voir § 0.1.
 
 - **Hôtes** : `https://tiles.openfreemap.org/planet` (description du jeu de
   tuiles) [V] `lib/config.dart`, `vectorTileJsonUrl` (l. 101-104), puis
