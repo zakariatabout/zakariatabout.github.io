@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:parking_app/models/course.dart';
 import 'package:parking_app/services/network_client.dart';
 import 'package:parking_app/services/routing_service.dart';
 
@@ -244,6 +245,193 @@ void main() {
       ]);
 
       expect(entry.roundaboutExitAngle, isNull);
+    });
+  });
+
+  test('en roulant, on repart dans le sens de la marche', () async {
+    final asked = <Map<String, String>>[];
+    final starts = <String>[];
+    final service = RoutingService(
+      client: MockClient((request) async {
+        asked.add(request.url.queryParameters);
+        starts.add(request.url.pathSegments.last.split(';').first);
+        // Dans une cour, aucune rue ne va dans ce sens.
+        return asked.last.containsKey('bearings') && asked.length > 1
+            ? http.Response('{"code":"NoSegment"}', 400)
+            : http.Response(
+                _routeBody(waypoints, const [
+                  {'type': 'depart'},
+                  {'type': 'arrive'},
+                ]),
+                200,
+              );
+      }),
+    );
+
+    final tour = [...waypoints, waypoints.first];
+    const north = Course(headingDegrees: 359.7, speedMetersPerSecond: 8);
+    expect(await service.route(tour, course: north), isNotNull);
+    expect(asked.single['bearings'], '0,60;;');
+    expect(asked.single['radiuses'], '35;;');
+
+    const east = Course(headingDegrees: 113.2, speedMetersPerSecond: 8);
+    expect(await service.route(tour, course: east), isNotNull);
+    expect(asked, hasLength(3));
+    expect(asked[1]['bearings'], '113,60;;');
+    expect(asked[2], isNot(contains('bearings')));
+    expect(asked[2], isNot(contains('radiuses')));
+    // Sans sens, on repart d'où l'on est vraiment.
+    expect(starts[2], isNot(starts[1]));
+    expect(
+      starts[2],
+      '${tour.first.longitude.toStringAsFixed(5)},'
+      '${tour.first.latitude.toStringAsFixed(5)}',
+    );
+  });
+
+  test('en roulant, le trajet commence devant la voiture', () async {
+    const distance = Distance(roundResult: false);
+    const here = LatLng(48.85, 2.35);
+    final target = distance.offset(here, 600, 90);
+    late LatLng asked;
+    final service = RoutingService(
+      client: MockClient((request) async {
+        final [lon, lat] = request.url.pathSegments.last
+            .split(';')
+            .first
+            .split(',')
+            .map(double.parse)
+            .toList();
+        asked = LatLng(lat, lon);
+        return http.Response(
+          _routeBody(
+            [asked, target],
+            const [
+              {'type': 'depart'},
+              {'type': 'arrive'},
+            ],
+          ),
+          200,
+        );
+      }),
+    );
+
+    // À 36 km/h, trois secondes font 30 m : le premier virage se prépare.
+    const course = Course(headingDegrees: 90, speedMetersPerSecond: 10);
+    final still = (await service.route([here, target]))!;
+    expect(distance(here, asked), closeTo(0, 1.5));
+    final route = (await service.route([here, target], course: course))!;
+    expect(distance(here, asked), closeTo(30, 1.5));
+    expect(distance.bearing(here, asked), closeTo(90, 2));
+    // Mais il se dessine et se mesure depuis la voiture.
+    expect(route.points.first, here);
+    expect(route.steps.first.location, here);
+    expect(route.distanceMeters, closeTo(still.distanceMeters + 30, 1.5));
+    expect(route.durationSeconds, closeTo(still.durationSeconds + 3, 0.2));
+    expect(
+      route.steps.first.distanceMeters,
+      closeTo(still.steps.first.distanceMeters + 30, 1.5),
+    );
+
+    // Tout près du but, on ne le dépasse pas.
+    final near = distance.offset(here, 20, 90);
+    await service.route([here, near], course: course);
+    expect(distance(here, asked), closeTo(10, 1.5));
+  });
+
+  group('demi-tour dans une cour', () {
+    /// Rue A vers l'est, une voie nommée [yard], de [depth] mètres vers le
+    /// nord, où l'on fait demi-tour, puis retour par la rue A.
+    Future<DrivingRoute> route({
+      double depth = 10,
+      String yard = '',
+      bool turnsBack = true,
+    }) async {
+      const metersPerDegree = 111195.0;
+      List<double> at(double x, double y) => [
+        2.35 + x / (metersPerDegree * 0.65806),
+        48.85 + y / metersPerDegree,
+      ];
+      final entry = at(200, 0);
+      final end = turnsBack ? at(50, 0) : at(200, -150);
+      final steps = [
+        ('depart', null, 'Rue A', at(0, 0), 200.0),
+        ('turn', 'left', yard, entry, depth),
+        ('continue', 'uturn', yard, at(200, depth), depth),
+        ('turn', 'right', 'Rue A', entry, 150.0),
+        ('arrive', null, '', end, 0.0),
+      ];
+      final service = RoutingService(
+        client: MockClient(
+          (_) async => http.Response(
+            jsonEncode({
+              'routes': [
+                {
+                  'duration': 80,
+                  'distance': 350 + 2 * depth,
+                  'geometry': {
+                    'coordinates': [
+                      at(0, 0),
+                      at(120, 0),
+                      entry,
+                      at(200, depth),
+                      entry,
+                      end,
+                    ],
+                  },
+                  'legs': [
+                    {
+                      'steps': [
+                        for (final (type, modifier, name, location, meters)
+                            in steps)
+                          {
+                            'duration': meters / 5,
+                            'distance': meters,
+                            'name': name,
+                            'maneuver': {
+                              'type': type,
+                              'modifier': ?modifier,
+                              'location': location,
+                            },
+                          },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            }),
+            200,
+          ),
+        ),
+      );
+      return (await service.routeOrThrow(waypoints))!;
+    }
+
+    test('se fait dans la rue', () async {
+      final driven = await route();
+      expect(
+        [for (final step in driven.steps) step.instruction],
+        [
+          'Démarrez sur Rue A',
+          'Faites demi-tour sur Rue A',
+          'Vous êtes arrivé',
+        ],
+      );
+      expect(driven.points, hasLength(4));
+      expect(driven.distanceMeters, closeTo(350, 0.5));
+      expect(driven.steps[1].distanceMeters, 150);
+      expect(driven.steps[1].durationSeconds, closeTo(34, 0.1));
+      // Le temps annoncé reste celui du calculateur.
+      expect(driven.durationSeconds, 80);
+    });
+
+    test('reste au fond d’une vraie impasse', () async {
+      expect((await route(yard: 'Impasse B')).steps, hasLength(5));
+      expect((await route(depth: 120)).steps, hasLength(5));
+    });
+
+    test('reste si l’on n’en repart pas d’où l’on venait', () async {
+      expect((await route(turnsBack: false)).steps, hasLength(5));
     });
   });
 

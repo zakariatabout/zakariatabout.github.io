@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../models/course.dart';
+
 enum LocationFailure {
   servicesDisabled,
   permissionDenied,
@@ -52,6 +54,16 @@ class LocationSample {
   final double accuracyMeters;
   final double speedMetersPerSecond;
   final double headingDegrees;
+
+  /// Cap et allure de la voiture ; `null` à l'arrêt ou au pas, où le cap d'un
+  /// GPS ne veut rien dire, et quand le téléphone ne le donne pas (zéro).
+  Course? get course =>
+      speedMetersPerSecond > 3 && headingDegrees > 0 && headingDegrees <= 360
+      ? Course(
+          headingDegrees: headingDegrees,
+          speedMetersPerSecond: speedMetersPerSecond,
+        )
+      : null;
 
   bool isUsable(
     DateTime now, {

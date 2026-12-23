@@ -2,9 +2,11 @@ import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 
 import '../config.dart';
+import '../models/course.dart';
 import '../models/driving_times.dart';
 import '../navigation/driving_side.dart';
 import '../navigation/maneuver.dart';
+import 'courtyards.dart';
 import 'network_client.dart';
 import 'readable_name.dart';
 import 'ttl_cache.dart';
@@ -49,6 +51,35 @@ class RouteStep {
   /// sortie prendre.
   bool get leavesRoundabout => maneuver.startsWith('exit ');
 
+  /// La même étape, dans une rue qu'on appelle [street].
+  RouteStep named(String street) => RouteStep(
+    instruction: streetName == null
+        ? instruction
+        : instruction.replaceFirst(streetName!, street),
+    maneuver: maneuver,
+    location: location,
+    durationSeconds: durationSeconds,
+    distanceMeters: distanceMeters,
+    streetName: street,
+    roundaboutExit: roundaboutExit,
+    roundaboutExitAngle: roundaboutExitAngle,
+    drivesOnLeft: drivesOnLeft,
+  );
+
+  /// La même étape, commencée à [position], [meters] plus tôt.
+  RouteStep _startingAt(LatLng position, double meters, double seconds) =>
+      RouteStep(
+        instruction: instruction,
+        maneuver: maneuver,
+        location: position,
+        durationSeconds: durationSeconds + seconds,
+        distanceMeters: distanceMeters + meters,
+        streetName: streetName,
+        roundaboutExit: roundaboutExit,
+        roundaboutExitAngle: roundaboutExitAngle,
+        drivesOnLeft: drivesOnLeft,
+      );
+
   /// La même étape, prolongée de [next].
   RouteStep _followedBy(RouteStep next) => RouteStep(
     instruction: instruction,
@@ -75,6 +106,22 @@ class DrivingRoute {
   final double durationSeconds;
   final double distanceMeters;
   final List<RouteStep> steps;
+
+  /// Le même trajet pris depuis [position], un peu avant son début, par une
+  /// voiture qui roule à [speedMetersPerSecond].
+  DrivingRoute _from(LatLng position, double speedMetersPerSecond) {
+    final gap = const Distance(roundResult: false)(position, points.first);
+    final seconds = gap / speedMetersPerSecond;
+    return DrivingRoute(
+      points: [position, ...points],
+      durationSeconds: durationSeconds + seconds,
+      distanceMeters: distanceMeters + gap,
+      steps: [
+        for (final (index, step) in steps.indexed)
+          index == 0 ? step._startingAt(position, gap, seconds) : step,
+      ],
+    );
+  }
 }
 
 /// Itinéraires et temps de conduite, via le serveur public OSRM.
@@ -101,19 +148,41 @@ class RoutingService {
   /// Itinéraire de la première à la dernière position, en passant par les
   /// autres sans s'y arrêter. API historique tolérante : `null` si le
   /// fournisseur est indisponible.
-  Future<DrivingRoute?> route(List<LatLng> waypoints) async {
+  ///
+  /// [course] : cap et allure de la voiture si elle roule déjà. L'itinéraire
+  /// la prolonge, au lieu de commencer par un demi-tour, ou par un virage
+  /// qu'elle aura dépassé.
+  Future<DrivingRoute?> route(List<LatLng> waypoints, {Course? course}) async {
     try {
-      return await routeOrThrow(waypoints);
+      return await routeOrThrow(waypoints, course: course);
+    } on NetworkHttpException catch (error) {
+      // Aucune rue proche ne va dans ce sens (parking, cour) : peu importe.
+      if (course == null || error.statusCode != 400) return null;
+      return route(waypoints);
     } on NetworkException {
       return null;
     }
   }
 
+  /// De quoi recevoir l'itinéraire, l'entendre et réagir.
+  static const _headStart = Duration(seconds: 3);
+
   /// Variante diagnostique : les erreurs réseau/décodage restent typées.
-  Future<DrivingRoute?> routeOrThrow(List<LatLng> waypoints) async {
+  Future<DrivingRoute?> routeOrThrow(
+    List<LatLng> waypoints, {
+    Course? course,
+  }) async {
     if (waypoints.length < 2) return null;
-    final uri = _requestUri(_endpoint, waypoints).replace(
+    final [origin, ...rest] = waypoints;
+    final start = course?.ahead(origin, _headStart, next: rest.first) ?? origin;
+    // Rien de particulier n'est demandé aux points suivants.
+    final others = ';' * rest.length;
+    final uri = _requestUri(_endpoint, [start, ...rest]).replace(
       queryParameters: {
+        if (course != null) ...{
+          'bearings': '${course.headingDegrees.round() % 360},60$others',
+          'radiuses': '35$others',
+        },
         'overview': 'full',
         'geometries': 'geojson',
         // On parcourt toute la rue : pas de demi-tour à mi-chemin, et celui
@@ -187,12 +256,17 @@ class RoutingService {
           distance <= 0) {
         throw const FormatException('Métriques OSRM invalides');
       }
-      return DrivingRoute(
-        points: points,
-        durationSeconds: duration,
-        distanceMeters: distance,
-        steps: steps,
+      final found = turnInTheStreet(
+        DrivingRoute(
+          points: points,
+          durationSeconds: duration,
+          distanceMeters: distance,
+          steps: steps,
+        ),
       );
+      return course == null
+          ? found
+          : found._from(origin, course.speedMetersPerSecond);
     } catch (error) {
       throw NetworkPayloadException(
         'Itinéraire OSRM invalide',

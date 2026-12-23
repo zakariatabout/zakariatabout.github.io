@@ -13,6 +13,7 @@ class RouteProgressSnapshot {
     required this.distanceToNextManeuverMeters,
     required this.remainingRouteMeters,
     required this.remainingDurationSeconds,
+    this.againstRouteMeters = 0,
     this.snappedPosition,
     this.routeBearingDegrees,
     this.segmentIndex = 0,
@@ -20,6 +21,10 @@ class RouteProgressSnapshot {
 
   final double alongRouteMeters;
   final double distanceToRouteMeters;
+
+  /// Ce que coûte de rouler à contresens de l'itinéraire, en mètres d'écart :
+  /// zéro dans le bon sens ou sur le côté.
+  final double againstRouteMeters;
   final int stepIndex;
 
   /// Distance restante avant le point de manœuvre de l'étape courante.
@@ -46,9 +51,15 @@ class RouteProgressSnapshot {
   /// Index du segment de [DrivingRoute.points] qui porte le point recalé.
   final int segmentIndex;
 
-  /// Vrai tant que la mesure GPS reste dans le couloir de l'itinéraire : le
-  /// HUD peut alors afficher la position recalée sans mentir.
-  bool get isOnRoute => distanceToRouteMeters <= 35;
+  /// Vrai tant que la voiture suit l'itinéraire : le HUD peut alors afficher
+  /// la position recalée sans mentir.
+  bool get isOnRoute =>
+      distanceToRouteMeters + againstRouteMeters <= _corridorMeters;
+
+  /// Vrai quand on parcourt l'itinéraire à contresens.
+  bool get isBackward => againstRouteMeters > _corridorMeters;
+
+  static const _corridorMeters = 35.0;
 }
 
 /// Portion d'un itinéraire, entre deux abscisses.
@@ -97,11 +108,36 @@ class RouteProgressTracker {
     _cumulative = const [];
     _alongRouteMeters = 0;
     _stepIndex = 0;
+    _leapSamples = 0;
   }
 
   /// Abscisse de la manœuvre de chaque étape, dans l'ordre des étapes.
   /// Vide tant qu'aucun itinéraire n'a été suivi.
   List<double> get stepOffsets => List.unmodifiable(_stepOffsets);
+
+  /// Suit [route] depuis son départ, si ce n'est pas déjà le cas.
+  void follow(DrivingRoute route) {
+    if (!identical(_route, route)) _resetForRoute(route);
+  }
+
+  /// Rang du point du dernier itinéraire suivi le plus proche de l'abscisse
+  /// [alongMeters].
+  int pointIndexAt(double alongMeters) {
+    var best = 0;
+    for (var index = 1; index < _cumulative.length; index++) {
+      if ((_cumulative[index] - alongMeters).abs() <
+          (_cumulative[best] - alongMeters).abs()) {
+        best = index;
+      }
+    }
+    return best;
+  }
+
+  /// Point du dernier itinéraire suivi, à l'abscisse [alongMeters].
+  LatLng? positionAt(double alongMeters) {
+    final route = _route;
+    return route == null ? null : _locate(route.points, alongMeters)?.position;
+  }
 
   /// Portion d'itinéraire restant à parcourir, en partant du point recalé.
   List<LatLng> remainingPoints(
@@ -129,7 +165,7 @@ class RouteProgressTracker {
     DrivingRoute route,
     Iterable<StreetSegment> streets,
   ) {
-    if (!identical(_route, route)) _resetForRoute(route);
+    follow(route);
     if (route.points.length < 2) return [for (final _ in streets) null];
     final samples = [
       for (var along = 0.0; along <= _cumulative.last; along += _sampleMeters)
@@ -143,7 +179,7 @@ class RouteProgressTracker {
             street,
             samples.skipWhile((sample) => sample.meters < reached),
           ) ??
-          _stretchBeside(street, route.points, after: reached);
+          _stretchBeside(street, after: reached);
       stretches.add(stretch);
       if (stretch != null) reached = stretch.toMeters;
     }
@@ -191,40 +227,29 @@ class RouteProgressTracker {
 
   /// Portion la plus proche du milieu de la rue, quand ses places sont loin
   /// de la chaussée (grand boulevard, contre-allée).
-  RouteStretch? _stretchBeside(
-    StreetSegment street,
-    List<LatLng> points, {
-    required double after,
-  }) {
-    final middle = _project(
-      points,
-      street.midpoint,
-      minimumAlongMeters: after,
-      referenceAlongMeters: after,
+  RouteStretch? _stretchBeside(StreetSegment street, {required double after}) {
+    final middle = _likeliest(
+      _passagesNear(street.midpoint, from: after),
+      (passage) => passage.along - after,
     );
-    if (middle.distanceToRouteMeters > _servedWithinMeters) return null;
+    if (middle.distance > _servedWithinMeters) return null;
     final reach = street.lengthMeters / 2;
     return RouteStretch(
-      math.max(after, middle.alongRouteMeters - reach),
-      math.max(after, middle.alongRouteMeters + reach),
+      math.max(after, middle.along - reach),
+      math.max(after, middle.along + reach),
     );
   }
 
-  RouteProgressSnapshot update(DrivingRoute route, LatLng position) {
-    if (!identical(_route, route)) _resetForRoute(route);
-    final projection = _project(
-      route.points,
-      position,
-      minimumAlongMeters: math.max(
-        0,
-        _alongRouteMeters - allowedBacktrackMeters,
-      ),
-      referenceAlongMeters: _alongRouteMeters,
-    );
-    _alongRouteMeters = math.max(
-      _alongRouteMeters,
-      projection.alongRouteMeters,
-    );
+  /// [headingDegrees] : cap de la voiture quand elle roule. Un tour repasse
+  /// souvent par la même rue : c'est lui qui dit de quel passage il s'agit.
+  RouteProgressSnapshot update(
+    DrivingRoute route,
+    LatLng position, {
+    double? headingDegrees,
+  }) {
+    follow(route);
+    final passage = _match(position, headingDegrees);
+    _alongRouteMeters = math.max(_alongRouteMeters, passage.along);
 
     while (_stepIndex < _stepOffsets.length - 1 &&
         _alongRouteMeters + maneuverAdvanceMeters >= _stepOffsets[_stepIndex]) {
@@ -247,7 +272,8 @@ class RouteProgressTracker {
 
     return RouteProgressSnapshot(
       alongRouteMeters: _alongRouteMeters,
-      distanceToRouteMeters: projection.distanceToRouteMeters,
+      distanceToRouteMeters: passage.distance,
+      againstRouteMeters: _oppositeCost(headingDegrees, passage.dx, passage.dy),
       stepIndex: _stepIndex,
       distanceToNextManeuverMeters: math.max(
         0.0,
@@ -259,6 +285,68 @@ class RouteProgressTracker {
       routeBearingDegrees: located?.bearingDegrees,
       segmentIndex: located?.segmentIndex ?? 0,
     );
+  }
+
+  /// Aucune voiture n'avance d'autant entre deux mesures : plus loin, c'est
+  /// un raccourci, ou un passage voisin que le GPS confond avec celui-ci.
+  static const _leapMeters = 60.0;
+
+  /// Mesures de suite avant de croire à un raccourci…
+  static const _leapSamplesRequired = 4;
+
+  /// … sauf si l'on est aussi loin de l'endroit attendu : au sortir d'un
+  /// tunnel, par exemple.
+  static const _surelyElsewhereMeters = 100.0;
+
+  int _leapSamples = 0;
+
+  /// Endroit de l'itinéraire où se trouve la voiture.
+  _RoutePassage _match(LatLng position, double? headingDegrees) {
+    final passages = _passagesNear(
+      position,
+      from: math.max(0, _alongRouteMeters - allowedBacktrackMeters),
+      handicap: (along, dx, dy) =>
+          _leapCost(along - _alongRouteMeters) +
+          _oppositeCost(headingDegrees, dx, dy),
+    );
+    // Reculer est moins plausible qu'avancer : après un demi-tour, l'aller et
+    // le retour se superposent.
+    double surprise(_RoutePassage passage) {
+      final advance = passage.along - _alongRouteMeters;
+      return advance >= 0 ? advance : -3 * advance;
+    }
+
+    final best = _likeliest(passages, surprise);
+    final isReachable = passages.where(
+      (passage) => passage.along <= _alongRouteMeters + _leapMeters,
+    );
+    if (best.along > _alongRouteMeters + _leapMeters &&
+        isReachable.isNotEmpty) {
+      final near = _likeliest(isReachable, surprise);
+      _leapSamples++;
+      if (_leapSamples < _leapSamplesRequired &&
+          near.distance < _surelyElsewhereMeters) {
+        return near;
+      }
+    }
+    _leapSamples = 0;
+    return best;
+  }
+
+  /// Bien plus loin sur l'itinéraire, un passage par la même rue ne se croit
+  /// que si la voiture a vraiment quitté celui qu'elle suivait : elle a pu
+  /// seulement dépasser un virage.
+  static double _leapCost(double advanceMeters) =>
+      (0.06 * (advanceMeters - 120)).clamp(0.0, 45.0);
+
+  /// Coût, en mètres, d'un tronçon ([dx], [dy]) parcouru à contresens.
+  static double _oppositeCost(double? headingDegrees, double dx, double dy) {
+    final length = math.sqrt(dx * dx + dy * dy);
+    if (headingDegrees == null || length == 0) return 0;
+    final heading = headingDegrees * math.pi / 180;
+    final alignment =
+        (dx * math.sin(heading) + dy * math.cos(heading)) / length;
+    return 60 * math.max(0.0, -alignment);
   }
 
   /// Point de l'itinéraire situé à l'abscisse [along], avec le cap du
@@ -325,106 +413,93 @@ class RouteProgressTracker {
     _cumulative = cumulative;
     final offsets = <double>[];
     var minimum = 0.0;
+    // Un carrefour peut se franchir deux fois : la longueur des étapes dit
+    // laquelle est la bonne.
+    var expected = 0.0;
     for (final step in route.steps) {
-      final projected = _project(
-        route.points,
-        step.location,
-        minimumAlongMeters: math.max(0, minimum - allowedBacktrackMeters),
-        referenceAlongMeters: minimum,
+      final passage = _likeliest(
+        _passagesNear(
+          step.location,
+          from: math.max(0, minimum - allowedBacktrackMeters),
+        ),
+        (passage) => (passage.along - expected).abs(),
       );
-      final offset = math.max(minimum, projected.alongRouteMeters);
+      final offset = math.max(minimum, passage.along);
       offsets.add(offset);
       minimum = offset;
+      expected = offset + step.distanceMeters;
     }
     _stepOffsets = offsets;
   }
 
-  _RouteProjection _project(
-    List<LatLng> points,
+  /// Passages de l'itinéraire près de [position], après l'abscisse [from], du
+  /// premier au dernier : il peut revenir plusieurs fois au même endroit.
+  ///
+  /// [handicap] ajoute à la distance ce qui rend un tronçon peu plausible,
+  /// d'après son abscisse et sa direction.
+  List<_RoutePassage> _passagesNear(
     LatLng position, {
-    required double minimumAlongMeters,
-    required double referenceAlongMeters,
+    double from = 0,
+    double Function(double along, double dx, double dy)? handicap,
   }) {
-    if (points.length < 2) {
-      return const _RouteProjection(
-        alongRouteMeters: 0,
-        distanceToRouteMeters: double.infinity,
-      );
-    }
+    final points = _route?.points ?? const <LatLng>[];
+    // Projection équirectangulaire locale centrée sur la position : suffisante
+    // aux distances urbaines et stable sans dépendance native.
+    const metersPerDegreeLatitude = 111320.0;
+    final metersPerDegreeLongitude =
+        metersPerDegreeLatitude *
+        math.cos(position.latitude * math.pi / 180).abs().clamp(0.0001, 1.0);
+    double x(LatLng p) =>
+        (p.longitude - position.longitude) * metersPerDegreeLongitude;
+    double y(LatLng p) =>
+        (p.latitude - position.latitude) * metersPerDegreeLatitude;
 
-    const earthRadiusMeters = 6371000.0;
-    final radians = math.pi / 180;
-    final cosLatitude = math
-        .cos(position.latitude * radians)
-        .abs()
-        .clamp(1e-6, 1.0);
-    double x(LatLng point) =>
-        (point.longitude - position.longitude) *
-        radians *
-        earthRadiusMeters *
-        cosLatitude;
-    double y(LatLng point) =>
-        (point.latitude - position.latitude) * radians * earthRadiusMeters;
-
-    var bestDistanceSquared = double.infinity;
-    var bestAlong = minimumAlongMeters;
-    var bestReferenceDelta = double.infinity;
-    var cumulative = 0.0;
+    final passages = <_RoutePassage>[];
     for (var index = 0; index < points.length - 1; index++) {
-      final a = points[index];
-      final b = points[index + 1];
-      final length = _cumulative.length == points.length
-          ? _cumulative[index + 1] - _cumulative[index]
-          : _distance(a, b).toDouble();
-      final segmentEnd = cumulative + length;
-      if (segmentEnd + allowedBacktrackMeters < minimumAlongMeters) {
-        cumulative = segmentEnd;
-        continue;
-      }
-
-      final ax = x(a);
-      final ay = y(a);
-      final bx = x(b);
-      final by = y(b);
-      final dx = bx - ax;
-      final dy = by - ay;
+      final start = _cumulative[index];
+      final length = _cumulative[index + 1] - start;
+      if (start + length < from) continue;
+      final ax = x(points[index]);
+      final ay = y(points[index]);
+      final dx = x(points[index + 1]) - ax;
+      final dy = y(points[index + 1]) - ay;
       final squaredLength = dx * dx + dy * dy;
-      final fraction = squaredLength == 0
-          ? 0.0
-          : (-(ax * dx + ay * dy) / squaredLength).clamp(0.0, 1.0);
-      final projectedAlong = cumulative + length * fraction;
-      if (projectedAlong + allowedBacktrackMeters < minimumAlongMeters) {
-        cumulative = segmentEnd;
-        continue;
-      }
+      if (squaredLength == 0) continue;
+      final fraction = (-(ax * dx + ay * dy) / squaredLength).clamp(
+        ((from - start) / length).clamp(0.0, 1.0),
+        1.0,
+      );
+      final along = start + length * fraction;
       final qx = ax + fraction * dx;
       final qy = ay + fraction * dy;
-      final distanceSquared = qx * qx + qy * qy;
-      final distanceMeters = math.sqrt(distanceSquared);
-      final bestDistanceMeters = math.sqrt(bestDistanceSquared);
-      // Aux croisements et au point commun d'une boucle, plusieurs segments
-      // peuvent être presque équidistants. On choisit alors l'abscisse la plus
-      // proche de la progression connue au lieu de sauter arbitrairement vers
-      // la fin de l'itinéraire. Reculer est moins plausible qu'avancer : après
-      // un demi-tour, l'aller et le retour se superposent.
-      final advance = projectedAlong - referenceAlongMeters;
-      final referenceDelta = advance >= 0 ? advance : -3 * advance;
-      final clearlyCloser = distanceMeters + 8 < bestDistanceMeters;
-      final sameCorridor =
-          (distanceMeters - bestDistanceMeters).abs() <= 8 &&
-          referenceDelta < bestReferenceDelta;
-      if (clearlyCloser || sameCorridor) {
-        bestDistanceSquared = distanceSquared;
-        bestAlong = projectedAlong;
-        bestReferenceDelta = referenceDelta;
+      final distance = math.sqrt(qx * qx + qy * qy);
+      final current = _RoutePassage(
+        along: along,
+        distance: distance,
+        dx: dx,
+        dy: dy,
+        cost: distance + (handicap?.call(along, dx, dy) ?? 0),
+      );
+      if (passages.isEmpty || !current.continues(passages.last)) {
+        passages.add(current);
+      } else if (current.cost < passages.last.cost) {
+        passages.last = current;
       }
-      cumulative = segmentEnd;
     }
+    return passages;
+  }
 
-    return _RouteProjection(
-      alongRouteMeters: bestAlong,
-      distanceToRouteMeters: math.sqrt(bestDistanceSquared),
-    );
+  /// Entre deux passages presque aussi proches, le GPS ne tranche pas : on
+  /// garde le moins surprenant.
+  static _RoutePassage _likeliest(
+    Iterable<_RoutePassage> passages,
+    double Function(_RoutePassage passage) surprise,
+  ) {
+    if (passages.isEmpty) return _RoutePassage.none;
+    final least = passages.map((passage) => passage.cost).reduce(math.min);
+    return passages
+        .where((passage) => passage.cost <= least + 8)
+        .reduce((a, b) => surprise(b) < surprise(a) ? b : a);
   }
 }
 
@@ -440,12 +515,37 @@ class _RouteLocation {
   final int segmentIndex;
 }
 
-class _RouteProjection {
-  const _RouteProjection({
-    required this.alongRouteMeters,
-    required this.distanceToRouteMeters,
+/// Point d'un itinéraire, au plus près d'une position.
+class _RoutePassage {
+  const _RoutePassage({
+    required this.along,
+    required this.distance,
+    required this.dx,
+    required this.dy,
+    required this.cost,
   });
 
-  final double alongRouteMeters;
-  final double distanceToRouteMeters;
+  static const none = _RoutePassage(
+    along: 0,
+    distance: double.infinity,
+    dx: 0,
+    dy: 0,
+    cost: double.infinity,
+  );
+
+  /// Abscisse sur l'itinéraire, et distance à la position.
+  final double along;
+  final double distance;
+
+  /// Direction du tronçon : vers l'est, vers le nord.
+  final double dx;
+  final double dy;
+
+  /// Distance, alourdie de ce qui rend ce tronçon peu plausible.
+  final double cost;
+
+  /// Vrai si l'on n'a pas quitté le passage [before] : à peine plus loin, sans
+  /// avoir fait demi-tour.
+  bool continues(_RoutePassage before) =>
+      along - before.along < 30 && dx * before.dx + dy * before.dy > 0;
 }
