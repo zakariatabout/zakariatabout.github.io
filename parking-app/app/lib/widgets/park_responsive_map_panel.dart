@@ -17,6 +17,7 @@ class ParkResponsiveMapPanel extends StatelessWidget {
     this.aboveSheet,
     this.expanded = true,
     this.onExpandedChanged,
+    this.onSettled,
     this.sheetKey,
   });
 
@@ -35,6 +36,9 @@ class ParkResponsiveMapPanel extends StatelessWidget {
   /// pas, et sa poignée n'est qu'un repère visuel.
   final ValueChanged<bool>? onExpandedChanged;
 
+  /// Appelé quand la fiche a fini de se baisser ou de se déployer.
+  final VoidCallback? onSettled;
+
   /// Élément flottant rendu au-dessus de la feuille basse, aligné à gauche
   /// (ex. attribution cartographique). Ignoré en présentation latérale.
   final Widget? aboveSheet;
@@ -52,6 +56,7 @@ class ParkResponsiveMapPanel extends StatelessWidget {
           placement: placement,
           expanded: expanded,
           onExpandedChanged: onExpandedChanged,
+          onSettled: onSettled,
           child: child,
         );
 
@@ -108,13 +113,17 @@ class ParkResponsiveMapPanel extends StatelessWidget {
 
 /// Dit à [ParkSheetContent] si la fiche qui le porte est déployée.
 class _SheetScope extends InheritedWidget {
-  const _SheetScope({required this.expanded, required super.child});
+  const _SheetScope({
+    required this.expanded,
+    required this.onSettled,
+    required super.child,
+  });
 
   final bool expanded;
+  final VoidCallback? onSettled;
 
-  static bool expandedOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<_SheetScope>()?.expanded ??
-      true;
+  static _SheetScope? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_SheetScope>();
 
   @override
   bool updateShouldNotify(_SheetScope oldWidget) =>
@@ -129,12 +138,14 @@ class ParkMapPanelSurface extends StatefulWidget {
     this.placement = ParkMapPanelPlacement.bottom,
     this.expanded = true,
     this.onExpandedChanged,
+    this.onSettled,
   });
 
   final Widget child;
   final ParkMapPanelPlacement placement;
   final bool expanded;
   final ValueChanged<bool>? onExpandedChanged;
+  final VoidCallback? onSettled;
 
   @override
   State<ParkMapPanelSurface> createState() => _ParkMapPanelSurfaceState();
@@ -191,7 +202,11 @@ class _ParkMapPanelSurfaceState extends State<ParkMapPanelSurface> {
     final borderRadius = isBottom ? ParkRadarRadii.sheet : ParkRadarRadii.panel;
     final expanded = !isBottom || widget.expanded;
 
-    Widget content = _SheetScope(expanded: expanded, child: widget.child);
+    Widget content = _SheetScope(
+      expanded: expanded,
+      onSettled: widget.onSettled,
+      child: widget.child,
+    );
     if (_canMove) {
       content = GestureDetector(
         behavior: HitTestBehavior.translucent,
@@ -338,7 +353,6 @@ class ParkSheetContent extends StatelessWidget {
   );
 
   Widget _content(BuildContext context, {required bool isHeaderFixed}) {
-    final expanded = _SheetScope.expandedOf(context);
     final header = this.header;
     final footer = this.footer;
     final isHeaderScrolling = header != null && !isHeaderFixed;
@@ -355,7 +369,12 @@ class ParkSheetContent extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 header,
-                if (expanded) ...[const SizedBox(height: 10), body],
+                _SheetFold(
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: body,
+                  ),
+                ),
               ],
             )
           : body,
@@ -373,25 +392,7 @@ class ParkSheetContent extends StatelessWidget {
         if (isHeaderScrolling)
           Flexible(child: scrollable)
         else
-          Flexible(
-            child: ClipRect(
-              child: AnimatedAlign(
-                duration: MediaQuery.disableAnimationsOf(context)
-                    ? Duration.zero
-                    : ParkRadarMotion.panel,
-                curve: ParkRadarMotion.enter,
-                alignment: Alignment.topCenter,
-                heightFactor: expanded ? 1 : 0,
-                child: ExcludeFocus(
-                  excluding: !expanded,
-                  child: ExcludeSemantics(
-                    excluding: !expanded,
-                    child: scrollable,
-                  ),
-                ),
-              ),
-            ),
-          ),
+          Flexible(child: _SheetFold(child: scrollable)),
         if (footer != null)
           Padding(
             padding: _side.copyWith(
@@ -401,6 +402,34 @@ class ParkSheetContent extends StatelessWidget {
             child: footer,
           ),
       ],
+    );
+  }
+}
+
+/// Partie d'une fiche qui se replie quand on la baisse.
+class _SheetFold extends StatelessWidget {
+  const _SheetFold({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final scope = _SheetScope.of(context);
+    final expanded = scope?.expanded ?? true;
+    return ClipRect(
+      child: AnimatedAlign(
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : ParkRadarMotion.panel,
+        curve: ParkRadarMotion.enter,
+        alignment: Alignment.topCenter,
+        heightFactor: expanded ? 1 : 0,
+        onEnd: scope?.onSettled,
+        child: ExcludeFocus(
+          excluding: !expanded,
+          child: ExcludeSemantics(excluding: !expanded, child: child),
+        ),
+      ),
     );
   }
 }

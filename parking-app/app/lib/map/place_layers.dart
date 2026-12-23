@@ -108,15 +108,14 @@ CurbLines curbLines(
 
 /// Bande qui relie les rues du tour conseillé, sous les trottoirs.
 List<Polyline> tourBands(
-  Iterable<StreetSegment> streets, {
-  required ParkRadarColors colors,
+  Iterable<({StreetSegment street, Color color})> streets, {
   required double zoom,
 }) => [
-  for (final street in streets)
+  for (final (:street, :color) in streets)
     Polyline(
       points: street.points,
       strokeWidth: _curbWidth(zoom) * 2 + 12,
-      color: colors.brand.withValues(alpha: 0.2),
+      color: color.withValues(alpha: 0.22),
     ),
 ];
 
@@ -253,20 +252,20 @@ Marker streetMarker(
 /// l'échelle d'un quartier, elles cacheraient la carte.
 const double spotBadgeMinZoom = 16;
 
-/// Pastilles des emplacements [spots] à l'instant [at], sans chevauchement :
-/// les plus proches de [around] passent devant. Une pastille qui n'a pas la
+/// Pastilles des emplacements [spots] à l'[arrival] prévue, sinon [now], sans
+/// chevauchement : les plus proches de [around] passent devant. Une pastille qui n'a pas la
 /// place de s'étaler se réduit à un point, ou s'efface si son trottoir est
 /// déjà dessiné : le toucher ouvre la même fiche.
 List<Marker> spotMarkers(
   Iterable<ParkingSpot> spots, {
   required LatLng around,
-  required DateTime at,
+  required DateTime now,
+  DateTime? arrival,
   required double zoom,
   required ValueChanged<ParkingSpot> onTap,
   TariffVehicle vehicle = TariffVehicle.car,
   bool hasDisabledPermit = false,
   Iterable<StreetParkingTariff> tariffs = const [],
-  bool isLater = false,
 }) {
   const crs = Epsg3857();
   final center = crs.latLngToOffset(around, zoom);
@@ -285,13 +284,13 @@ List<Marker> spotMarkers(
     final kind = curbSpotKind(spot);
     final status = curbSpotStatus(
       spot,
-      at,
+      arrival ?? now,
+      readAt: now,
       vehicle: vehicle,
       hasDisabledPermit: hasDisabledPermit,
       tariffs: tariffs,
-      isLater: isLater,
     );
-    final vacant = isLater ? null : curbOccupancy(spot, at)?.vacant;
+    final vacant = arrival == null ? curbOccupancy(spot, now)?.vacant : null;
     ParkSpotBadge badge({bool compact = false}) => ParkSpotBadge(
       kind: kind,
       access: status.access,

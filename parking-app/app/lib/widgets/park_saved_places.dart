@@ -1,9 +1,12 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 
 import '../design_system/design_system.dart';
 import '../models/saved_place.dart';
+import 'park_motion.dart';
+import 'park_place_rows.dart';
 
 /// Lieux enregistrés de l'écran d'accueil : deux grandes pastilles
 /// « Domicile » et « Travail », puis une liste compacte de favoris et de
@@ -18,6 +21,7 @@ class ParkSavedPlacesPanel extends StatelessWidget {
     required this.places,
     required this.onSelect,
     required this.onDefine,
+    this.onGo,
     this.onRemove,
     this.onClearRecents,
     this.maxRows = 4,
@@ -25,15 +29,18 @@ class ParkSavedPlacesPanel extends StatelessWidget {
 
   final SavedPlaces places;
 
-  /// Toucher un lieu : y aller.
+  /// Toucher un lieu : voir où s'y garer.
   final ValueChanged<SavedPlace> onSelect;
+
+  /// Toucher sa flèche : partir tout de suite.
+  final ValueChanged<SavedPlace>? onGo;
 
   /// Toucher « Domicile » ou « Travail » non défini, ou appuyer longuement
   /// sur une pastille définie pour la changer.
   final ValueChanged<SavedPlaceKind> onDefine;
 
-  /// Retirer un favori ou une destination récente (bouton en fin de ligne).
-  /// Sans ce rappel, le bouton n'est pas affiché.
+  /// Retirer un favori ou une destination récente, en faisant glisser sa ligne
+  /// vers la gauche. Sans ce rappel, elle ne glisse pas.
   final ValueChanged<SavedPlace>? onRemove;
 
   /// Effacer toutes les destinations récentes. Le lien n'apparaît que si au
@@ -50,6 +57,16 @@ class ParkSavedPlacesPanel extends StatelessWidget {
     final recents = places.recents.take(capacity - favorites.length).toList();
     final rows = [...favorites, ...recents];
     final theme = Theme.of(context);
+    final shortcuts = _Shortcuts(
+      places: places,
+      onSelect: onSelect,
+      onGo: onGo,
+      onDefine: onDefine,
+    );
+    // Ce qui sert tout de suite d'abord : deux pastilles vides ne passent pas
+    // devant un lieu où l'on peut partir d'un geste.
+    final isUnset = places.home == null && places.work == null;
+    final hasRowsFirst = isUnset && rows.isNotEmpty;
 
     return Material(
       type: MaterialType.transparency,
@@ -57,16 +74,22 @@ class ParkSavedPlacesPanel extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _Shortcuts(places: places, onSelect: onSelect, onDefine: onDefine),
-          if (rows.isNotEmpty) const SizedBox(height: ParkRadarSpacing.xs),
+          if (!hasRowsFirst) ...[
+            shortcuts,
+            if (rows.isNotEmpty) const SizedBox(height: ParkRadarSpacing.xs),
+          ],
           for (final (index, place) in rows.indexed)
-            _PlaceRow(
-              // Clé par rang : deux lieux au même endroit ne peuvent pas
-              // entrer en collision, même si l'appelant en a laissé passer.
-              key: ValueKey('saved-place-row-$index'),
-              place: place,
-              onSelect: onSelect,
-              onRemove: onRemove,
+            ParkEntrance(
+              rank: index,
+              child: _PlaceRow(
+                // Clé par rang : deux lieux au même endroit ne peuvent pas
+                // entrer en collision, même si l'appelant en a laissé passer.
+                key: ValueKey('saved-place-row-$index'),
+                place: place,
+                onSelect: onSelect,
+                onGo: onGo,
+                onRemove: onRemove,
+              ),
             ),
           if (recents.isNotEmpty && onClearRecents != null)
             Align(
@@ -82,6 +105,10 @@ class ParkSavedPlacesPanel extends StatelessWidget {
                 child: const Text('Effacer les récents'),
               ),
             ),
+          if (hasRowsFirst) ...[
+            const SizedBox(height: ParkRadarSpacing.xs),
+            shortcuts,
+          ],
         ],
       ),
     );
@@ -94,6 +121,7 @@ class _Shortcuts extends StatelessWidget {
   const _Shortcuts({
     required this.places,
     required this.onSelect,
+    required this.onGo,
     required this.onDefine,
   });
 
@@ -103,6 +131,7 @@ class _Shortcuts extends StatelessWidget {
 
   final SavedPlaces places;
   final ValueChanged<SavedPlace> onSelect;
+  final ValueChanged<SavedPlace>? onGo;
   final ValueChanged<SavedPlaceKind> onDefine;
 
   @override
@@ -112,6 +141,7 @@ class _Shortcuts extends StatelessWidget {
       kind: SavedPlaceKind.home,
       place: places.home,
       onSelect: onSelect,
+      onGo: onGo,
       onDefine: onDefine,
     );
     final work = _ShortcutChip(
@@ -119,6 +149,7 @@ class _Shortcuts extends StatelessWidget {
       kind: SavedPlaceKind.work,
       place: places.work,
       onSelect: onSelect,
+      onGo: onGo,
       onDefine: onDefine,
     );
     final textScale = MediaQuery.textScalerOf(context).scale(100) / 100;
@@ -156,6 +187,7 @@ class _ShortcutChip extends StatelessWidget {
     required this.kind,
     required this.place,
     required this.onSelect,
+    required this.onGo,
     required this.onDefine,
   });
 
@@ -164,6 +196,7 @@ class _ShortcutChip extends StatelessWidget {
   final SavedPlaceKind kind;
   final SavedPlace? place;
   final ValueChanged<SavedPlace> onSelect;
+  final ValueChanged<SavedPlace>? onGo;
   final ValueChanged<SavedPlaceKind> onDefine;
 
   @override
@@ -190,72 +223,92 @@ class _ShortcutChip extends StatelessWidget {
     void define() => onDefine(kind);
     final onTap = saved == null ? define : () => onSelect(saved);
 
-    return Semantics(
-      container: true,
-      button: true,
-      label: semanticLabel,
-      onTap: onTap,
-      // Non définie, le toucher suffit : pas de second geste à annoncer.
-      onLongPress: saved == null ? null : define,
-      onLongPressHint: saved == null
-          ? null
-          : (isHome ? 'changer le domicile' : 'changer le lieu de travail'),
-      child: ExcludeSemantics(
-        child: Material(
-          color: tone.background,
-          shape: RoundedRectangleBorder(
-            borderRadius: ParkRadarRadii.card,
-            side: BorderSide(color: tone.border),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onTap,
-            onLongPress: define,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: _minHeight),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: ParkRadarSpacing.sm,
-                  vertical: ParkRadarSpacing.xs,
-                ),
-                child: Row(
-                  children: [
-                    Icon(icon, size: 22, color: tone.foreground),
-                    const SizedBox(width: ParkRadarSpacing.xs),
-                    Expanded(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
+    final go = onGo;
+    return Material(
+      color: tone.background,
+      shape: RoundedRectangleBorder(
+        borderRadius: ParkRadarRadii.card,
+        side: BorderSide(color: tone.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Row(
+        children: [
+          Expanded(
+            child: Semantics(
+              container: true,
+              button: true,
+              label: semanticLabel,
+              onTap: onTap,
+              // Non définie, le toucher suffit : pas de second geste à
+              // annoncer.
+              onLongPress: saved == null ? null : define,
+              onLongPressHint: saved == null
+                  ? null
+                  : (isHome
+                        ? 'changer le domicile'
+                        : 'changer le lieu de travail'),
+              child: ExcludeSemantics(
+                child: InkWell(
+                  onTap: onTap,
+                  onLongPress: define,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: _minHeight),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: ParkRadarSpacing.sm,
+                        vertical: ParkRadarSpacing.xs,
+                      ),
+                      child: Row(
                         children: [
-                          Text(
-                            title,
-                            maxLines: ParkRadarBreakpoints.linesFor(context, 1),
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              color: tone.foreground,
+                          Icon(icon, size: 22, color: tone.foreground),
+                          const SizedBox(width: ParkRadarSpacing.xs),
+                          Expanded(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  title,
+                                  maxLines: ParkRadarBreakpoints.linesFor(
+                                    context,
+                                    1,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.titleSmall?.copyWith(
+                                    color: tone.foreground,
+                                  ),
+                                ),
+                                if (subtitle.isNotEmpty)
+                                  Text(
+                                    subtitle,
+                                    maxLines: ParkRadarBreakpoints.linesFor(
+                                      context,
+                                      1,
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: tone.foreground,
+                                    ),
+                                  ),
+                              ],
                             ),
                           ),
-                          if (subtitle.isNotEmpty)
-                            Text(
-                              subtitle,
-                              maxLines: ParkRadarBreakpoints.linesFor(
-                                context,
-                                1,
-                              ),
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: tone.foreground,
-                              ),
-                            ),
                         ],
                       ),
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),
           ),
-        ),
+          if (saved != null && go != null)
+            ParkGoButton(
+              onPressed: () => go(saved),
+              tooltip: isHome
+                  ? 'Partir vers le domicile'
+                  : 'Partir vers le travail',
+            ),
+        ],
       ),
     );
   }
@@ -267,6 +320,7 @@ class _PlaceRow extends StatelessWidget {
     super.key,
     required this.place,
     required this.onSelect,
+    this.onGo,
     this.onRemove,
   });
 
@@ -275,6 +329,7 @@ class _PlaceRow extends StatelessWidget {
 
   final SavedPlace place;
   final ValueChanged<SavedPlace> onSelect;
+  final ValueChanged<SavedPlace>? onGo;
   final ValueChanged<SavedPlace>? onRemove;
 
   @override
@@ -290,10 +345,11 @@ class _PlaceRow extends StatelessWidget {
       ?secondary,
       'y aller',
     ].join(', ');
+    final go = onGo;
     final remove = onRemove;
     final lines = ParkRadarBreakpoints.linesFor(context, 1);
 
-    return Row(
+    final row = Row(
       children: [
         Expanded(
           child: Semantics(
@@ -301,6 +357,16 @@ class _PlaceRow extends StatelessWidget {
             button: true,
             label: semanticLabel,
             onTap: () => onSelect(place),
+            // Au lecteur d'écran, glisser se dit.
+            customSemanticsActions: {
+              if (remove != null)
+                CustomSemanticsAction(
+                  label: isFavorite
+                      ? 'Retirer des favoris'
+                      : 'Retirer des récents',
+                ): () =>
+                    remove(place),
+            },
             child: ExcludeSemantics(
               child: InkWell(
                 borderRadius: ParkRadarRadii.control,
@@ -359,17 +425,29 @@ class _PlaceRow extends StatelessWidget {
             ),
           ),
         ),
-        if (remove != null)
-          IconButton(
-            tooltip: isFavorite
-                ? 'Retirer ${place.label} des favoris'
-                : 'Retirer ${place.label} des récents',
-            color: theme.colorScheme.onSurfaceVariant,
-            iconSize: ParkRadarSizes.compactIcon,
-            icon: const Icon(Icons.close_rounded),
-            onPressed: () => remove(place),
+        if (go != null)
+          ParkGoButton(
+            onPressed: () => go(place),
+            tooltip: 'Partir vers ${place.label}',
           ),
       ],
+    );
+    if (remove == null) return row;
+    final tint = theme.colorScheme.error;
+    return Dismissible(
+      key: ObjectKey(place),
+      direction: DismissDirection.endToStart,
+      onDismissed: (_) => remove(place),
+      background: Container(
+        alignment: AlignmentDirectional.centerEnd,
+        padding: const EdgeInsets.only(right: ParkRadarSpacing.md),
+        decoration: BoxDecoration(
+          color: tint.withValues(alpha: 0.12),
+          borderRadius: ParkRadarRadii.control,
+        ),
+        child: Icon(Icons.delete_outline_rounded, color: tint),
+      ),
+      child: row,
     );
   }
 }

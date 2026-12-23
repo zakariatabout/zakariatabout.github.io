@@ -39,6 +39,7 @@ class AppSettings {
     this.vehicle = VehicleProfile.car,
     this.hasPmrPermit = false,
     this.voiceMuted = false,
+    this.prefersFlatMap = false,
     this.onboardingSeen = false,
   });
 
@@ -48,6 +49,9 @@ class AppSettings {
   /// emplacements PMR deviennent compatibles.
   final bool hasPmrPermit;
   final bool voiceMuted;
+
+  /// Carte à plat plutôt que ville en relief.
+  final bool prefersFlatMap;
 
   /// Vrai une fois l'écran de bienvenue lu : il ne s'affiche qu'au premier
   /// lancement (et de nouveau après « Effacer mes données locales »).
@@ -62,11 +66,13 @@ class AppSettings {
     VehicleProfile? vehicle,
     bool? hasPmrPermit,
     bool? voiceMuted,
+    bool? prefersFlatMap,
     bool? onboardingSeen,
   }) => AppSettings(
     vehicle: vehicle ?? this.vehicle,
     hasPmrPermit: hasPmrPermit ?? this.hasPmrPermit,
     voiceMuted: voiceMuted ?? this.voiceMuted,
+    prefersFlatMap: prefersFlatMap ?? this.prefersFlatMap,
     onboardingSeen: onboardingSeen ?? this.onboardingSeen,
   );
 
@@ -74,6 +80,7 @@ class AppSettings {
     'vehicle': vehicle.name,
     'hasPmrPermit': hasPmrPermit,
     'voiceMuted': voiceMuted,
+    'prefersFlatMap': prefersFlatMap,
     'onboardingSeen': onboardingSeen,
   };
 
@@ -88,6 +95,7 @@ class AppSettings {
       ),
       hasPmrPermit: raw['hasPmrPermit'] == true,
       voiceMuted: raw['voiceMuted'] == true,
+      prefersFlatMap: raw['prefersFlatMap'] == true,
       onboardingSeen: raw['onboardingSeen'] == true,
     );
   }
@@ -98,11 +106,17 @@ class AppSettings {
       other.vehicle == vehicle &&
       other.hasPmrPermit == hasPmrPermit &&
       other.voiceMuted == voiceMuted &&
+      other.prefersFlatMap == prefersFlatMap &&
       other.onboardingSeen == onboardingSeen;
 
   @override
-  int get hashCode =>
-      Object.hash(vehicle, hasPmrPermit, voiceMuted, onboardingSeen);
+  int get hashCode => Object.hash(
+    vehicle,
+    hasPmrPermit,
+    voiceMuted,
+    prefersFlatMap,
+    onboardingSeen,
+  );
 }
 
 abstract interface class AppSettingsStore {

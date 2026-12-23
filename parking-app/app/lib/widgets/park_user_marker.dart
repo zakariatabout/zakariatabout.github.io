@@ -1,21 +1,13 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 
 import '../design_system/design_system.dart';
 
-/// Marqueur véhicule « vivant » : pastille de marque avec anneau pulsant et,
-/// en guidage, un cône de cap façon Waze.
+/// Repère « vous êtes ici » : une pastille, et quelques ondes à son arrivée.
 ///
-/// Contraintes héritées de l'audit : constructible en const-like (pas de
-/// closure par frame), pulsation coupée quand l'utilisateur préfère les
-/// animations réduites, sémantique préservée par l'appelant.
+/// Elles attirent l'œil puis se taisent : une onde sans fin ferait redessiner
+/// toute la ville à chaque image, pour rien.
 class ParkUserMarker extends StatefulWidget {
-  const ParkUserMarker({super.key, this.headingScreenDegrees});
-
-  /// Cap à afficher, déjà converti en angle ÉCRAN (cap GPS + rotation carte).
-  /// Null = pas de cône (à l'arrêt ou hors guidage).
-  final double? headingScreenDegrees;
+  const ParkUserMarker({super.key});
 
   @override
   State<ParkUserMarker> createState() => _ParkUserMarkerState();
@@ -23,7 +15,10 @@ class ParkUserMarker extends StatefulWidget {
 
 class _ParkUserMarkerState extends State<ParkUserMarker>
     with SingleTickerProviderStateMixin {
+  static const _waves = 3;
+
   late final AnimationController _pulse;
+  bool _hasWaved = false;
 
   @override
   void initState() {
@@ -35,6 +30,17 @@ class _ParkUserMarkerState extends State<ParkUserMarker>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _pulse.value = 1;
+    } else if (!_hasWaved) {
+      _hasWaved = true;
+      _pulse.repeat(count: _waves);
+    }
+  }
+
+  @override
   void dispose() {
     _pulse.dispose();
     super.dispose();
@@ -43,52 +49,31 @@ class _ParkUserMarkerState extends State<ParkUserMarker>
   @override
   Widget build(BuildContext context) {
     final colors = context.parkRadarColors;
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    if (reduceMotion) {
-      _pulse.stop();
-    } else if (!_pulse.isAnimating) {
-      _pulse.repeat();
-    }
-
     return Stack(
       alignment: Alignment.center,
       children: [
-        // Anneau pulsant : présence vivante sans gêner la lecture.
-        if (!reduceMotion)
-          AnimatedBuilder(
-            animation: _pulse,
-            // Ring construit UNE fois : le builder ne recompose plus que
-            // Opacity + Transform.scale à chaque frame.
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(color: colors.route, width: 3),
-              ),
-              child: const SizedBox.square(dimension: 44),
+        AnimatedBuilder(
+          animation: _pulse,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: colors.route, width: 3),
             ),
-            builder: (context, ring) {
-              // Pulsation sur 65 % du cycle, repos (invisible) sur le reste.
-              final t = const Interval(
-                0,
-                0.65,
-                curve: Curves.easeOut,
-              ).transform(_pulse.value);
-              return Opacity(
-                opacity: (1 - t) * 0.35,
-                child: Transform.scale(scale: 0.6 + t * 1.4, child: ring),
-              );
-            },
+            child: const SizedBox.square(dimension: 44),
           ),
-        // Cône de cap (sous la pastille).
-        if (widget.headingScreenDegrees case final heading?)
-          Transform.rotate(
-            angle: heading * math.pi / 180,
-            child: CustomPaint(
-              size: const Size(44, 44),
-              painter: _HeadingConePainter(color: colors.route),
-            ),
-          ),
-        // Pastille véhicule.
+          builder: (context, ring) {
+            // L'onde s'élargit pendant 65 % du temps, puis une pause.
+            final t = const Interval(
+              0,
+              0.65,
+              curve: Curves.easeOut,
+            ).transform(_pulse.value);
+            return Opacity(
+              opacity: (1 - t) * 0.35,
+              child: Transform.scale(scale: 0.6 + t * 1.4, child: ring),
+            );
+          },
+        ),
         DecoratedBox(
           decoration: BoxDecoration(
             color: colors.route,
@@ -101,29 +86,4 @@ class _ParkUserMarkerState extends State<ParkUserMarker>
       ],
     );
   }
-}
-
-class _HeadingConePainter extends CustomPainter {
-  const _HeadingConePainter({required this.color});
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
-    final paint = Paint()
-      ..shader = RadialGradient(
-        colors: [color.withValues(alpha: 0.55), color.withValues(alpha: 0)],
-      ).createShader(Rect.fromCircle(center: center, radius: size.height / 2));
-    final path = Path()
-      ..moveTo(center.dx, center.dy)
-      ..lineTo(center.dx - 9, 2)
-      ..lineTo(center.dx + 9, 2)
-      ..close();
-    canvas.drawPath(path, paint);
-  }
-
-  @override
-  bool shouldRepaint(_HeadingConePainter oldDelegate) =>
-      oldDelegate.color != color;
 }

@@ -7,6 +7,7 @@ import '../design_system/design_system.dart';
 import '../models/city_insights.dart';
 import '../services/paris_parking_rules.dart';
 import '../services/paris_time.dart';
+import '../services/parking_reminder_service.dart';
 import '../services/parking_timer_store.dart';
 import '../services/relative_hour.dart';
 import '../services/street_names.dart';
@@ -146,6 +147,7 @@ class ParkParkedCard extends StatefulWidget {
     this.busy = false,
     this.onWalkToCar,
     this.onSetTimer,
+    this.onPaidAlert,
     this.onEditNote,
     this.onPay,
     this.destinationLabel,
@@ -176,8 +178,13 @@ class ParkParkedCard extends StatefulWidget {
   /// Vrai si le système sait notifier à la fin du ticket.
   final bool reminderSupported;
   final bool busy;
+
+  /// Null à côté de la voiture : on y est.
   final VoidCallback? onWalkToCar;
   final VoidCallback? onSetTimer;
+
+  /// Garé gratuitement : « Me prévenir » avant que la rue redevienne payante.
+  final ValueChanged<DateTime>? onPaidAlert;
   final VoidCallback? onEditNote;
   final VoidCallback? onPay;
 
@@ -232,7 +239,19 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
     final theme = Theme.of(context);
     final colors = context.parkRadarColors;
     final parkedAt = widget.parkedAt;
-    final (:tone, :icon, :label) = widget.isParis
+    final garage = widget.timer.garage;
+    final paidFrom =
+        garage == null && widget.isParis && !widget.hasDisabledPermit
+        ? ParisStreetParkingRules.paidAgainAfter(_now)
+        : null;
+    final hasTimer = widget.timer.endsAt != null;
+    final (:tone, :icon, :label) = garage != null
+        ? (
+            tone: colors.info,
+            icon: Icons.garage_outlined,
+            label: [garage.name, ?garage.price].join(' · '),
+          )
+        : widget.isParis
         ? _parisRule(colors)
         : (
             tone: colors.neutral,
@@ -258,9 +277,12 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
             Icon(Icons.local_parking, color: colors.success.foreground),
             const SizedBox(width: ParkRadarSpacing.xs),
             Expanded(
-              child: Text(
-                'Stationnement enregistré',
-                style: theme.textTheme.titleLarge,
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  'Stationnement enregistré',
+                  style: theme.textTheme.titleLarge,
+                ),
               ),
             ),
           ],
@@ -270,70 +292,62 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
           Text(subtitle, style: theme.textTheme.bodyMedium),
         ],
         const SizedBox(height: ParkRadarSpacing.sm),
-        Semantics(
-          container: true,
-          label: label,
-          child: ExcludeSemantics(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: tone.background,
-                border: Border.all(color: tone.border),
-                borderRadius: ParkRadarRadii.control,
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: ParkRadarSpacing.sm,
-                  vertical: ParkRadarSpacing.xs,
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      icon,
-                      size: ParkRadarSizes.compactIcon,
-                      color: tone.foreground,
-                    ),
-                    const SizedBox(width: ParkRadarSpacing.xs),
-                    Expanded(
-                      child: Text(
-                        label,
-                        style: theme.textTheme.bodyMedium?.copyWith(
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: tone.background,
+            border: Border.all(color: tone.border),
+            borderRadius: ParkRadarRadii.control,
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: ParkRadarSpacing.sm,
+                    vertical: ParkRadarSpacing.xs,
+                  ),
+                  child: MergeSemantics(
+                    child: Row(
+                      children: [
+                        Icon(
+                          icon,
+                          size: ParkRadarSizes.compactIcon,
                           color: tone.foreground,
-                          fontWeight: FontWeight.w600,
                         ),
-                      ),
+                        const SizedBox(width: ParkRadarSpacing.xs),
+                        Expanded(
+                          child: Text(
+                            label,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: tone.foreground,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
               ),
-            ),
+              if (paidFrom != null && !hasTimer && widget.onPaidAlert != null)
+                TextButton(
+                  onPressed: () => widget.onPaidAlert!(paidFrom),
+                  child: const Text('Me prévenir'),
+                ),
+            ],
           ),
         ),
         if (parkedMarketNotice(widget.timer.markets, _now) case final notice?)
           _marketNotice(context, notice),
         const SizedBox(height: ParkRadarSpacing.xxs),
-        if (widget.timer.endsAt == null && widget.timer.note == null)
-          // Rien de réglé : les deux invitations tiennent sur une ligne.
-          Wrap(
-            spacing: ParkRadarSpacing.xxs,
-            children: [
-              if (widget.onSetTimer != null)
-                TextButton.icon(
-                  onPressed: widget.onSetTimer,
-                  icon: const Icon(Icons.alarm_add),
-                  label: const Text('Fin du ticket'),
-                ),
-              if (widget.onEditNote != null)
-                TextButton.icon(
-                  onPressed: widget.onEditNote,
-                  icon: const Icon(Icons.push_pin_outlined),
-                  label: const Text('Ajouter un repère'),
-                ),
-            ],
-          )
-        else ...[
-          _timerRow(context),
-          _noteRow(context),
-        ],
+        if (widget.timer.endsAt case final endsAt?) _timerRow(context, endsAt),
+        if (widget.timer.note case final note?) _noteRow(context, note),
+        Wrap(
+          children: [
+            if (!hasTimer && paidFrom == null) ?_timerButton(),
+            if (widget.timer.note == null) ?_noteButton(),
+          ],
+        ),
         const SizedBox(height: ParkRadarSpacing.xxs),
         Wrap(
           spacing: ParkRadarSpacing.xs,
@@ -345,7 +359,7 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
                 icon: const Icon(Icons.directions_walk, size: 18),
                 label: const Text('Y aller à pied'),
               ),
-            if (widget.onPay != null)
+            if (widget.onPay != null && paidFrom == null)
               OutlinedButton.icon(
                 onPressed: widget.onPay,
                 icon: const Icon(Icons.euro, size: 18),
@@ -359,11 +373,18 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
                     '${widget.destinationLabel}',
                 button: true,
                 child: ExcludeSemantics(
-                  child: OutlinedButton.icon(
-                    onPressed: widget.onWalkToDestination,
-                    icon: const Icon(Icons.flag_outlined, size: 18),
-                    label: Text(widget.destinationLabel!),
-                  ),
+                  // À côté de la voiture, c'est la suite du chemin.
+                  child: widget.onWalkToCar == null
+                      ? FilledButton.tonalIcon(
+                          onPressed: widget.onWalkToDestination,
+                          icon: const Icon(Icons.directions_walk, size: 18),
+                          label: Text(widget.destinationLabel!),
+                        )
+                      : OutlinedButton.icon(
+                          onPressed: widget.onWalkToDestination,
+                          icon: const Icon(Icons.flag_outlined, size: 18),
+                          label: Text(widget.destinationLabel!),
+                        ),
                 ),
               ),
           ],
@@ -519,21 +540,45 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
     );
   }
 
-  Widget _timerRow(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = context.parkRadarColors;
-    final endsAt = widget.timer.endsAt;
-    if (endsAt == null) {
-      if (widget.onSetTimer == null) return const SizedBox.shrink();
-      return Align(
-        alignment: Alignment.centerLeft,
-        child: TextButton.icon(
+  static final _compact = TextButton.styleFrom(
+    padding: const EdgeInsets.symmetric(horizontal: ParkRadarSpacing.xs),
+  );
+
+  Widget? _timerButton() => widget.onSetTimer == null
+      ? null
+      : TextButton.icon(
+          style: _compact,
           onPressed: widget.onSetTimer,
           icon: const Icon(Icons.alarm_add),
           label: const Text('Fin du ticket'),
-        ),
-      );
+        );
+
+  Widget? _noteButton() => widget.onEditNote == null
+      ? null
+      : TextButton.icon(
+          style: _compact,
+          onPressed: widget.onEditNote,
+          icon: const Icon(Icons.push_pin_outlined),
+          label: const Text('Ajouter un repère'),
+        );
+
+  /// La rue redevient payante à [paidFrom] : quand on sera prévenu.
+  String _paidStartLabel(DateTime paidFrom, String remaining) {
+    final now = atParis(_now);
+    final hour = formatHour(atParis(paidFrom));
+    if (!paidFrom.isAfter(_now)) return 'Payant depuis $hour';
+    final alertAt = paidFrom.subtract(ParkingReminderScheduler.lead);
+    if (widget.reminderSupported && alertAt.isAfter(_now)) {
+      return 'Rappel '
+          '${formatRelativeHour(atParis(alertAt), now, sameDayPrefix: 'à ')}';
     }
+    return 'Payant dès ${formatRelativeHour(atParis(paidFrom), now)} · '
+        '$remaining';
+  }
+
+  Widget _timerRow(BuildContext context, DateTime endsAt) {
+    final theme = Theme.of(context);
+    final colors = context.parkRadarColors;
     final remaining = endsAt.difference(_now);
     final over = remaining.isNegative;
     final soon = !over && remaining <= const Duration(minutes: 10);
@@ -550,7 +595,12 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
         : remaining.inMinutes < 1
         ? 'dans moins d’une minute'
         : 'dans ${formatStay(Duration(minutes: remaining.inMinutes))}';
-    final label = 'Fin du ticket à ${formatClock(endsAt.toLocal())} · $detail';
+    final label =
+        widget.isParis &&
+            widget.timer.garage == null &&
+            ParisStreetParkingRules.isPaidStart(endsAt)
+        ? _paidStartLabel(endsAt, detail)
+        : 'Fin du ticket à ${formatClock(endsAt.toLocal())} · $detail';
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -588,22 +638,8 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
     );
   }
 
-  Widget _noteRow(BuildContext context) {
+  Widget _noteRow(BuildContext context, String note) {
     final theme = Theme.of(context);
-    final note = widget.timer.note;
-    if (widget.onEditNote == null && note == null) {
-      return const SizedBox.shrink();
-    }
-    if (note == null) {
-      return Align(
-        alignment: Alignment.centerLeft,
-        child: TextButton.icon(
-          onPressed: widget.onEditNote,
-          icon: const Icon(Icons.push_pin_outlined),
-          label: const Text('Ajouter un repère'),
-        ),
-      );
-    }
     return Row(
       children: [
         Icon(

@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../design_system/design_system.dart';
+import 'park_motion.dart';
 
 /// Barre basse du guidage : heure d'arrivée en grand, durée et distance
-/// restantes, puis l'action principale sur toute la largeur.
+/// restantes, puis l'action principale sur toute la largeur. Au bout du
+/// trajet, elle dit qu'on y est.
 ///
 /// Les deux boutons ronds (arrêter, son) encadrent l'heure d'arrivée, à
 /// portée de pouce, exactement là où on les cherche sur un GPS de voiture.
@@ -18,6 +20,7 @@ class ParkNavBottomBar extends StatelessWidget {
     required this.primaryLabel,
     required this.primaryIcon,
     required this.onPrimary,
+    this.arrivalLabel,
     this.primaryBusy = false,
     this.caption,
     this.secondaryLabel,
@@ -29,8 +32,11 @@ class ParkNavBottomBar extends StatelessWidget {
   /// « 18 h 42 », ou null tant qu'aucune position n'a été reçue.
   final String? etaLabel;
 
-  /// « 6 min · 2,4 km ».
+  /// « 6 min · 2,4 km » ; au bout du trajet, où l'on est.
   final String? remainingLabel;
+
+  /// « Arrivé » : prend la place de l'heure d'arrivée une fois au bout.
+  final String? arrivalLabel;
   final VoidCallback onStop;
   final VoidCallback onToggleMute;
   final bool muted;
@@ -40,7 +46,7 @@ class ParkNavBottomBar extends StatelessWidget {
   final bool primaryBusy;
 
   /// Ligne d'aide au-dessus de l'action (« Gratuit · 3 min à pied »), ou
-  /// null.
+  /// null ; un tout petit écran s'en passe.
   final String? caption;
   final String? secondaryLabel;
   final VoidCallback? onSecondary;
@@ -50,8 +56,20 @@ class ParkNavBottomBar extends StatelessWidget {
   final String? tertiaryLabel;
   final VoidCallback? onTertiary;
 
+  static const _titleStyle = TextStyle(
+    fontSize: 30,
+    height: 1.05,
+    fontWeight: FontWeight.w800,
+    color: ParkRadarNav.onBar,
+    letterSpacing: -0.5,
+    fontFeatures: [FontFeature.tabularFigures()],
+  );
+
   @override
   Widget build(BuildContext context) {
+    // Sur un tout petit écran, la route d'abord.
+    final screen = MediaQuery.sizeOf(context);
+    final isCramped = screen.height < 600 && screen.height > screen.width;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -66,23 +84,23 @@ class ParkNavBottomBar extends StatelessWidget {
             Expanded(
               child: Semantics(
                 container: true,
-                label: etaLabel == null
+                label: arrivalLabel != null
+                    ? [arrivalLabel, ?remainingLabel].join(', ')
+                    : etaLabel == null
                     ? 'Calcul de l’heure d’arrivée'
                     : 'Arrivée à $etaLabel, ${remainingLabel ?? ''}',
                 child: ExcludeSemantics(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(
-                        etaLabel ?? '—',
-                        style: const TextStyle(
-                          fontSize: 30,
-                          height: 1.05,
-                          fontWeight: FontWeight.w800,
-                          color: ParkRadarNav.onBar,
-                          letterSpacing: -0.5,
-                          fontFeatures: [FontFeature.tabularFigures()],
-                        ),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: arrivalLabel != null
+                            ? Text(arrivalLabel!, style: _titleStyle)
+                            : ParkRollingText(
+                                etaLabel ?? '—',
+                                style: _titleStyle,
+                              ),
                       ),
                       const SizedBox(height: 2),
                       Text(
@@ -111,10 +129,10 @@ class ParkNavBottomBar extends StatelessWidget {
             ),
           ],
         ),
-        if (caption != null) ...[
+        if (caption case final caption? when !isCramped) ...[
           const SizedBox(height: ParkRadarSpacing.xs),
           Text(
-            caption!,
+            caption,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
@@ -126,35 +144,39 @@ class ParkNavBottomBar extends StatelessWidget {
           ),
         ],
         const SizedBox(height: ParkRadarSpacing.sm),
-        FilledButton.icon(
-          onPressed: primaryBusy ? null : onPrimary,
-          style: FilledButton.styleFrom(
-            backgroundColor: ParkRadarNav.found,
-            foregroundColor: ParkRadarNav.onFound,
-            disabledBackgroundColor: const Color(0xFF14532D),
-            disabledForegroundColor: const Color(0xFF86EFAC),
-            minimumSize: const Size.fromHeight(ParkRadarSizes.hudActionHeight),
-            shape: const RoundedRectangleBorder(
-              borderRadius: ParkRadarRadii.card,
+        ParkPress(
+          child: FilledButton.icon(
+            onPressed: primaryBusy ? null : onPrimary,
+            style: FilledButton.styleFrom(
+              backgroundColor: ParkRadarNav.found,
+              foregroundColor: ParkRadarNav.onFound,
+              disabledBackgroundColor: const Color(0xFF14532D),
+              disabledForegroundColor: const Color(0xFF86EFAC),
+              minimumSize: const Size.fromHeight(
+                ParkRadarSizes.hudActionHeight,
+              ),
+              shape: const RoundedRectangleBorder(
+                borderRadius: ParkRadarRadii.card,
+              ),
+              textStyle: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0.2,
+              ),
+              elevation: 4,
+              shadowColor: const Color(0x8022C55E),
             ),
-            textStyle: const TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 0.2,
-            ),
-            elevation: 4,
-            shadowColor: const Color(0x8022C55E),
+            icon: primaryBusy
+                ? const SizedBox.square(
+                    dimension: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.5,
+                      color: Color(0xFF86EFAC),
+                    ),
+                  )
+                : Icon(primaryIcon, size: 26),
+            label: Text(primaryLabel),
           ),
-          icon: primaryBusy
-              ? const SizedBox.square(
-                  dimension: 20,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2.5,
-                    color: Color(0xFF86EFAC),
-                  ),
-                )
-              : Icon(primaryIcon, size: 26),
-          label: Text(primaryLabel),
         ),
         if (secondaryLabel != null && onSecondary != null) ...[
           const SizedBox(height: ParkRadarSpacing.xxs),
@@ -217,7 +239,12 @@ class _RoundButton extends StatelessWidget {
         ),
         shape: const CircleBorder(),
       ),
-      icon: Icon(icon, size: 22),
+      icon: AnimatedSwitcher(
+        duration: ParkRadarMotion.standard,
+        transitionBuilder: (child, animation) =>
+            ScaleTransition(scale: animation, child: child),
+        child: Icon(icon, key: ValueKey(icon), size: 22),
+      ),
     );
   }
 }

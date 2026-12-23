@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../design_system/design_system.dart';
+import 'park_motion.dart';
 
 /// Bouton circulaire flottant posé sur la carte (langage Waze/Apple Plans).
 ///
@@ -36,30 +37,33 @@ class ParkMapFab extends StatelessWidget {
         ? colors.mapControlSurface
         : colors.mapControlSurface.withValues(alpha: 0.94);
     final foreground = active ? colors.onBrand : colors.mapControlForeground;
-    return Material(
-      color: background,
-      shape: active
-          ? const CircleBorder()
-          : CircleBorder(
-              side: BorderSide(
-                color: Theme.of(
-                  context,
-                ).colorScheme.outlineVariant.withValues(alpha: 0.4),
+    return ParkPress(
+      depth: 0.08,
+      child: Material(
+        color: background,
+        shape: active
+            ? const CircleBorder()
+            : CircleBorder(
+                side: BorderSide(
+                  color: Theme.of(
+                    context,
+                  ).colorScheme.outlineVariant.withValues(alpha: 0.4),
+                ),
               ),
-            ),
-      elevation: active ? 6 : 3,
-      shadowColor: Colors.black38,
-      clipBehavior: Clip.antiAlias,
-      child: IconButton(
-        onPressed: onPressed,
-        tooltip: tooltip,
-        color: foreground,
-        iconSize: ParkRadarSizes.icon,
-        constraints: const BoxConstraints.tightFor(
-          width: ParkRadarSizes.mapFab,
-          height: ParkRadarSizes.mapFab,
+        elevation: active ? 6 : 3,
+        shadowColor: Colors.black38,
+        clipBehavior: Clip.antiAlias,
+        child: IconButton(
+          onPressed: onPressed,
+          tooltip: tooltip,
+          color: foreground,
+          iconSize: ParkRadarSizes.icon,
+          constraints: const BoxConstraints.tightFor(
+            width: ParkRadarSizes.mapFab,
+            height: ParkRadarSizes.mapFab,
+          ),
+          icon: icon,
         ),
-        icon: icon,
       ),
     );
   }

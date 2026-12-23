@@ -73,6 +73,26 @@ void main() {
       );
     });
 
+    test('le parking où l’on est garé, et son prix, se retiennent', () {
+      const timer = ParkingTimer(
+        garage: ParkedGarage(name: 'Indigo Bastille', price: '4,80 €/h'),
+      );
+      expect(timer.isEmpty, isFalse);
+      final restored = ParkingTimer.fromJson(timer.toJson());
+      expect(restored.garage?.name, 'Indigo Bastille');
+      expect(restored.withNote('Niveau -2').garage?.price, '4,80 €/h');
+      expect(
+        ParkingTimer.fromJson({
+          'garage': {'name': 12},
+        }).garage,
+        isNull,
+      );
+      expect(
+        ParkedGarage.fromJson({'name': 'Rivoli', 'price': 4})?.price,
+        isNull,
+      );
+    });
+
     test('un repère vide et une donnée malformée redonnent le vide', () {
       expect(const ParkingTimer().withNote('   ').isEmpty, isTrue);
       expect(ParkingTimer.fromJson('n’importe quoi').isEmpty, isTrue);
@@ -167,6 +187,26 @@ void main() {
       expect(items[1]['id'], 'parkradar.reminder.end');
       expect(items[1]['at'], end.millisecondsSinceEpoch);
       expect(items[1]['body'], contains('Niveau -2'));
+    });
+
+    test('la rue qui redevient payante s’annonce comme telle', () async {
+      final scheduler = NativeParkingReminderScheduler(
+        clock: () => now,
+        supported: true,
+      );
+      await scheduler.schedule(
+        endsAt: now.add(const Duration(hours: 17)),
+        isPaidStart: true,
+        placeNote: 'Devant le 12',
+      );
+      final items = ((calls.single.arguments as Map)['items'] as List)
+          .cast<Map>();
+      expect(items[0]['title'], 'Stationnement payant dans 10 min');
+      expect(items[1]['title'], 'Stationnement payant');
+      for (final item in items) {
+        expect(item['body'], isNot(contains('de votre ticket')));
+        expect(item['body'], contains('Devant le 12'));
+      }
     });
 
     test('un ticket très court ne garde que le rappel de fin', () async {

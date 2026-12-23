@@ -25,7 +25,7 @@ ParkingMapController _controller(
   fetchSegments: (_) async => const [],
   fetchSpots: (_) async => const [],
   fetchEvents: (_) async => const [],
-  fetchRoute: (_) async => null,
+  fetchRoute: (_, {course}) async => null,
   reportEvent: (_, _) async => true,
   fetchInsights: fetchInsights,
   communityPollInterval: Duration.zero,

@@ -15,6 +15,7 @@ class ParkWelcomePanel extends StatelessWidget {
     required this.places,
     required this.onAroundMe,
     required this.onSelect,
+    required this.onGo,
     required this.onDefine,
     required this.onRemove,
     required this.onClearRecents,
@@ -24,6 +25,9 @@ class ParkWelcomePanel extends StatelessWidget {
   final SavedPlaces places;
   final VoidCallback onAroundMe;
   final ValueChanged<SavedPlace> onSelect;
+
+  /// Partir vers ce lieu sans passer par sa fiche.
+  final ValueChanged<SavedPlace> onGo;
   final ValueChanged<SavedPlaceKind> onDefine;
   final ValueChanged<SavedPlace> onRemove;
   final VoidCallback onClearRecents;
@@ -61,6 +65,7 @@ class ParkWelcomePanel extends StatelessWidget {
           ParkSavedPlacesPanel(
             places: places,
             onSelect: onSelect,
+            onGo: onGo,
             onDefine: onDefine,
             onRemove: onRemove,
             onClearRecents: onClearRecents,

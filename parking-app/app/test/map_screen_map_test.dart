@@ -9,6 +9,7 @@ import 'package:parking_app/controllers/parking_map_controller.dart';
 import 'package:parking_app/design_system/design_system.dart';
 import 'package:parking_app/map/place_layers.dart';
 import 'package:parking_app/models/city_insights.dart';
+import 'package:parking_app/models/course.dart';
 import 'package:parking_app/models/driving_times.dart';
 import 'package:parking_app/models/saved_place.dart';
 import 'package:parking_app/screens/map_screen.dart';
@@ -85,28 +86,29 @@ class _Session implements ParkingSessionStore {
 }
 
 /// Trajet qui passe par chaque point, à l'est de la destination.
-Future<DrivingRoute?> _route(List<LatLng> waypoints) async => DrivingRoute(
-  points: waypoints,
-  durationSeconds: 60,
-  distanceMeters: 500,
-  steps: [
-    RouteStep(
-      instruction: 'Démarrez',
-      maneuver: 'depart',
-      location: waypoints.first,
+Future<DrivingRoute?> _route(List<LatLng> waypoints, {Course? course}) async =>
+    DrivingRoute(
+      points: waypoints,
       durationSeconds: 60,
       distanceMeters: 500,
-      streetName: 'Weserstraße',
-    ),
-    RouteStep(
-      instruction: 'Vous êtes arrivé',
-      maneuver: 'arrive',
-      location: waypoints.last,
-      durationSeconds: 0,
-      distanceMeters: 0,
-    ),
-  ],
-);
+      steps: [
+        RouteStep(
+          instruction: 'Démarrez',
+          maneuver: 'depart',
+          location: waypoints.first,
+          durationSeconds: 60,
+          distanceMeters: 500,
+          streetName: 'Weserstraße',
+        ),
+        RouteStep(
+          instruction: 'Vous êtes arrivé',
+          maneuver: 'arrive',
+          location: waypoints.last,
+          durationSeconds: 0,
+          distanceMeters: 0,
+        ),
+      ],
+    );
 
 /// Berlin, tel qu'enregistré ; un autre quartier, lui, n'a aucune règle.
 Future<ParkingMapController> _berlin(
@@ -606,10 +608,17 @@ void main() {
       final map = await _berlin(tester);
       await _pump(tester, map, size: size);
       final legend = tester.getRect(
-        find.ancestor(
-          of: find.text('Payant'),
-          matching: find.byType(ParkGlass),
-        ),
+        find
+            .ancestor(
+              // Le soir, ces rues deviennent gratuites.
+              of: find.byWidgetPredicate(
+                (widget) =>
+                    widget is Text &&
+                    const {'Payant', 'Gratuit'}.contains(widget.data),
+              ),
+              matching: find.byType(ParkGlass),
+            )
+            .first,
       );
       final locate = tester.getRect(find.byTooltip('Afficher ma position'));
       expect(legend.overlaps(locate), isFalse, reason: reason);

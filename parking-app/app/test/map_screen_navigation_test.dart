@@ -66,6 +66,7 @@ class _ScriptedLocation extends _FixedLocation {
 /// Planificateur de rappels qui enregistre ce qu'on lui demande.
 class _RecordingReminders implements ParkingReminderScheduler {
   final List<DateTime> scheduled = [];
+  final List<bool> paidStarts = [];
   final List<String?> notes = [];
   int cancels = 0;
 
@@ -75,10 +76,12 @@ class _RecordingReminders implements ParkingReminderScheduler {
   @override
   Future<bool> schedule({
     required DateTime endsAt,
-    Duration lead = const Duration(minutes: 10),
+    bool isPaidStart = false,
+    Duration lead = ParkingReminderScheduler.lead,
     String? placeNote,
   }) async {
     scheduled.add(endsAt);
+    paidStarts.add(isPaidStart);
     notes.add(placeNote);
     return true;
   }
@@ -198,6 +201,7 @@ Future<ParkingMapController> _readyController({
   int Function()? onReport,
   bool selectDestination = true,
   EventFetcher? fetchEvents,
+  SpotFetcher? fetchSpots,
 }) async {
   final segment = StreetSegment(
     id: 7,
@@ -215,15 +219,18 @@ Future<ParkingMapController> _readyController({
     ],
     searchDebounce: const Duration(milliseconds: 50),
     fetchSegments: (_) async => [segment],
-    fetchSpots: (_) async => [
-      ParkingSpot(
-        regime: ParkingRegime.payant,
-        points: segment.points,
-        streetName: 'RUE DE TEST',
-      ),
-    ],
+    fetchSpots:
+        fetchSpots ??
+        (_) async => [
+          ParkingSpot(
+            regime: ParkingRegime.payant,
+            points: segment.points,
+            streetName: 'RUE DE TEST',
+            capacity: 12,
+          ),
+        ],
     fetchEvents: fetchEvents ?? (_) async => const [],
-    fetchRoute: (waypoints) async => route(waypoints),
+    fetchRoute: (waypoints, {course}) async => route(waypoints),
     fetchInsights: fetchInsights,
     reportEvent: (_, _) async {
       onReport?.call();
@@ -384,7 +391,9 @@ void main() {
         ),
       );
       await tester.pump();
+      // Le temps que les chiffres du compteur défilent.
       await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 400));
     }
 
     final lost = find.textContaining('Signal GPS perdu');
@@ -567,12 +576,9 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
     }
 
-    expect(find.text('Fin de la boucle'), findsOneWidget);
+    expect(find.text('Pas trouvé de place ?'), findsOneWidget);
     expect(find.text('Refaire un tour'), findsOneWidget);
-    expect(
-      engine.spoken.any((line) => line.startsWith('Fin de la boucle')),
-      isTrue,
-    );
+    expect(engine.spoken.any((line) => line.startsWith('Fin du tour')), isTrue);
     expect(
       engine.spoken.where((line) => line.contains('cherchez une place')),
       hasLength(1),
@@ -583,12 +589,12 @@ void main() {
     await tester.tap(find.text('Refaire un tour'));
     await tester.runAsync(() => Future<void>.delayed(Duration.zero));
     await _settleAsync(tester);
-    expect(find.text('Fin de la boucle'), findsNothing);
+    expect(find.text('Pas trouvé de place ?'), findsNothing);
     for (var second = 0; second < 60; second++) {
       await tester.pump(const Duration(seconds: 1));
     }
     expect(engine.spoken.first, startsWith('Le guidage démarre.'));
-    expect(engine.spoken.last, startsWith('Fin de la boucle'));
+    expect(engine.spoken.last, startsWith('Fin du tour'));
     expect(
       engine.spoken.where((line) => line.contains('cherchez une place')),
       hasLength(1),
@@ -665,6 +671,85 @@ void main() {
     expect(store.session!.sharedWithCommunity, isFalse);
     expect(controller.state.isDirectGuidance, isFalse);
 
+    await _dispose(tester, controller);
+  });
+
+  testWidgets('garé sous terre : la voiture est au parking, à son tarif', (
+    tester,
+  ) async {
+    final controller = await _readyController(
+      fetchInsights: (_) async => const CityInsights(
+        garages: [
+          ParkingGarage(
+            id: 'g1',
+            name: 'Parking Bastille',
+            address: '53 boulevard de la Bastille',
+            position: _garagePosition,
+            isPublic: true,
+            isFree: false,
+            totalSpaces: 250,
+            price1h: 4.4,
+            hoursLabel: '24h / 24',
+            isParkAndRide: false,
+            notes: [],
+          ),
+        ],
+      ),
+      route: _routeThrough,
+    );
+    final location = _ScriptedLocation();
+    final store = _MemoryStore();
+    final timerStore = InMemoryParkingTimerStore();
+    await _pump(
+      tester,
+      controller: controller,
+      store: store,
+      location: location,
+      timerStore: timerStore,
+    );
+    await tester.pump();
+    await _openBastille(tester);
+    await tester.tap(find.text('Y aller').last);
+    await tester.pumpAndSettle();
+    final asked = location.currentCalls;
+
+    // Dernière mesure à l'entrée, puis plus rien : la rampe descend.
+    location.controller.add(
+      LocationSample(
+        position: LatLng(
+          _garagePosition.latitude - 0.0001,
+          _garagePosition.longitude,
+        ),
+        timestamp: DateTime.now(),
+        accuracyMeters: 8,
+        speedMetersPerSecond: 2,
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Vous êtes arrivé'), findsOneWidget);
+    expect(find.text('Arrivé'), findsOneWidget);
+
+    await tester.tap(find.text('Je suis garé'));
+    await _settleAsync(tester);
+    expect(location.currentCalls, asked, reason: 'rien à redemander au GPS');
+    expect(store.session!.position, _garagePosition);
+    expect(timerStore.timer.garage!.name, 'Parking Bastille');
+    expect(find.text('Parking Bastille · 4,40 €/h'), findsOneWidget);
+    // Ni les heures ni le paiement de la rue.
+    expect(find.textContaining('zone'), findsNothing);
+    expect(find.text('Payer'), findsNothing);
+    // À côté de la voiture : ni chemin pour y aller, ni point qui la cache.
+    expect(find.text('Y aller à pied'), findsNothing);
+    for (var frame = 0; frame < 20; frame++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.bySemanticsLabel('Votre position'), findsNothing);
+    // La carte montre la voiture et la destination.
+    expect(find.bySemanticsLabel('Votre voiture est garée ici'), findsOne);
+    expect(find.bySemanticsLabel('Destination'), findsWidgets);
+
+    unawaited(location.controller.close());
     await _dispose(tester, controller);
   });
 
@@ -830,13 +915,14 @@ void main() {
       fetchSegments: (_) async => const [],
       fetchSpots: (_) async => const [],
       fetchEvents: (_) async => const [],
-      fetchRoute: (_) async => null,
+      fetchRoute: (_, {course}) async => null,
       reportEvent: (_, _) async => true,
       communityPollInterval: Duration.zero,
     );
     final store = _MemoryStore(
       ParkedSession(
-        position: _destination,
+        // À Paris, la nuit, il n'y a pas de ticket à prendre.
+        position: const LatLng(45.7640, 4.8357),
         parkedAt: DateTime.now().subtract(const Duration(minutes: 10)),
       ),
     );
@@ -868,6 +954,7 @@ void main() {
       reason: 'fin du ticket = maintenant + 1 h',
     );
     expect(timerStore.timer.endsAt, end);
+    expect(reminders.paidStarts, [false]);
     expect(find.textContaining('Fin du ticket à'), findsOneWidget);
 
     // Un repère est repris dans le rappel reprogrammé.
@@ -1052,6 +1139,67 @@ void main() {
     await _dispose(tester, controller);
   });
 
+  testWidgets('la flèche d’un lieu enregistré lance le guidage d’un seul '
+      'toucher', (tester) async {
+    final controller = await _readyController(selectDestination: false);
+    await _pump(
+      tester,
+      controller: controller,
+      store: _MemoryStore(),
+      location: _FixedLocation(),
+      savedPlacesStore: InMemorySavedPlacesStore(
+        SavedPlaces.empty.withHome(
+          SavedPlace.fromAddress(
+            displayName: '12 Rue Oberkampf 75011 Paris',
+            position: _destination,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Partir vers le domicile'));
+    for (var frame = 0; frame < 8; frame++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(controller.state.phase, ParkingMapPhase.guiding);
+    expect(find.byTooltip('Arrêter le guidage'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Arrêter le guidage'));
+    await tester.pump();
+    await _dispose(tester, controller);
+  });
+
+  testWidgets('départ demandé trop vite : on peut y renoncer', (tester) async {
+    final controller = await _readyController(
+      selectDestination: false,
+      fetchSpots: (_) => Completer<List<ParkingSpot>>().future,
+    );
+    await _pump(
+      tester,
+      controller: controller,
+      store: _MemoryStore(),
+      location: _FixedLocation(),
+      savedPlacesStore: InMemorySavedPlacesStore(
+        SavedPlaces.empty.withHome(
+          SavedPlace.fromAddress(
+            displayName: '12 Rue Oberkampf 75011 Paris',
+            position: _destination,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Partir vers le domicile'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Départ imminent…'), findsOneWidget);
+    await tester.tap(find.byTooltip('Ne pas partir tout de suite'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Départ imminent…'), findsNothing);
+    expect(controller.state.phase, isNot(ParkingMapPhase.guiding));
+    expect(controller.state.destination, _destination);
+    await _dispose(tester, controller);
+  });
+
   testWidgets('clavier ouvert : les résultats prennent la place de la fiche', (
     tester,
   ) async {
@@ -1226,7 +1374,7 @@ void main() {
       fetchSegments: (_) async => const [],
       fetchSpots: (_) async => const [],
       fetchEvents: (_) async => const [],
-      fetchRoute: (_) async => null,
+      fetchRoute: (_, {course}) async => null,
       reportEvent: (_, _) async {
         reports++;
         return true;
@@ -1344,7 +1492,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Stationnement enregistré'), findsOneWidget);
-    expect(find.textContaining('Destination à 33'), findsOneWidget);
+    expect(find.text('Destination à 330 m'), findsOneWidget);
 
     await _dispose(tester, controller);
   });

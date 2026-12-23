@@ -234,7 +234,7 @@ class CurbSpotStatus {
 
   final CurbSpotAccess access;
 
-  /// « Gratuit maintenant », « Payant · 6 €/h »…
+  /// « Gratuit jusqu’à demain 9 h », « Payant jusqu’à 20 h · 6 €/h »…
   final String headline;
 
   /// Précision : prochain changement, règle applicable.
@@ -269,32 +269,33 @@ DateTime _sharedDeliveryNextChange(DateTime parisTime) {
   return cursor;
 }
 
-/// Statut de [spot] à l'instant [now] pour un véhicule donné.
+/// Statut de [spot] à l'instant [at] pour un véhicule donné.
 ///
 /// [tariffs] sont les grilles des zones tarifaires : le prix est celui de la
-/// zone de la place. [isLater] dit que [now] est une arrivée prévue : le statut
-/// n'est alors pas « maintenant ».
+/// zone de la place. [readAt] est l'instant où le statut se lit, si [at] est
+/// une arrivée prévue : « demain » se compte de ce jour-là.
 CurbSpotStatus curbSpotStatus(
   ParkingSpot spot,
-  DateTime now, {
+  DateTime at, {
+  DateTime? readAt,
   TariffVehicle vehicle = TariffVehicle.car,
   bool hasDisabledPermit = false,
   Iterable<StreetParkingTariff> tariffs = const [],
-  bool isLater = false,
 }) {
   if (spot.rules case final rules?) {
     return _ruledStatus(
       spot,
       rules,
-      now,
+      at,
+      readAt: readAt ?? at,
       isMotorbike: vehicle == TariffVehicle.motorbike,
       hasDisabledPermit: hasDisabledPermit,
     );
   }
-  final paris = atParis(now);
+  final paris = atParis(at);
+  final today = atParis(readAt ?? at);
   final kind = curbSpotKind(spot);
   final isMotorbike = vehicle == TariffVehicle.motorbike;
-  final when = isLater ? '' : ' maintenant';
 
   CurbSpotStatus paidOrFree() {
     if (hasDisabledPermit) {
@@ -305,31 +306,29 @@ CurbSpotStatus curbSpotStatus(
       );
     }
     final change = ParisStreetParkingRules.nextChange(paris);
-    if (!ParisStreetParkingRules.isPaidAt(paris)) {
-      return CurbSpotStatus(
-        access: CurbSpotAccess.free,
-        headline: 'Gratuit$when',
-        detail: 'Payant à partir de ${formatRelativeHour(change, paris)}.',
-      );
-    }
-    final zone = tariffZoneOfArrondissement(spot.arrondissement);
+    final until = formatRelativeHour(change, today);
+    final isPaid = ParisStreetParkingRules.isPaidAt(paris);
     final rate = tariffOfSpot(spot, tariffs)
         ?.hourlyRates(
           vehicle: vehicle,
-          saturday: paris.weekday == DateTime.saturday,
+          saturday: (isPaid ? paris : change).weekday == DateTime.saturday,
         )
         .firstOrNull;
-    final zoneLabel = zone == null ? '' : ' (zone $zone)';
-    return CurbSpotStatus(
-      access: CurbSpotAccess.paid,
-      headline: rate == null
-          ? 'Payant$when$zoneLabel'
-          : 'Payant · ${formatEuros(rate)}/h$zoneLabel',
-      detail:
-          'Gratuit à partir de ${formatRelativeHour(change, paris)}. '
-          '6 heures au plus pour un visiteur.',
-      hourlyRate: rate,
-    );
+    final price = rate == null ? null : '${formatEuros(rate)}/h';
+    return isPaid
+        ? CurbSpotStatus(
+            access: CurbSpotAccess.paid,
+            headline: ['Payant jusqu’à $until', ?price].join(' · '),
+            detail: 'Ensuite, gratuit. 6 heures au plus pour un visiteur.',
+            hourlyRate: rate,
+          )
+        : CurbSpotStatus(
+            access: CurbSpotAccess.free,
+            headline: 'Gratuit jusqu’à $until',
+            detail: price == null
+                ? 'Ensuite, payant.'
+                : 'Ensuite, payant : $price.',
+          );
   }
 
   switch (kind) {
@@ -360,13 +359,13 @@ CurbSpotStatus curbSpotStatus(
           ? CurbSpotStatus(
               access: CurbSpotAccess.free,
               headline:
-                  'Ouverte à tous jusqu’à ${formatRelativeHour(change, paris)}',
+                  'Ouverte à tous jusqu’à ${formatRelativeHour(change, today)}',
               detail: rule,
             )
           : CurbSpotStatus(
               access: CurbSpotAccess.reserved,
               headline:
-                  'Livraisons jusqu’à ${formatRelativeHour(change, paris)}',
+                  'Livraisons jusqu’à ${formatRelativeHour(change, today)}',
               detail: rule,
             );
     case CurbSpotKind.deliveryOnly:
@@ -448,7 +447,8 @@ DateTime? curbSpotLocalTime(ParkingSpot spot, DateTime instant) {
 CurbSpotStatus _ruledStatus(
   ParkingSpot spot,
   CurbRules rules,
-  DateTime now, {
+  DateTime at, {
+  required DateTime readAt,
   required bool isMotorbike,
   required bool hasDisabledPermit,
 }) {
@@ -473,10 +473,11 @@ CurbSpotStatus _ruledStatus(
     );
   }
 
-  final wall = curbSpotLocalTime(spot, now);
+  final wall = curbSpotLocalTime(spot, at);
+  final today = curbSpotLocalTime(spot, readAt);
   final answer = rules.at(wall);
-  final until = wall == null ? null : answer.until;
-  final end = until == null ? null : formatRelativeHour(until, wall!);
+  final until = today == null ? null : answer.until;
+  final end = until == null ? null : formatRelativeHour(until, today!);
   // Une condition illisible, ou une heure inconnue : la règle de base est
   // donnée, sans faire croire qu'elle vaut en ce moment.
   final isTimely = answer.isCertain;

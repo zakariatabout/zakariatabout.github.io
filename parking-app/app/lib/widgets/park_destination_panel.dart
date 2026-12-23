@@ -10,6 +10,7 @@ import '../services/paris_time.dart';
 import '../services/relative_hour.dart';
 import 'park_insights.dart';
 import 'park_lens_bar.dart';
+import 'park_motion.dart';
 import 'park_place_rows.dart';
 import 'park_responsive_map_panel.dart';
 
@@ -40,6 +41,7 @@ class ParkDestinationPanel extends StatefulWidget {
     required this.onRetry,
     this.onPickArrival,
     this.onDemo,
+    this.onStay,
     this.vehicle = TariffVehicle.car,
     this.hasDisabledPermit = false,
   });
@@ -70,6 +72,10 @@ class ParkDestinationPanel extends StatefulWidget {
   /// une heure qu'on ne sait pas lire.
   final VoidCallback? onPickArrival;
   final VoidCallback? onDemo;
+
+  /// Départ déjà demandé, dès que les rues seront connues : y renoncer. Null
+  /// sinon.
+  final VoidCallback? onStay;
 
   final TariffVehicle vehicle;
   final bool hasDisabledPermit;
@@ -104,7 +110,8 @@ class _ParkDestinationPanelState extends State<ParkDestinationPanel> {
           if (_state.isParis && _state.insights != null)
             ParkInsightChips(
               insights: _state.insights!,
-              nowParis: _state.plannedArrival ?? atParis(widget.now),
+              nowParis: atParis(widget.now),
+              arrivalParis: _state.plannedArrival,
               vehicle: widget.vehicle,
               hasDisabledPermit: widget.hasDisabledPermit,
               onOpen: widget.onOpenSection,
@@ -133,7 +140,8 @@ class _ParkDestinationPanelState extends State<ParkDestinationPanel> {
     final theme = Theme.of(context);
     final subtitle = Text(
       _view.subtitle,
-      maxLines: 3,
+      // « estimation » finit la phrase : elle ne doit pas être coupée.
+      maxLines: 4,
       overflow: TextOverflow.ellipsis,
       style: theme.textTheme.bodyMedium?.copyWith(
         color: theme.colorScheme.onSurfaceVariant,
@@ -388,7 +396,7 @@ class _ParkDestinationPanelState extends State<ParkDestinationPanel> {
     final isFolded = count > _firstRows + 1 && !_unfolded.contains(_view.lens);
     return [
       for (var index = 0; index < (isFolded ? _firstRows : count); index++)
-        row(index),
+        ParkEntrance(rank: index, child: row(index)),
       if (isFolded)
         Align(
           alignment: AlignmentDirectional.centerStart,
@@ -406,6 +414,27 @@ class _ParkDestinationPanelState extends State<ParkDestinationPanel> {
 
   Widget _footer(BuildContext context) {
     final isBusy = _state.routing;
+    if (widget.onStay case final onStay?) {
+      return Row(
+        children: [
+          Expanded(
+            child: _PrimaryButton(
+              icon: Icons.navigation,
+              label: 'Départ imminent…',
+              shortLabel: 'Départ…',
+              isBusy: true,
+              onPressed: null,
+            ),
+          ),
+          const SizedBox(width: ParkRadarSpacing.xs),
+          IconButton.outlined(
+            onPressed: onStay,
+            tooltip: 'Ne pas partir tout de suite',
+            icon: const Icon(Icons.close),
+          ),
+        ],
+      );
+    }
     if (_state.phase == ParkingMapPhase.preview) {
       return Row(
         children: [
@@ -536,22 +565,24 @@ class _PrimaryButton extends StatelessWidget {
   final VoidCallback? onPressed;
 
   @override
-  Widget build(BuildContext context) => FilledButton.icon(
-    onPressed: isBusy ? null : onPressed,
-    icon: isBusy
-        ? SizedBox.square(
-            dimension: 18,
-            child: CircularProgressIndicator(
-              strokeWidth: 2,
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          )
-        : Icon(icon),
-    label: Text(
-      ParkRadarBreakpoints.usesLargeText(context) ? shortLabel : label,
-      semanticsLabel: label,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
+  Widget build(BuildContext context) => ParkPress(
+    child: FilledButton.icon(
+      onPressed: isBusy ? null : onPressed,
+      icon: isBusy
+          ? SizedBox.square(
+              dimension: 18,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            )
+          : Icon(icon),
+      label: Text(
+        ParkRadarBreakpoints.usesLargeText(context) ? shortLabel : label,
+        semanticsLabel: label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
     ),
   );
 }
@@ -654,7 +685,7 @@ class _LoadingRows extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = Theme.of(
       context,
-    ).colorScheme.onSurface.withValues(alpha: 0.07);
+    ).colorScheme.onSurface.withValues(alpha: 0.12);
     Widget bar(double width, double height) => Container(
       width: width,
       height: height,
@@ -668,36 +699,37 @@ class _LoadingRows extends StatelessWidget {
       liveRegion: true,
       label: 'Recherche des places en cours',
       child: ExcludeSemantics(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const LinearProgressIndicator(minHeight: 2),
-            for (final width in const [170.0, 120.0, 150.0])
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 32,
-                      height: 32,
-                      decoration: BoxDecoration(
-                        color: color,
-                        shape: BoxShape.circle,
+        child: ParkShimmer(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final width in const [170.0, 120.0, 150.0])
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 32,
+                        height: 32,
+                        decoration: BoxDecoration(
+                          color: color,
+                          shape: BoxShape.circle,
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: ParkRadarSpacing.sm),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        bar(width, 13),
-                        const SizedBox(height: 8),
-                        bar(width * 0.7, 10),
-                      ],
-                    ),
-                  ],
+                      const SizedBox(width: ParkRadarSpacing.sm),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          bar(width, 13),
+                          const SizedBox(height: 8),
+                          bar(width * 0.7, 10),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );

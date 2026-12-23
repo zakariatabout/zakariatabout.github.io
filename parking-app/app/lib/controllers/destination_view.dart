@@ -221,6 +221,14 @@ class DestinationView {
     List<StreetOption> streets,
     DateTime now,
   ) {
+    if (state.route case final route?) {
+      // L'aperçu : le trajet entier, du départ à la dernière rue.
+      return (
+        'Trajet de ${math.max(1, (route.durationSeconds / 60).ceil())} min',
+        '${formatWalkDistance(route.distanceMeters)}, par '
+            '${_count(countStreets(streets), 'rue')} où se garer',
+      );
+    }
     final vacant = streets.fold(0, (sum, row) => sum + (row.vacantPlaces ?? 0));
     if (vacant > 0) {
       final s = vacant > 1 ? 's' : '';
@@ -235,7 +243,7 @@ class DestinationView {
     if (state.loop!.difficulty case final difficulty?) {
       return (
         '${_count(count, 'rue')} où se garer',
-        'Comptez ${difficulty.expectedTimeLabel} de recherche · estimation',
+        '${difficulty.expectedTimeLabel} de recherche\u00A0· estimation',
       );
     }
     return (

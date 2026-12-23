@@ -96,6 +96,34 @@ void main() {
       );
     });
 
+    test('dit à quel instant la rue redevient payante', () {
+      DateTime? after(DateTime instant) =>
+          ParisStreetParkingRules.paidAgainAfter(instant);
+      // Vendredi 15 h 30 à Paris : elle l'est déjà.
+      expect(after(DateTime.utc(2026, 11, 13, 14, 30)), isNull);
+      // Vendredi 21 h : samedi 9 h, soit 8 h en temps universel l'hiver.
+      expect(
+        after(DateTime.utc(2026, 11, 13, 20)),
+        DateTime.utc(2026, 11, 14, 8),
+      );
+      // Samedi 28 mars au soir : l'heure change dans la nuit de dimanche, et
+      // lundi 9 h ne fait plus que 7 h en temps universel.
+      expect(
+        after(DateTime.utc(2026, 3, 28, 20)),
+        DateTime.utc(2026, 3, 30, 7),
+      );
+    });
+
+    test('reconnaît le début du payant, pas une heure quelconque', () {
+      bool starts(DateTime instant) =>
+          ParisStreetParkingRules.isPaidStart(instant);
+      expect(starts(DateTime.utc(2026, 11, 14, 8)), isTrue);
+      expect(starts(DateTime.utc(2026, 11, 14, 8, 30)), isFalse);
+      expect(starts(DateTime.utc(2026, 11, 13, 19)), isFalse);
+      // Dimanche 9 h : rien ne devient payant.
+      expect(starts(DateTime.utc(2026, 11, 15, 8)), isFalse);
+    });
+
     test('ne compte que la durée réellement payante d’un séjour', () {
       // Arrivée vendredi 19 h pour 2 h : 1 h payante seulement.
       expect(

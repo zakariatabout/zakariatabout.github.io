@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:parking_app/design_system/design_system.dart';
@@ -39,6 +40,7 @@ SavedPlaces _fullPlaces() => SavedPlaces.empty
 
 class _Taps {
   final selected = <SavedPlace>[];
+  final left = <SavedPlace>[];
   final defined = <SavedPlaceKind>[];
   final removed = <SavedPlace>[];
   int cleared = 0;
@@ -53,6 +55,7 @@ Future<_Taps> _pumpPanel(
   int maxRows = 4,
   bool removable = true,
   bool clearable = true,
+  bool canLeave = true,
   EdgeInsets padding = const EdgeInsets.all(ParkRadarSpacing.md),
 }) async {
   final taps = _Taps();
@@ -76,6 +79,7 @@ Future<_Taps> _pumpPanel(
               child: ParkSavedPlacesPanel(
                 places: places,
                 onSelect: taps.selected.add,
+                onGo: canLeave ? taps.left.add : null,
                 onDefine: taps.defined.add,
                 onRemove: removable ? taps.removed.add : null,
                 onClearRecents: clearable ? () => taps.cleared++ : null,
@@ -87,7 +91,7 @@ Future<_Taps> _pumpPanel(
       ),
     ),
   );
-  await tester.pump();
+  await tester.pumpAndSettle();
   return taps;
 }
 
@@ -153,6 +157,22 @@ void main() {
     expect(taps.defined, [SavedPlaceKind.home, SavedPlaceKind.work]);
   });
 
+  testWidgets('deux pastilles vides laissent passer les lieux récents', (
+    tester,
+  ) async {
+    double top(Finder finder) => tester.getTopLeft(finder).dy;
+
+    final full = _fullPlaces();
+    final unset = SavedPlaces(favorites: full.favorites, recents: full.recents);
+    await _pumpPanel(tester, unset, canLeave: true);
+    expect(top(_rows().first), lessThan(top(find.byKey(_homeKey))));
+    expect(top(_rows().last), lessThan(top(find.byKey(_homeKey))));
+
+    // Un domicile défini reprend la première place.
+    await _pumpPanel(tester, unset.withHome(_home), canLeave: true);
+    expect(top(find.byKey(_homeKey)), lessThan(top(_rows().first)));
+  });
+
   testWidgets('liste : favoris d’abord, puis récents, sur deux lignes', (
     tester,
   ) async {
@@ -190,30 +210,50 @@ void main() {
     expect(taps.removed, isEmpty);
   });
 
-  testWidgets('le bouton de fin de ligne retire un favori ou un récent', (
-    tester,
-  ) async {
+  testWidgets('la flèche fait partir tout de suite', (tester) async {
     final taps = await _pumpPanel(tester, _fullPlaces());
 
-    expect(find.byIcon(Icons.close_rounded), findsNWidgets(4));
-    await tester.tap(find.byTooltip('Retirer Chez Mamie des favoris'));
-    await tester.tap(find.byTooltip('Retirer Musée du Louvre des récents'));
+    await tester.tap(find.byTooltip('Partir vers le domicile'));
+    await tester.tap(find.byTooltip('Partir vers le travail'));
+    await tester.tap(find.byTooltip('Partir vers Chez Mamie'));
+    await tester.tap(find.byTooltip('Partir vers Musée du Louvre'));
     await tester.pumpAndSettle();
 
-    expect(taps.removed.map((place) => place.label), [
+    expect(taps.left.map((place) => place.label), [
+      'Domicile',
+      'Travail',
       'Chez Mamie',
       'Musée du Louvre',
     ]);
     expect(taps.selected, isEmpty);
+
+    // Un raccourci à définir n'a nulle part où mener.
+    await _pumpPanel(tester, SavedPlaces.empty);
+    expect(find.byIcon(Icons.navigation), findsNothing);
+    await _pumpPanel(tester, _fullPlaces(), canLeave: false);
+    expect(find.byIcon(Icons.navigation), findsNothing);
   });
 
-  testWidgets('sans onRemove ni onClearRecents : ni bouton ni lien', (
+  testWidgets('glisser une ligne vers la gauche la retire', (tester) async {
+    final taps = await _pumpPanel(tester, _fullPlaces());
+
+    await tester.drag(find.text('Chez Mamie'), const Offset(-330, 0));
+    await tester.pumpAndSettle();
+    expect(taps.removed.map((place) => place.label), ['Chez Mamie']);
+
+    await tester.drag(find.text('Musée du Louvre'), const Offset(330, 0));
+    await tester.pumpAndSettle();
+    expect(taps.removed, hasLength(1), reason: 'vers la droite, rien');
+    expect(taps.selected, isEmpty);
+  });
+
+  testWidgets('sans onRemove ni onClearRecents : ni geste ni lien', (
     tester,
   ) async {
     await _pumpPanel(tester, _fullPlaces(), removable: false, clearable: false);
 
     expect(_rows(), findsNWidgets(4));
-    expect(find.byIcon(Icons.close_rounded), findsNothing);
+    expect(find.byType(Dismissible), findsNothing);
     expect(find.byKey(_clearKey), findsNothing);
     expect(find.text('Effacer les récents'), findsNothing);
   });
@@ -312,7 +352,7 @@ void main() {
       find.bySemanticsLabel('Destination récente, Musée du Louvre, y aller'),
       findsOneWidget,
     );
-    expect(find.byTooltip('Retirer Tour Eiffel des favoris'), findsOneWidget);
+    expect(find.byTooltip('Partir vers Tour Eiffel'), findsOneWidget);
 
     await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
     await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
@@ -327,11 +367,9 @@ void main() {
     for (final row in _rows().evaluate()) {
       expect(row.size!.height, greaterThanOrEqualTo(minimum));
     }
-    final remove = tester.getSize(
-      find.byTooltip('Retirer Tour Eiffel des favoris'),
-    );
-    expect(remove.width, greaterThanOrEqualTo(minimum));
-    expect(remove.height, greaterThanOrEqualTo(minimum));
+    final leave = tester.getSize(find.byTooltip('Partir vers Tour Eiffel'));
+    expect(leave.width, greaterThanOrEqualTo(minimum));
+    expect(leave.height, greaterThanOrEqualTo(minimum));
     expect(
       tester.getSize(find.byKey(_clearKey)).height,
       greaterThanOrEqualTo(minimum),
@@ -348,7 +386,12 @@ void main() {
     tester.semantics.tap(
       find.semantics.byLabel('Favori, Tour Eiffel, 75007 Paris, y aller'),
     );
+    tester.semantics.customAction(
+      find.semantics.byLabel('Destination récente, Musée du Louvre, y aller'),
+      const CustomSemanticsAction(label: 'Retirer des récents'),
+    );
     await tester.pumpAndSettle();
+    expect(taps.removed.map((place) => place.label), ['Musée du Louvre']);
 
     expect(taps.selected.map((place) => place.label), [
       'Domicile',
@@ -477,7 +520,9 @@ void main() {
     // Les teintes viennent des jetons sombres, pas de couleurs figées.
     const dark = ParkRadarColors.dark;
     Material chip(Key key) => tester.widget<Material>(
-      find.descendant(of: find.byKey(key), matching: find.byType(Material)),
+      find
+          .descendant(of: find.byKey(key), matching: find.byType(Material))
+          .first,
     );
     expect(chip(_homeKey).color, dark.info.background);
     expect(chip(_workKey).color, dark.neutral.background);

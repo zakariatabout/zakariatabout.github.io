@@ -1,3 +1,5 @@
+import 'paris_time.dart';
+
 /// Règles horaires du stationnement payant de surface à Paris (visiteurs).
 ///
 /// Source officielle : Ville de Paris, « Payer son stationnement »
@@ -29,7 +31,7 @@ abstract final class ParisStreetParkingRules {
 
   /// Phrase affichée aux titulaires de la carte.
   static const String disabledPermitNotice =
-      'Avec votre carte mobilité inclusion « stationnement », le '
+      'Avec votre carte mobilité inclusion «\u00A0stationnement\u00A0», le '
       'stationnement de surface est gratuit. Sur une place payante, prenez '
       'un Ticket HANDI (gratuit) ou référencez votre véhicule dans '
       'Handi’Stat.';
@@ -79,6 +81,29 @@ abstract final class ParisStreetParkingRules {
     }
     return DateTime(day.year, day.month, day.day, paidStartHour);
   }
+
+  /// Instant où la rue, gratuite à [instant], redevient payante ; null si elle
+  /// l'est déjà.
+  static DateTime? paidAgainAfter(DateTime instant) {
+    final paris = atParis(instant);
+    if (isPaidAt(paris)) return null;
+    final start = nextChange(paris);
+    final at = nextParisHour(
+      DateTime.utc(start.year, start.month, start.day),
+      start.hour,
+    );
+    return DateTime.fromMillisecondsSinceEpoch(
+      at.millisecondsSinceEpoch,
+      isUtc: true,
+    );
+  }
+
+  /// Vrai si la rue, gratuite jusque-là, devient payante à [instant].
+  static bool isPaidStart(DateTime instant) =>
+      paidAgainAfter(
+        instant.subtract(const Duration(minutes: 1)),
+      )?.isAtSameMomentAs(instant) ??
+      false;
 
   /// Durée payante comprise entre [arrival] et [arrival] + [stay] : ce qui
   /// tombe la nuit, un dimanche ou un jour férié n'est pas facturé.

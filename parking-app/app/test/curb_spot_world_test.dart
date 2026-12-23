@@ -42,9 +42,11 @@ CurbSpotStatus _status(
   TariffVehicle vehicle = TariffVehicle.car,
   bool permit = false,
   DateTime? now,
+  DateTime? readAt,
 }) => curbSpotStatus(
   _spot(tags, regime: regime, zone: zone),
   now ?? _tuesday,
+  readAt: readAt,
   vehicle: vehicle,
   hasDisabledPermit: permit,
 );
@@ -87,6 +89,22 @@ void main() {
       expect(newYork.access, CurbSpotAccess.free);
       expect(newYork.headline, 'Gratuit jusqu’à 9 h');
       expect(newYork.detail, 'Ensuite, payant.');
+    });
+
+    test('arrivée prévue : « demain » se compte du jour où on lit', () {
+      const tags = {
+        'fee': 'no',
+        'fee:conditional': 'yes @ (Mo-Sa 09:00-22:00)',
+      };
+      final tomorrowNight = _tuesday.add(const Duration(hours: 10, days: 1));
+      expect(
+        _status(tags, now: tomorrowNight).headline,
+        'Gratuit jusqu’à demain 9 h',
+      );
+      expect(
+        _status(tags, now: tomorrowNight, readAt: _tuesday).headline,
+        'Gratuit jusqu’à jeudi 9 h',
+      );
     });
 
     test('heure inconnue : la règle de base, sans l’affirmer pour '

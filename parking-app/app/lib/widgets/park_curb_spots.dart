@@ -436,10 +436,10 @@ class ParkSpotSheet extends StatelessWidget {
     final status = curbSpotStatus(
       spot,
       _at,
+      readAt: now,
       vehicle: vehicle,
       hasDisabledPermit: hasDisabledPermit,
       tariffs: tariffs,
-      isLater: arrival != null,
     );
     final tone = switch (status.access) {
       CurbSpotAccess.free => colors.success,
@@ -546,7 +546,15 @@ class ParkSpotSheet extends StatelessWidget {
             if (ladder.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: ParkRadarSpacing.sm),
-                child: ParkPriceGrid('Tarif visiteur en journée', ladder),
+                child: ParkPriceGrid(
+                  [
+                    'Tarif visiteur en journée',
+                    if (tariffZoneOfArrondissement(spot.arrondissement)
+                        case final zone?)
+                      'zone $zone',
+                  ].join(' · '),
+                  ladder,
+                ),
               ),
             const SizedBox(height: ParkRadarSpacing.xs),
             if (facts.isNotEmpty) ParkFact(Icons.local_parking, facts),

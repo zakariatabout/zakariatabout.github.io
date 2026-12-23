@@ -76,7 +76,6 @@ class GarageSummary {
         : live?.freeSpaces == null && isOpen == false
         ? GarageState.closed
         : GarageState.usable;
-    final hourly = garage.priceAt(const Duration(hours: 1), moto: moto);
     return GarageSummary._(
       garage: garage,
       distanceMeters: garage.distanceTo(destination),
@@ -84,19 +83,7 @@ class GarageSummary {
       freeSpaces: live?.freeSpaces,
       liveAsOf: live?.asOf,
       isFree: garage.isFree,
-      price: garage.isFree
-          ? 'Gratuit'
-          : hourly != null
-          ? '${formatEuros(hourly)}/h'
-          : switch (garage.chargeLabel) {
-              final charge? => chargeLabel(charge),
-              null => switch (garage.hasFee) {
-                true => 'Payant',
-                // Un « gratuit » de contributeur n'engage pas l'exploitant.
-                false => 'Indiqué gratuit',
-                null => null,
-              },
-            },
+      price: garagePriceLabel(garage, moto: moto),
       hours: garageHoursLabel(garage),
     );
   }
@@ -188,6 +175,21 @@ List<GarageSummary> garageOptions(
         moto: moto,
       ),
 ]..sort(GarageSummary._compare);
+
+/// Prix de [garage] en deux mots (« 4,80 €/h », « Payant ») ; null s'il est
+/// inconnu.
+String? garagePriceLabel(ParkingGarage garage, {bool moto = false}) {
+  if (garage.isFree) return 'Gratuit';
+  final hourly = garage.priceAt(const Duration(hours: 1), moto: moto);
+  if (hourly != null) return '${formatEuros(hourly)}/h';
+  if (garage.chargeLabel case final charge?) return chargeLabel(charge);
+  return switch (garage.hasFee) {
+    true => 'Payant',
+    // Un « gratuit » de contributeur n'engage pas l'exploitant.
+    false => 'Indiqué gratuit',
+    null => null,
+  };
+}
 
 /// Horaires de [garage] tels qu'on les lit : traduits quand l'app les
 /// comprend, sinon recopiés de la source.

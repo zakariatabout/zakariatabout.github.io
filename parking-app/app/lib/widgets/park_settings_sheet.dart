@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 import '../design_system/design_system.dart';
 import '../services/app_settings_store.dart';
 
-/// Feuille de réglages : véhicule, carte PMR, guidage vocal, puis l'accès
-/// à « À propos, sources et vos données ».
+/// Feuille de réglages : véhicule, carte PMR, guidage vocal, relief, puis
+/// l'accès à « À propos, sources et vos données ».
 ///
 /// Chaque changement est remonté immédiatement par [onChanged] : pas de
 /// bouton « Enregistrer » à oublier.
@@ -112,7 +112,7 @@ class _ParkSettingsSheetState extends State<ParkSettingsSheet> {
                     children: [
                       Expanded(
                         child: Text(
-                          'À Paris, le tarif « véhicule lourd » dépend du poids '
+                          'À Paris, le tarif «\u00A0véhicule lourd\u00A0» dépend du poids '
                           'et de la motorisation : vérifiez votre cas auprès de '
                           'la Ville.',
                           style: muted,
@@ -137,7 +137,7 @@ class _ParkSettingsSheetState extends State<ParkSettingsSheet> {
                           _update(_settings.copyWith(hasPmrPermit: value)),
                 title: const Text('Carte mobilité inclusion'),
                 subtitle: const Text(
-                  'Mention « stationnement » : emplacements réservés inclus, '
+                  'Mention «\u00A0stationnement\u00A0» : emplacements réservés inclus, '
                   'voirie gratuite à Paris. Ailleurs, les droits varient',
                 ),
               ),
@@ -149,6 +149,16 @@ class _ParkSettingsSheetState extends State<ParkSettingsSheet> {
                 title: const Text('Guidage vocal'),
                 subtitle: const Text(
                   'Annonce les manœuvres et les rues où chercher',
+                ),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                value: !_settings.prefersFlatMap,
+                onChanged: (value) =>
+                    _update(_settings.copyWith(prefersFlatMap: !value)),
+                title: const Text('Ville en 3D'),
+                subtitle: const Text(
+                  'Immeubles en relief sur la carte et pendant la conduite',
                 ),
               ),
               const Divider(),

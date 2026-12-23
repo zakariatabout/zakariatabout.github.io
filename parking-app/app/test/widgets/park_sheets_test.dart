@@ -433,6 +433,7 @@ void main() {
         places: places,
         onAroundMe: onAroundMe ?? () {},
         onSelect: (_) {},
+        onGo: (_) {},
         onDefine: (_) {},
         onRemove: (_) {},
         onClearRecents: () {},

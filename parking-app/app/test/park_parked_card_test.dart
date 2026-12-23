@@ -124,6 +124,61 @@ void main() {
     expect(find.textContaining('€/h'), findsNothing);
   });
 
+  testWidgets('garé gratuitement : un geste pour être prévenu avant', (
+    tester,
+  ) async {
+    // Vendredi 13 novembre 2026, 22 h à Paris.
+    final evening = DateTime.utc(2026, 11, 13, 21);
+    final paidFrom = DateTime.utc(2026, 11, 14, 8);
+    final asked = <DateTime>[];
+    Future<void> show({
+      ParkingTimer timer = ParkingTimer.empty,
+      DateTime? now,
+      bool reminderSupported = true,
+      bool isParis = true,
+    }) => tester.pumpWidget(
+      _host(
+        ParkParkedCard(
+          parkedAt: evening,
+          timer: timer,
+          isParis: isParis,
+          clock: () => now ?? evening,
+          reminderSupported: reminderSupported,
+          onRelease: () {},
+          onSetTimer: () {},
+          onPaidAlert: asked.add,
+          onEditNote: () {},
+          onPay: () {},
+        ),
+      ),
+    );
+
+    await show();
+    expect(find.text('Gratuit jusqu’à demain 9 h'), findsOneWidget);
+    // Ni ticket à prendre, ni rien à payer.
+    expect(find.text('Fin du ticket'), findsNothing);
+    expect(find.text('Payer'), findsNothing);
+    await tester.tap(find.text('Me prévenir'));
+    expect(asked, [paidFrom]);
+
+    final alert = ParkingTimer(endsAt: paidFrom);
+    await show(timer: alert);
+    expect(find.text('Me prévenir'), findsNothing);
+    expect(find.text('Rappel demain 8 h 50'), findsOneWidget);
+    await show(timer: alert, reminderSupported: false);
+    expect(find.text('Payant dès demain 9 h · dans 11 h'), findsOneWidget);
+    await show(timer: alert, now: DateTime.utc(2026, 11, 14, 7, 55));
+    expect(find.text('Payant dès 9 h · dans 5 min'), findsOneWidget);
+    await show(timer: alert, now: DateTime.utc(2026, 11, 14, 8, 20));
+    expect(find.text('Payant depuis 9 h'), findsOneWidget);
+    expect(find.text('Payer'), findsOneWidget);
+
+    // Ailleurs, les heures du panneau ne sont pas connues.
+    await show(isParis: false);
+    expect(find.text('Me prévenir'), findsNothing);
+    expect(find.text('Fin du ticket'), findsOneWidget);
+  });
+
   testWidgets('le deux-roues voit son propre tarif', (tester) async {
     await tester.pumpWidget(
       _host(
@@ -297,7 +352,7 @@ void main() {
   testWidgets('réglages : chaque changement est remonté tout de suite', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(390, 1200);
+    tester.view.physicalSize = const Size(390, 1300);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -337,6 +392,11 @@ void main() {
     await tester.tap(find.text('Guidage vocal'));
     await tester.pump();
     expect(changes.last.voiceMuted, isTrue);
+
+    expect(changes.last.prefersFlatMap, isFalse, reason: 'en relief d’office');
+    await tester.tap(find.text('Ville en 3D'));
+    await tester.pump();
+    expect(changes.last.prefersFlatMap, isTrue);
 
     await tester.tap(find.text('À propos, sources et vos données'));
     expect(about, 1);

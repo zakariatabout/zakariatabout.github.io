@@ -25,6 +25,19 @@ void main() {
     expect(formatRelativeHour(DateTime(2026, 12, 28, 9), tuesday), 'lundi 9 h');
   });
 
+  test('ce soir à minuit : « minuit », pas « demain 0 h »', () {
+    expect(formatRelativeHour(DateTime(2026, 12, 23), tuesday), 'minuit');
+    expect(
+      formatRelativeHour(DateTime(2026, 12, 23), tuesday, sameDayPrefix: 'à '),
+      'minuit',
+    );
+    expect(
+      formatRelativeHour(DateTime(2026, 12, 23, 0, 30), tuesday),
+      'demain 0 h 30',
+    );
+    expect(formatRelativeHour(DateTime(2026, 12, 24), tuesday), 'jeudi 0 h');
+  });
+
   test('le préfixe du jour même ne sert que ce jour-là', () {
     expect(
       formatRelativeHour(

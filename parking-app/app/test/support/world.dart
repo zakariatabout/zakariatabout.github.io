@@ -9,7 +9,6 @@ import 'package:parking_app/services/curb_rules.dart';
 import 'package:parking_app/services/geocoding_service.dart';
 import 'package:parking_app/services/osm_curb_parser.dart';
 import 'package:parking_app/services/place_context.dart';
-import 'package:parking_app/services/routing_service.dart';
 
 const losAngeles = LatLng(34.0463, -118.2551);
 
@@ -23,7 +22,7 @@ ParkingMapController controller({
   required Future<List<StreetSegment>> Function(LatLng) streets,
   required Future<List<ParkingSpot>> Function(LatLng) spots,
   Future<CityInsights> Function(LatLng)? insights,
-  Future<DrivingRoute?> Function(List<LatLng>)? route,
+  RouteFetcher? route,
   Future<DrivingTimes?> Function(List<LatLng>)? drivingTimes,
   Duration liveRefreshInterval = const Duration(minutes: 2),
 }) => ParkingMapController(
@@ -31,7 +30,7 @@ ParkingMapController controller({
   fetchSegments: streets,
   fetchSpots: spots,
   fetchEvents: (_) async => const [],
-  fetchRoute: route ?? (_) async => null,
+  fetchRoute: route ?? (_, {course}) async => null,
   fetchDrivingTimes: drivingTimes,
   reportEvent: (_, _) async => true,
   fetchInsights: insights,

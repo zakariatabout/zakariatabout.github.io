@@ -64,6 +64,29 @@ class ParkedMarket {
   }
 }
 
+/// Parking où la voiture est garée : c'est son tarif qui compte, pas celui de
+/// la rue.
+@immutable
+class ParkedGarage {
+  const ParkedGarage({required this.name, this.price});
+
+  final String name;
+
+  /// « 4,80 €/h », relevé au moment de se garer ; null s'il est inconnu.
+  final String? price;
+
+  Map<String, dynamic> toJson() => {'name': name, 'price': ?price};
+
+  /// Jamais d'exception : une donnée malformée donne `null`.
+  static ParkedGarage? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final name = raw['name'];
+    final price = raw['price'];
+    if (name is! String || name.isEmpty) return null;
+    return ParkedGarage(name: name, price: price is String ? price : null);
+  }
+}
+
 /// Minuteur de stationnement : heure de fin du ticket choisie par
 /// l'utilisateur et repère libre (« 2e sous-sol, place 214 »).
 ///
@@ -74,6 +97,7 @@ class ParkingTimer {
   const ParkingTimer({
     this.endsAt,
     this.note,
+    this.garage,
     this.tariff,
     this.markets = const [],
     this.marketAlertAt,
@@ -86,6 +110,9 @@ class ParkingTimer {
 
   /// Repère saisi par l'utilisateur, ou null.
   final String? note;
+
+  /// Parking où est la voiture ; null dans la rue.
+  final ParkedGarage? garage;
 
   /// Grille tarifaire de la zone, relevée au moment de se garer. La garder
   /// ici évite de renvoyer la position de la voiture à un service pour la
@@ -102,6 +129,7 @@ class ParkingTimer {
   bool get isEmpty =>
       endsAt == null &&
       (note == null || note!.isEmpty) &&
+      garage == null &&
       tariff == null &&
       markets.isEmpty &&
       marketAlertAt == null;
@@ -112,6 +140,7 @@ class ParkingTimer {
   ParkingTimer withEnd(DateTime? endsAt) => ParkingTimer(
     endsAt: endsAt,
     note: note,
+    garage: garage,
     tariff: tariff,
     markets: markets,
     marketAlertAt: marketAlertAt,
@@ -122,6 +151,7 @@ class ParkingTimer {
     return ParkingTimer(
       endsAt: endsAt,
       note: cleaned == null || cleaned.isEmpty ? null : cleaned,
+      garage: garage,
       tariff: tariff,
       markets: markets,
       marketAlertAt: marketAlertAt,
@@ -131,6 +161,7 @@ class ParkingTimer {
   ParkingTimer withTariff(StreetParkingTariff? tariff) => ParkingTimer(
     endsAt: endsAt,
     note: note,
+    garage: garage,
     tariff: tariff,
     markets: markets,
     marketAlertAt: marketAlertAt,
@@ -139,6 +170,7 @@ class ParkingTimer {
   ParkingTimer withMarketAlert(DateTime? marketAlertAt) => ParkingTimer(
     endsAt: endsAt,
     note: note,
+    garage: garage,
     tariff: tariff,
     markets: markets,
     marketAlertAt: marketAlertAt,
@@ -147,6 +179,7 @@ class ParkingTimer {
   Map<String, dynamic> toJson() => {
     if (endsAt != null) 'endsAt': endsAt!.toUtc().toIso8601String(),
     if (note != null) 'note': note,
+    if (garage case final garage?) 'garage': garage.toJson(),
     if (tariff case final tariff?)
       'tariff': {
         'zone': tariff.zone,
@@ -198,6 +231,7 @@ class ParkingTimer {
           : (note.length > maxNoteLength
                 ? note.substring(0, maxNoteLength)
                 : note),
+      garage: ParkedGarage.fromJson(raw['garage']),
       tariff: _tariffFromJson(raw['tariff']),
       markets: List.unmodifiable([
         if (rawMarkets is List)

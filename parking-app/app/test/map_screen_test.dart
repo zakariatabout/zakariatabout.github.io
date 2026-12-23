@@ -118,7 +118,7 @@ ParkingMapController _controller({
     fetchSegments: (_) async => const <StreetSegment>[],
     fetchSpots: (_) async => const <ParkingSpot>[],
     fetchEvents: (_) async => const <ParkingEvent>[],
-    fetchRoute: (_) async => null,
+    fetchRoute: (_, {course}) async => null,
     reportEvent: report ?? (_, _) async => true,
     communityPollInterval: Duration.zero,
   );
@@ -138,10 +138,14 @@ Future<ParkingMapController> _readyController({
     searchAddresses: (_) async => const [],
     fetchSegments: (_) async => [segment],
     fetchSpots: (_) async => [
-      ParkingSpot(regime: ParkingRegime.payant, points: segment.points),
+      ParkingSpot(
+        regime: ParkingRegime.payant,
+        points: segment.points,
+        capacity: 12,
+      ),
     ],
     fetchEvents: (_) async => const [],
-    fetchRoute: (waypoints) async => DrivingRoute(
+    fetchRoute: (waypoints, {course}) async => DrivingRoute(
       points: waypoints,
       durationSeconds: 180,
       distanceMeters: 700,
@@ -355,7 +359,7 @@ void main() {
         fetchSegments: (_) async => const <StreetSegment>[],
         fetchSpots: (_) async => spots,
         fetchEvents: (_) async => const [],
-        fetchRoute: (_) async => null,
+        fetchRoute: (_, {course}) async => null,
         reportEvent: (_, _) async => true,
         communityPollInterval: Duration.zero,
       );
@@ -432,10 +436,14 @@ void main() {
       searchAddresses: (_) async => const [],
       fetchSegments: (_) async => [segment],
       fetchSpots: (_) async => [
-        ParkingSpot(regime: ParkingRegime.payant, points: segment.points),
+        ParkingSpot(
+          regime: ParkingRegime.payant,
+          points: segment.points,
+          capacity: 12,
+        ),
       ],
       fetchEvents: (_) async => const [],
-      fetchRoute: (waypoints) async => DrivingRoute(
+      fetchRoute: (waypoints, {course}) async => DrivingRoute(
         points: waypoints,
         durationSeconds: 180,
         distanceMeters: 700,
@@ -462,8 +470,9 @@ void main() {
     final store = _FakeSessionStore(null);
     await _pumpMap(tester, controller: controller, store: store);
 
+    expect(find.text('Trajet de 3 min'), findsOneWidget);
+    expect(find.text('700 m, par 1 rue où se garer'), findsOneWidget);
     // D'où vient la liste, et ce qu'elle ne garantit pas.
-    expect(find.text('1 rue où se garer'), findsOneWidget);
     expect(find.text('Tour conseillé · 3 min environ'), findsOneWidget);
     expect(
       find.text(

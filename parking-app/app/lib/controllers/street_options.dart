@@ -215,10 +215,10 @@ StreetOption _option(
         status: curbSpotStatus(
           spot,
           state.plannedArrival ?? visit.now,
+          readAt: visit.now,
           vehicle: visit.vehicle,
           hasDisabledPermit: visit.hasDisabledPermit,
           tariffs: state.insights?.tariffs ?? const [],
-          isLater: !state.isNow,
         ),
       ),
   ]..sort((a, b) => _rank(a.status).compareTo(_rank(b.status)));

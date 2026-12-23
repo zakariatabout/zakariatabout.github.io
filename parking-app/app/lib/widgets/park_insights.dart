@@ -41,6 +41,7 @@ class ParkInsightChips extends StatelessWidget {
     required this.insights,
     required this.nowParis,
     required this.onOpen,
+    this.arrivalParis,
     this.vehicle = TariffVehicle.car,
     this.hasDisabledPermit = false,
   });
@@ -52,21 +53,25 @@ class ParkInsightChips extends StatelessWidget {
   final TariffVehicle vehicle;
   final CityInsights insights;
 
-  /// Heure murale de Paris (les règles horaires s'y appliquent).
+  /// Heure murale de Paris.
   final DateTime nowParis;
+
+  /// Arrivée prévue, à l'heure de Paris : les règles se lisent à ce moment-là.
+  final DateTime? arrivalParis;
   final ValueChanged<InsightSection> onOpen;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.parkRadarColors;
+    final at = arrivalParis ?? nowParis;
     final chips = <Widget>[];
 
     final tariff = insights.tariff;
     if (tariff != null) {
-      final paid = ParisStreetParkingRules.isPaidAt(nowParis);
+      final paid = ParisStreetParkingRules.isPaidAt(at);
       final rates = tariff.hourlyRates(
         vehicle: vehicle,
-        saturday: nowParis.weekday == DateTime.saturday,
+        saturday: at.weekday == DateTime.saturday,
       );
       chips.add(
         hasDisabledPermit
@@ -81,7 +86,7 @@ class ParkInsightChips extends StatelessWidget {
                 label: paid && rates.isNotEmpty
                     ? '${formatEuros(rates.first)}/h · zone ${tariff.zone}'
                     : 'Gratuit jusqu’à '
-                          '${formatRelativeHour(ParisStreetParkingRules.nextChange(nowParis), nowParis)}',
+                          '${formatRelativeHour(ParisStreetParkingRules.nextChange(at), nowParis)}',
                 tone: paid ? colors.info : colors.success,
                 onTap: () => onOpen(InsightSection.tariff),
               ),
@@ -103,13 +108,15 @@ class ParkInsightChips extends StatelessWidget {
       );
     }
 
-    final market = nextMarketSession(insights.markets, nowParis);
+    final market = nextMarketSession(insights.markets, at);
     if (market != null) {
       chips.add(
         _InsightChip(
           icon: Icons.storefront,
-          label: market.session.isOngoingAt(nowParis)
-              ? 'Marché en cours'
+          label: market.session.isOngoingAt(at)
+              ? (arrivalParis == null
+                    ? 'Marché en cours'
+                    : 'Marché à votre arrivée')
               : 'Marché ${formatRelativeHour(market.session.start, nowParis, sameDayPrefix: 'aujourd’hui ')}',
           tone: colors.warning,
           onTap: () => onOpen(InsightSection.markets),
@@ -235,6 +242,7 @@ class ParkInsightSheet extends StatelessWidget {
     required this.insights,
     required this.destination,
     required this.nowParis,
+    this.arrivalParis,
     this.vehicle = TariffVehicle.car,
     this.hasDisabledPermit = false,
     this.onOpenLink,
@@ -250,8 +258,15 @@ class ParkInsightSheet extends StatelessWidget {
   final InsightSection section;
   final CityInsights insights;
   final LatLng destination;
+
+  /// Heure murale de Paris.
   final DateTime nowParis;
+
+  /// Arrivée prévue, à l'heure de Paris : les règles se lisent à ce moment-là.
+  final DateTime? arrivalParis;
   final ValueChanged<String>? onOpenLink;
+
+  DateTime get _at => arrivalParis ?? nowParis;
 
   @override
   Widget build(BuildContext context) {
@@ -318,8 +333,12 @@ class ParkInsightSheet extends StatelessWidget {
   (String, List<Widget>) _tariff(BuildContext context) {
     final tariff = insights.tariff!;
     final colors = context.parkRadarColors;
-    final paid = ParisStreetParkingRules.isPaidAt(nowParis);
-    final change = ParisStreetParkingRules.nextChange(nowParis);
+    final arrival = arrivalParis;
+    final paid = ParisStreetParkingRules.isPaidAt(_at);
+    final change = formatRelativeHour(
+      ParisStreetParkingRules.nextChange(_at),
+      nowParis,
+    );
     final tone = paid ? colors.info : colors.success;
     final sector = insights.residentialSector;
     final meter = insights.meters.isEmpty ? null : insights.meters.first;
@@ -336,11 +355,12 @@ class ParkInsightSheet extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.all(ParkRadarSpacing.sm),
             child: Text(
-              paid
-                  ? 'Payant en ce moment, jusqu’à '
-                        '${formatRelativeHour(change, nowParis)}.'
-                  : 'Gratuit en ce moment. Payant à partir de '
-                        '${formatRelativeHour(change, nowParis)}.',
+              arrival != null
+                  ? 'À votre arrivée, ${formatRelativeHour(arrival, nowParis)} : '
+                        '${paid ? 'payant' : 'gratuit'} jusqu’à $change.'
+                  : paid
+                  ? 'Payant en ce moment, jusqu’à $change.'
+                  : 'Gratuit en ce moment. Payant à partir de $change.',
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 color: tone.foreground,
                 fontWeight: FontWeight.w600,
@@ -392,7 +412,7 @@ class ParkInsightSheet extends StatelessWidget {
         Text(
           hasDisabledPermit
               ? 'Tarif visiteur sans carte, à titre indicatif'
-              : 'Si vous vous garez maintenant (${switch (vehicle) {
+              : 'Si vous vous garez ${arrival == null ? 'maintenant' : formatRelativeHour(arrival, nowParis, sameDayPrefix: 'à ')} (${switch (vehicle) {
                   TariffVehicle.car => 'voiture',
                   TariffVehicle.motorbike => 'deux-roues motorisé',
                   TariffVehicle.heavy => 'véhicule lourd',
@@ -402,7 +422,7 @@ class ParkInsightSheet extends StatelessWidget {
         for (final hours in const [1, 2, 3, 4, 6])
           if (estimateStreetCost(
                 tariff,
-                nowParis,
+                _at,
                 Duration(hours: hours),
                 vehicle: vehicle,
               )
@@ -414,7 +434,7 @@ class ParkInsightSheet extends StatelessWidget {
             ),
         if (paid &&
             ParisStreetParkingRules.paidDurationWithin(
-                  nowParis,
+                  _at,
                   ParisStreetParkingRules.maxVisitorDuration,
                 ) <
                 ParisStreetParkingRules.maxVisitorDuration)
@@ -447,8 +467,8 @@ class ParkInsightSheet extends StatelessWidget {
         _note(
           context,
           'Payant du lundi au samedi de 9 h à 20 h, hors dimanches et jours '
-          'fériés (Ville de Paris). Tarifs issus du jeu de données « zones '
-          'tarifaires » ; les horodateurs proviennent d’un relevé de 2024. '
+          'fériés (Ville de Paris). Tarifs issus du jeu de données «\u00A0zones '
+          'tarifaires\u00A0» ; les horodateurs proviennent d’un relevé de 2024. '
           'Le prix affiché sur place ou dans l’application de paiement fait '
           'foi.',
         ),
@@ -484,7 +504,7 @@ class ParkInsightSheet extends StatelessWidget {
           ),
         _note(
           context,
-          'Chantiers déclarés « perturbants » par la Ville de Paris. '
+          'Chantiers déclarés «\u00A0perturbants\u00A0» par la Ville de Paris. '
           'L’itinéraire ParkRadar ne les contourne pas automatiquement.',
         ),
       ],
@@ -505,9 +525,10 @@ class ParkInsightSheet extends StatelessWidget {
             subtitle: Text(
               [
                 ?market.daysLabel,
-                if (market.nextSession(nowParis) case final session?)
-                  session.isOngoingAt(nowParis)
-                      ? 'en cours jusqu’à '
+                if (market.nextSession(_at) case final session?)
+                  session.isOngoingAt(_at)
+                      ? '${arrivalParis == null ? 'en cours' : 'à votre arrivée,'} '
+                            'jusqu’à '
                             '${formatRelativeHour(session.end, nowParis)}'
                       : 'prochain : '
                             '${formatRelativeHour(session.start, nowParis)}',

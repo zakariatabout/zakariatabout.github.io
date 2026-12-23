@@ -8,16 +8,21 @@ import 'package:flutter/services.dart';
 /// du ticket, prévient la veille d'un marché proche de la voiture. Les
 /// notifications sont locales à l'appareil : aucun serveur n'est impliqué.
 abstract interface class ParkingReminderScheduler {
+  /// Avance du premier rappel.
+  static const lead = Duration(minutes: 10);
+
   /// Faux quand la plateforme ne sait pas notifier (web, ou plateforme pas
   /// encore câblée) : l'écran le dit au lieu de promettre un rappel.
   bool get isSupported;
 
-  /// Programme les rappels pour un ticket finissant à [endsAt]. Retourne
-  /// faux si l'utilisateur a refusé les notifications ou si la plateforme ne
-  /// les gère pas.
+  /// Programme les rappels pour un ticket finissant à [endsAt], ou pour une
+  /// rue qui y redevient payante ([isPaidStart]). Retourne faux si
+  /// l'utilisateur a refusé les notifications ou si la plateforme ne les gère
+  /// pas.
   Future<bool> schedule({
     required DateTime endsAt,
-    Duration lead = const Duration(minutes: 10),
+    bool isPaidStart = false,
+    Duration lead = ParkingReminderScheduler.lead,
     String? placeNote,
   });
 
@@ -64,7 +69,8 @@ class NativeParkingReminderScheduler implements ParkingReminderScheduler {
   @override
   Future<bool> schedule({
     required DateTime endsAt,
-    Duration lead = const Duration(minutes: 10),
+    bool isPaidStart = false,
+    Duration lead = ParkingReminderScheduler.lead,
     String? placeNote,
   }) async {
     if (!_supported) return false;
@@ -79,14 +85,20 @@ class NativeParkingReminderScheduler implements ParkingReminderScheduler {
       if (soonAt.isAfter(now.add(const Duration(seconds: 5))))
         {
           'id': soonId,
-          'title': 'Stationnement : plus que ${lead.inMinutes} min',
-          'body': 'Votre ticket se termine bientôt.$suffix',
+          'title': isPaidStart
+              ? 'Stationnement payant dans ${lead.inMinutes} min'
+              : 'Stationnement : plus que ${lead.inMinutes} min',
+          'body': isPaidStart
+              ? 'Déplacez la voiture ou prenez un ticket.$suffix'
+              : 'Votre ticket se termine bientôt.$suffix',
           'at': soonAt.millisecondsSinceEpoch,
         },
       {
         'id': endId,
-        'title': 'Stationnement terminé',
-        'body': 'L’heure de fin de votre ticket est atteinte.$suffix',
+        'title': isPaidStart ? 'Stationnement payant' : 'Stationnement terminé',
+        'body': isPaidStart
+            ? 'La rue est de nouveau payante.$suffix'
+            : 'L’heure de fin de votre ticket est atteinte.$suffix',
         'at': endsAt.millisecondsSinceEpoch,
       },
     ];
@@ -159,7 +171,8 @@ class NoopParkingReminderScheduler implements ParkingReminderScheduler {
   @override
   Future<bool> schedule({
     required DateTime endsAt,
-    Duration lead = const Duration(minutes: 10),
+    bool isPaidStart = false,
+    Duration lead = ParkingReminderScheduler.lead,
     String? placeNote,
   }) async => false;
 

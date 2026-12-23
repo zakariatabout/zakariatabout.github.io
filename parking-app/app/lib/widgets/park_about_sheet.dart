@@ -65,17 +65,18 @@ class ParkAboutSheet extends StatelessWidget {
         'le demandez (localisation, guidage, mémorisation de votre '
         'stationnement) et, si vous l’avez déjà autorisée, à l’ouverture, '
         'pour placer la carte. Elle sert à vous situer et à vous guider.',
-    'Votre destination et les rues proposées, puis votre position du moment '
-        'quand vous demandez un itinéraire, arrondies au mètre, sont envoyées '
-        'au service d’itinéraire OSRM, exploité par l’association FOSSGIS, '
-        'qui indique enregistrer les requêtes dans ses journaux.',
+    'Votre destination et les rues proposées, arrondies au mètre, sont '
+        'envoyées au service d’itinéraire OSRM, exploité par l’association '
+        'FOSSGIS, qui indique enregistrer les requêtes dans ses journaux. '
+        'Quand un itinéraire part de votre position, elle y est jointe, '
+        'arrondie elle aussi, avec votre sens de marche si vous roulez.',
     'Votre recherche part vers le service d’adresses de l’IGN et, pour le '
         'reste du monde, vers Photon et Postpass, avec votre région arrondie '
         'à une dizaine de kilomètres pour classer les réponses.',
     'Les coordonnées de votre destination, arrondies à une dizaine de '
         'mètres, partent vers Postpass, vers Paris Data si elle est à Paris, '
         'et vers la source de la ville quand elle publie ses places en '
-        'direct\u00A0; les portions de carte affichées, vers OpenFreeMap ou '
+        'direct\u00A0; les portions de carte affichées, vers OpenFreeMap et '
         'OpenStreetMap. Comme tout site web, ces services voient l’adresse '
         'IP de votre connexion.',
     'Sont enregistrés sur cet appareil, sans copie chez ParkRadar\u00A0: '

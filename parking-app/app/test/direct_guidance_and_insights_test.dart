@@ -50,10 +50,15 @@ ParkingMapController _controller({
     searchAddresses: (_) async => const [],
     fetchSegments: (_) async => [segment],
     fetchSpots: (_) async => [
-      ParkingSpot(regime: ParkingRegime.payant, points: segment.points),
+      ParkingSpot(
+        regime: ParkingRegime.payant,
+        points: segment.points,
+        capacity: 12,
+      ),
     ],
     fetchEvents: (_) async => const [],
-    fetchRoute: fetchRoute ?? (waypoints) async => _routeFor(waypoints),
+    fetchRoute:
+        fetchRoute ?? (waypoints, {course}) async => _routeFor(waypoints),
     reportEvent: (_, _) async => true,
     fetchInsights: fetchInsights,
     clock: clock,
@@ -76,7 +81,7 @@ void main() {
     test('conduit à une cible sans boucle ni inventaire', () async {
       final requested = <List<LatLng>>[];
       final map = _controller(
-        fetchRoute: (waypoints) async {
+        fetchRoute: (waypoints, {course}) async {
           requested.add(waypoints);
           return _routeFor(waypoints);
         },
@@ -98,7 +103,7 @@ void main() {
     });
 
     test('un itinéraire indisponible ne démarre rien', () async {
-      final map = _controller(fetchRoute: (_) async => null);
+      final map = _controller(fetchRoute: (_, {course}) async => null);
       addTearDown(map.dispose);
 
       final started = await map.startDirectGuidance(
@@ -155,7 +160,7 @@ void main() {
         final requested = <List<LatLng>>[];
         final map = _controller(
           clock: () => now,
-          fetchRoute: (waypoints) async {
+          fetchRoute: (waypoints, {course}) async {
             requested.add(waypoints);
             return _routeFor(waypoints);
           },

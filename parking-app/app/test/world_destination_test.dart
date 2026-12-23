@@ -213,7 +213,7 @@ void main() {
           first = false;
           return spots;
         },
-        route: (waypoints) async => DrivingRoute(
+        route: (waypoints, {course}) async => DrivingRoute(
           points: waypoints,
           distanceMeters: 800,
           durationSeconds: 200,

@@ -27,7 +27,26 @@ class ParkLensBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final lenses = [
+      (PlaceLens.street, Icons.signpost_outlined, 'Dans la rue', null),
+      (PlaceLens.garages, Icons.local_parking, 'Parkings', garageCount),
+      if (stationCount > 0)
+        (PlaceLens.charging, Icons.ev_station, 'Bornes', stationCount),
+    ];
+    // Place de l'onglet choisi, en parts de la largeur.
+    var before = 0.0;
+    var own = 0.0;
+    var total = 0.0;
+    for (final (lens, _, _, _) in lenses) {
+      if (lens == selected) {
+        before = total;
+        own = _flexOf(lens).toDouble();
+      }
+      total += _flexOf(lens);
+    }
     return Container(
       key: const Key('lens-bar'),
       padding: const EdgeInsets.all(3),
@@ -35,30 +54,59 @@ class ParkLensBar extends StatelessWidget {
         color: scheme.onSurface.withValues(alpha: 0.07),
         borderRadius: ParkRadarRadii.card,
       ),
-      child: Row(
+      child: Stack(
         children: [
-          for (final (lens, icon, label, count) in [
-            (PlaceLens.street, Icons.signpost_outlined, 'Dans la rue', null),
-            (PlaceLens.garages, Icons.local_parking, 'Parkings', garageCount),
-            if (stationCount > 0)
-              (PlaceLens.charging, Icons.ev_station, 'Bornes', stationCount),
-          ])
-            Expanded(
-              // « Dans la rue » est plus long que « Bornes ».
-              flex: lens == PlaceLens.street ? 6 : 5,
-              child: _Segment(
-                key: Key('lens-${lens.name}'),
-                icon: icon,
-                label: label,
-                count: count,
-                isSelected: lens == selected,
-                onTap: () => onSelected(lens),
+          if (own > 0)
+            Positioned.fill(
+              // La pastille glisse d'un onglet à l'autre.
+              child: AnimatedFractionallySizedBox(
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : ParkRadarMotion.panel,
+                curve: ParkRadarMotion.enter,
+                alignment: Alignment(2 * before / (total - own) - 1, 0),
+                widthFactor: own / total,
+                heightFactor: 1,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: isDark ? const Color(0xFF33425C) : Colors.white,
+                    borderRadius: _Segment.radius,
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(
+                          alpha: isDark ? 0.4 : 0.1,
+                        ),
+                        blurRadius: 6,
+                        offset: const Offset(0, 1),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
+          Row(
+            children: [
+              for (final (lens, icon, label, count) in lenses)
+                Expanded(
+                  flex: _flexOf(lens),
+                  child: _Segment(
+                    key: Key('lens-${lens.name}'),
+                    icon: icon,
+                    label: label,
+                    count: count,
+                    isSelected: lens == selected,
+                    onTap: () => onSelected(lens),
+                  ),
+                ),
+            ],
+          ),
         ],
       ),
     );
   }
+
+  /// « Dans la rue » est plus long que « Bornes ».
+  static int _flexOf(PlaceLens lens) => lens == PlaceLens.street ? 6 : 5;
 }
 
 class _Segment extends StatelessWidget {
@@ -71,6 +119,8 @@ class _Segment extends StatelessWidget {
     required this.onTap,
   });
 
+  static const radius = BorderRadius.all(Radius.circular(13));
+
   final IconData icon;
   final String label;
   final int? count;
@@ -81,7 +131,6 @@ class _Segment extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = context.parkRadarColors;
-    final isDark = theme.brightness == Brightness.dark;
     final foreground = isSelected
         ? colors.brand
         : theme.colorScheme.onSurfaceVariant;
@@ -98,59 +147,38 @@ class _Segment extends StatelessWidget {
       inMutuallyExclusiveGroup: true,
       label: count == null ? label : '$label, $count',
       child: ExcludeSemantics(
-        child: AnimatedContainer(
-          duration: ParkRadarMotion.standard,
-          curve: ParkRadarMotion.enter,
-          decoration: BoxDecoration(
-            color: isSelected
-                ? (isDark ? const Color(0xFF33425C) : Colors.white)
-                : Colors.transparent,
-            borderRadius: const BorderRadius.all(Radius.circular(13)),
-            boxShadow: isSelected
-                ? [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: isDark ? 0.4 : 0.1),
-                      blurRadius: 6,
-                      offset: const Offset(0, 1),
-                    ),
-                  ]
-                : const [],
-          ),
-          child: Material(
-            type: MaterialType.transparency,
-            child: InkWell(
-              onTap: onTap,
-              borderRadius: const BorderRadius.all(Radius.circular(13)),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 44),
-                  // Le contenu se réduit plutôt que d'être coupé (texte
-                  // agrandi, petit écran).
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(icon, size: 17, color: foreground),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: radius,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 44),
+                // Le contenu se réduit plutôt que d'être coupé (texte
+                // agrandi, petit écran).
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(icon, size: 17, color: foreground),
+                      const SizedBox(width: 5),
+                      Text(label, style: style),
+                      if (count case final count?) ...[
                         const SizedBox(width: 5),
-                        Text(label, style: style),
-                        if (count case final count?) ...[
-                          const SizedBox(width: 5),
-                          Text(
-                            '$count',
-                            style: style.copyWith(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                              color: foreground.withValues(alpha: 0.75),
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
+                        Text(
+                          '$count',
+                          style: style.copyWith(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: foreground.withValues(alpha: 0.75),
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
-                        ],
+                        ),
                       ],
-                    ),
+                    ],
                   ),
                 ),
               ),

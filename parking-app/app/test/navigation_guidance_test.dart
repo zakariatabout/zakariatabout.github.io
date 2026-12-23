@@ -300,7 +300,14 @@ void main() {
       );
       expect(
         ParkNavBanner.headline(_step('Vous êtes arrivé', maneuver: 'arrive')),
-        'Vous êtes arrivé',
+        'Fin du tour',
+      );
+      expect(
+        ParkNavBanner.headline(
+          _step('Vous êtes arrivé, sur votre gauche', maneuver: 'arrive:left'),
+          arrival: 'Indigo Bastille',
+        ),
+        'Indigo Bastille, à gauche',
       );
       expect(ParkNavBanner.headline(null), 'Suivez l’itinéraire');
     });
@@ -450,6 +457,35 @@ void main() {
       expect(icon.drivesOnLeft, isTrue);
     });
 
+    testWidgets('arrivé, le bandeau le dit au lieu de « 0 m »', (tester) async {
+      Widget banner({required String label, bool hasArrived = false}) => host(
+        ParkNavBanner(
+          step: _step(
+            'Vous êtes arrivé, sur votre droite',
+            maneuver: 'arrive:right',
+          ),
+          distanceLabel: label,
+          metersToTurn: hasArrived ? 0 : 230,
+          arrivalLabel: 'Indigo Bastille',
+          hasArrived: hasArrived,
+        ),
+      );
+      await tester.pumpWidget(banner(label: '230 m'));
+      expect(find.text('Indigo Bastille, à droite'), findsOneWidget);
+      expect(find.textContaining('230', findRichText: true), findsOneWidget);
+      expect(find.text('Vous êtes arrivé'), findsNothing);
+
+      await tester.pumpWidget(banner(label: '0 m', hasArrived: true));
+      await tester.pumpAndSettle();
+      expect(find.text('Vous êtes arrivé'), findsOneWidget);
+      expect(find.text('Indigo Bastille, à droite'), findsOneWidget);
+      expect(find.textContaining('0', findRichText: true), findsNothing);
+      expect(
+        find.bySemanticsLabel('Vous êtes arrivé, Indigo Bastille, à droite'),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('la barre basse expose arrivée, actions et issues de fin', (
       tester,
     ) async {
@@ -486,6 +522,65 @@ void main() {
       await tester.tap(find.text('Refaire un tour'));
       await tester.tap(find.text('Parking couvert BASTILLE'));
       expect([stops, mutes, found, again, garage], [1, 1, 1, 1, 1]);
+    });
+
+    testWidgets('sur un tout petit écran, la barre basse laisse la route', (
+      tester,
+    ) async {
+      addTearDown(tester.view.reset);
+      Future<void> show(Size size) {
+        tester.view
+          ..physicalSize = size
+          ..devicePixelRatio = 1;
+        return tester.pumpWidget(
+          host(
+            ParkNavBottomBar(
+              etaLabel: '18 h 42',
+              remainingLabel: '6 min · 2,4 km',
+              onStop: () {},
+              onToggleMute: () {},
+              muted: false,
+              caption: 'Gratuit · 3 min à pied',
+              primaryLabel: 'Place trouvée',
+              primaryIcon: Icons.local_parking,
+              onPrimary: () {},
+            ),
+          ),
+        );
+      }
+
+      await show(const Size(320, 568));
+      expect(find.text('Gratuit · 3 min à pied'), findsNothing);
+      expect(find.text('18 h 42'), findsOneWidget);
+      // Couché, la barre est à côté de la route.
+      for (final size in const [Size(390, 844), Size(844, 390)]) {
+        await show(size);
+        expect(find.text('Gratuit · 3 min à pied'), findsOneWidget);
+      }
+    });
+
+    testWidgets('au bout du trajet, la barre basse dit où l’on est', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        host(
+          ParkNavBottomBar(
+            arrivalLabel: 'Arrivé',
+            etaLabel: '18 h 42',
+            remainingLabel: 'Indigo Bastille',
+            onStop: () {},
+            onToggleMute: () {},
+            muted: false,
+            primaryLabel: 'Je suis garé',
+            primaryIcon: Icons.local_parking,
+            onPrimary: () {},
+          ),
+        ),
+      );
+      expect(find.text('Arrivé'), findsOneWidget);
+      expect(find.text('Indigo Bastille'), findsOneWidget);
+      expect(find.text('18 h 42'), findsNothing);
+      expect(find.bySemanticsLabel('Arrivé, Indigo Bastille'), findsOneWidget);
     });
 
     testWidgets('le compteur convertit en km/h et reste neutre', (

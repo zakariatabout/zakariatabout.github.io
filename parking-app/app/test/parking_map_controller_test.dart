@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:parking_app/models/course.dart';
 import 'package:parking_app/models/parking_spot.dart';
 import 'package:parking_app/controllers/parking_map_controller.dart';
 import 'package:parking_app/models/availability_estimate.dart';
@@ -29,6 +30,7 @@ ParkingSpot eligibleSpot(LatLng center, {DateTime? sourceUpdatedAt}) =>
     ParkingSpot(
       regime: ParkingRegime.payant,
       points: [center, LatLng(center.latitude, center.longitude + 0.0001)],
+      capacity: 12,
       sourceUpdatedAt: sourceUpdatedAt,
     );
 
@@ -37,7 +39,7 @@ ParkingMapController controller({
   Future<List<GeocodingResult>> Function(String)? addresses,
   Future<List<ParkingSpot>> Function(LatLng)? spots,
   Future<List<ParkingEvent>> Function(LatLng)? events,
-  Future<DrivingRoute?> Function(List<LatLng>)? route,
+  RouteFetcher? route,
   Future<DrivingTimes?> Function(List<LatLng>)? drivingTimes,
   DateTime Function()? clock,
   Duration communityPollInterval = const Duration(days: 1),
@@ -47,7 +49,7 @@ ParkingMapController controller({
     fetchSegments: segments,
     fetchSpots: spots ?? (center) async => [eligibleSpot(center)],
     fetchEvents: events ?? (_) async => const <ParkingEvent>[],
-    fetchRoute: route ?? (_) async => null,
+    fetchRoute: route ?? (_, {course}) async => null,
     fetchDrivingTimes: drivingTimes,
     reportEvent: (_, _) async => true,
     clock: clock,
@@ -302,7 +304,7 @@ void main() {
           eligibleSpot(center),
           eligibleSpot(LatLng(center.latitude + 0.001, center.longitude)),
         ],
-        route: (waypoints) async {
+        route: (waypoints, {course}) async {
           routedWaypoints = waypoints;
           return DrivingRoute(
             points: waypoints,
@@ -336,7 +338,7 @@ void main() {
         eventCalls++;
         return const <ParkingEvent>[];
       },
-      route: (waypoints) async => DrivingRoute(
+      route: (waypoints, {course}) async => DrivingRoute(
         points: waypoints,
         durationSeconds: 120,
         distanceMeters: 600,
@@ -362,7 +364,8 @@ void main() {
     var calls = 0;
     final map = controller(
       segments: (center) async => [candidate(1, center)],
-      route: (_) => ++calls == 1 ? firstRoute.future : secondRoute.future,
+      route: (_, {course}) =>
+          ++calls == 1 ? firstRoute.future : secondRoute.future,
     );
     await map.selectDestination(
       GeocodingResult(displayName: 'Rue test, Paris', location: firstPoint),
@@ -396,7 +399,7 @@ void main() {
     final pending = Completer<DrivingRoute?>();
     final map = controller(
       segments: (center) async => [candidate(1, center)],
-      route: (_) => pending.future,
+      route: (_, {course}) => pending.future,
     );
     await map.selectDestination(
       GeocodingResult(displayName: 'Rue test, Paris', location: firstPoint),
@@ -420,8 +423,18 @@ void main() {
     map.dispose();
   });
 
-  test('invalide une route calculée sur un plan devenu obsolète', () async {
+  test('des rues qui changent pendant le calcul : la route est refaite vers '
+      'les nouvelles', () async {
     final pendingRoute = Completer<DrivingRoute?>();
+    final routes = <DrivingRoute>[
+      for (final seconds in [90.0, 80.0, 70.0])
+        DrivingRoute(
+          points: const [secondPoint, firstPoint],
+          durationSeconds: seconds,
+          distanceMeters: 600,
+        ),
+    ];
+    var routeCalls = 0;
     var eventCalls = 0;
     final map = controller(
       segments: (center) async => [candidate(1, center)],
@@ -437,7 +450,9 @@ void main() {
                 ),
               ];
       },
-      route: (_) => pendingRoute.future,
+      route: (_, {course}) => routeCalls++ == 0
+          ? pendingRoute.future
+          : Future.value(routes[routeCalls - 2]),
     );
     await map.selectDestination(
       GeocodingResult(displayName: 'Rue test, Paris', location: firstPoint),
@@ -454,10 +469,11 @@ void main() {
       ),
     );
 
-    expect(await preview, isFalse);
-    expect(map.state.route, isNull);
+    expect(await preview, isTrue);
+    expect(routeCalls, 2);
+    expect(map.state.route, same(routes.first), reason: 'pas la périmée');
     expect(map.state.routing, isFalse);
-    expect(map.state.notice, contains('données ont changé'));
+    expect(map.state.notice, isNull);
     map.dispose();
   });
 
@@ -523,7 +539,7 @@ void main() {
             ),
           ];
         },
-        route: (waypoints) async => DrivingRoute(
+        route: (waypoints, {course}) async => DrivingRoute(
           points: waypoints,
           durationSeconds: 120,
           distanceMeters: 600,
@@ -584,7 +600,7 @@ void main() {
         eligibleSpot(center),
         eligibleSpot(LatLng(center.latitude + 0.002, center.longitude)),
       ],
-      route: (waypoints) async {
+      route: (waypoints, {course}) async {
         routedWaypoints.add(List.of(waypoints));
         return DrivingRoute(
           points: waypoints,
@@ -625,6 +641,7 @@ void main() {
     const step = 0.002; // ~220 m entre deux rues
     late DateTime now;
     late List<List<LatLng>> routed;
+    late List<double?> headings;
     late ParkingMapController map;
 
     LatLng north(int rank) =>
@@ -633,6 +650,7 @@ void main() {
     Future<void> startTour() async {
       now = DateTime(2026, 7, 15, 12);
       routed = [];
+      headings = [];
       map = controller(
         segments: (_) async => [
           for (var rank = 0; rank < 4; rank++) candidate(rank + 1, north(rank)),
@@ -640,8 +658,9 @@ void main() {
         spots: (_) async => [
           for (var rank = 0; rank < 4; rank++) eligibleSpot(north(rank)),
         ],
-        route: (waypoints) async {
+        route: (waypoints, {course}) async {
           routed.add(List.of(waypoints));
+          headings.add(course?.headingDegrees);
           return DrivingRoute(
             points: waypoints,
             durationSeconds: 180,
@@ -663,10 +682,19 @@ void main() {
     }
 
     /// Trois mesures GPS à [position], [after] le dernier itinéraire.
-    Future<void> strayTo(LatLng position, {Duration? after}) async {
+    Future<void> strayTo(
+      LatLng position, {
+      Duration? after,
+      double? headingDegrees,
+    }) async {
       now = now.add(after ?? const Duration(seconds: 11));
       for (var sample = 0; sample < 3; sample++) {
-        map.updateUserPosition(position);
+        map.updateUserPosition(
+          position,
+          course: headingDegrees == null
+              ? null
+              : Course(headingDegrees: headingDegrees, speedMetersPerSecond: 8),
+        );
       }
       await Future<void>.delayed(Duration.zero);
     }
@@ -697,6 +725,23 @@ void main() {
       expect(routed.last, isNot(contains(stops[1])));
       expect(map.state.routeFirstStop, greaterThanOrEqualTo(2));
       expect(routed.last.last, firstPoint);
+    });
+
+    test('à contresens, on repart dans le sens où l’on roule', () async {
+      await startTour();
+      // Sur l'itinéraire, qui part vers l'est.
+      final onRoute = LatLng(
+        firstPoint.latitude,
+        firstPoint.longitude - step / 2,
+      );
+      await strayTo(onRoute, headingDegrees: 88);
+      await strayTo(onRoute);
+      expect(routed, hasLength(1), reason: 'bon sens, ou sens inconnu');
+
+      await strayTo(onRoute, headingDegrees: 271);
+      expect(routed, hasLength(2));
+      expect(routed.last.first, onRoute);
+      expect(headings, [null, 271]);
     });
 
     test('toutes les rues faites, il ne reste que la destination', () async {
@@ -757,7 +802,7 @@ void main() {
           eligibleSpot(center),
           eligibleSpot(LatLng(center.latitude + 0.002, center.longitude)),
         ],
-        route: (waypoints) async {
+        route: (waypoints, {course}) async {
           routedWaypoints.add(List.of(waypoints));
           return DrivingRoute(
             points: waypoints,
@@ -799,7 +844,7 @@ void main() {
     var routeCalls = 0;
     final map = controller(
       segments: (center) async => [candidate(1, center)],
-      route: (waypoints) {
+      route: (waypoints, {course}) {
         routeCalls++;
         if (routeCalls == 1) {
           return Future.value(
@@ -916,7 +961,7 @@ void main() {
               LatLng(center.latitude, center.longitude + 0.0001),
             ],
             streetName: 'RUE DE SECOURS',
-            capacity: 5,
+            capacity: 12,
             sourceId: 'official-1',
           ),
         ],
@@ -928,7 +973,7 @@ void main() {
 
       expect(map.state.phase, ParkingMapPhase.ready);
       expect(map.state.rawSegments.single.name, 'RUE DE SECOURS');
-      expect(map.state.scoredSegments.single.capacity, 5);
+      expect(map.state.scoredSegments.single.capacity, 12);
       expect(map.state.loop, isNotNull);
       expect(map.state.notice, contains('Ville de Paris'));
       map.dispose();
@@ -956,7 +1001,7 @@ void main() {
     streets.complete([candidate(99, firstPoint)]);
     await selection;
     expect(map.state.rawSegments.single.id, isNegative);
-    expect(map.state.rawSegments.single.knownCapacity, 1);
+    expect(map.state.rawSegments.single.knownCapacity, 12);
     expect(map.state.notice, contains('Ville de Paris'));
     map.dispose();
   });
@@ -986,7 +1031,7 @@ void main() {
       fetchSegments: (_) async => const [],
       fetchSpots: (_) async => const [],
       fetchEvents: (_) async => const [],
-      fetchRoute: (_) async => null,
+      fetchRoute: (_, {course}) async => null,
       reportEvent: (_, _) async => throw StateError('Supabase indisponible'),
       communityPollInterval: const Duration(days: 1),
     );
@@ -1157,7 +1202,7 @@ void main() {
         segments: (_) async => const [],
         spots: (_) async => streets,
         clock: tuesday,
-        route: (points) async => DrivingRoute(
+        route: (points, {course}) async => DrivingRoute(
           points: points,
           distanceMeters: 1000,
           durationSeconds: 300,

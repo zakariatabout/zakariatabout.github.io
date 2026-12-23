@@ -152,6 +152,21 @@ void main() {
       expect(find.text('Gratuit jusqu’à lundi 9 h'), findsOneWidget);
     });
 
+    testWidgets('arrivée prévue : les règles de ce moment, datées d’'
+        'aujourd’hui', (tester) async {
+      await tester.pumpWidget(
+        _host(
+          ParkInsightChips(
+            insights: const CityInsights(tariff: _zone1),
+            nowParis: DateTime(2026, 11, 12, 22), // jeudi soir
+            arrivalParis: DateTime(2026, 11, 13, 21), // vendredi soir
+            onOpen: (_) {},
+          ),
+        ),
+      );
+      expect(find.text('Gratuit jusqu’à samedi 9 h'), findsOneWidget);
+    });
+
     testWidgets('carte mobilité inclusion : gratuité annoncée, pas de prix', (
       tester,
     ) async {
@@ -339,6 +354,35 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('gratuit'), findsNWidgets(5));
+    });
+
+    testWidgets('tarifs : pour l’arrivée prévue, pas pour maintenant', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        _host(
+          ParkInsightSheet(
+            section: InsightSection.tariff,
+            insights: const CityInsights(tariff: _zone1),
+            destination: _destination,
+            nowParis: DateTime(2026, 11, 13, 15), // vendredi, payant
+            arrivalParis: DateTime(2026, 11, 13, 22),
+          ),
+        ),
+      );
+      expect(
+        find.text('À votre arrivée, 22 h : gratuit jusqu’à demain 9 h.'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Si vous vous garez à 22 h (voiture, tarif visiteur)'),
+        findsOneWidget,
+      );
+      expect(find.text('gratuit'), findsNWidgets(5));
+      expect(find.textContaining('maintenant'), findsNothing);
     });
 
     testWidgets('travaux, marchés et restrictions se lisent', (tester) async {

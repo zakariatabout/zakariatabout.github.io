@@ -1,0 +1,518 @@
+import 'dart:async';
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart' show FlutterMap;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:parking_app/controllers/parking_map_controller.dart';
+import 'package:parking_app/design_system/design_system.dart';
+import 'package:parking_app/models/city_insights.dart';
+import 'package:parking_app/models/course.dart';
+import 'package:parking_app/models/parking_spot.dart';
+import 'package:parking_app/models/street_segment.dart';
+import 'package:parking_app/scene3d/city_scene.dart';
+import 'package:parking_app/scene3d/city_scene_controller.dart';
+import 'package:parking_app/scene3d/drive_camera.dart';
+import 'package:parking_app/scene3d/scene_camera.dart';
+import 'package:parking_app/screens/map_screen.dart';
+import 'package:parking_app/services/app_settings_store.dart';
+import 'package:parking_app/services/location_service.dart';
+import 'package:parking_app/services/parking_reminder_service.dart';
+import 'package:parking_app/services/parking_session_store.dart';
+import 'package:parking_app/services/parking_timer_store.dart';
+import 'package:parking_app/services/routing_service.dart';
+import 'package:parking_app/services/saved_places_store.dart';
+import 'package:parking_app/widgets/park_compass_needle.dart';
+import 'package:parking_app/widgets/park_nav_banner.dart';
+import 'package:parking_app/widgets/widgets.dart';
+
+import 'support/city.dart';
+import 'support/speech.dart';
+import 'support/world.dart';
+
+const _destination = LatLng(48.8566, 2.3522);
+const _garage = LatLng(48.8580, 2.3540);
+const _phone = Size(390, 844);
+
+/// GPS piloté par le test.
+class _Gps implements LocationService {
+  final _samples = StreamController<LocationSample>.broadcast();
+  LatLng position = _destination;
+
+  LocationSample _sample({double speed = 0, double heading = 0}) =>
+      LocationSample(
+        position: position,
+        timestamp: DateTime.now(),
+        accuracyMeters: 5,
+        speedMetersPerSecond: speed,
+        headingDegrees: heading,
+      );
+
+  void moveTo(LatLng to, {double speed = 8, double heading = 90}) {
+    position = to;
+    _samples.add(_sample(speed: speed, heading: heading));
+  }
+
+  @override
+  Future<LocationResult> current() async => LocationResult.success(_sample());
+  @override
+  Future<bool> openSettings() async => true;
+  @override
+  Stream<LocationSample> watch() => _samples.stream;
+}
+
+class _Session implements ParkingSessionStore {
+  _Session([this.position]);
+
+  LatLng? position;
+
+  @override
+  Future<void> clear() async => position = null;
+  @override
+  Future<ParkedSession?> load() async => switch (position) {
+    final parked? => ParkedSession(
+      position: parked,
+      parkedAt: now.subtract(const Duration(minutes: 5)),
+    ),
+    null => null,
+  };
+  @override
+  Future<void> save(
+    LatLng position,
+    DateTime parkedAt, {
+    bool sharedWithCommunity = false,
+  }) async => this.position = position;
+}
+
+/// Vers l'est jusqu'à la longitude d'arrivée, puis droit dessus.
+Future<DrivingRoute?> _route(List<LatLng> waypoints, {Course? course}) async {
+  final start = waypoints.first;
+  final end = waypoints.last;
+  final corner = LatLng(start.latitude, end.longitude);
+  const distance = Distance();
+  RouteStep step(String text, String maneuver, LatLng at, double meters) =>
+      RouteStep(
+        instruction: text,
+        maneuver: maneuver,
+        location: at,
+        durationSeconds: meters / 8,
+        distanceMeters: meters,
+        streetName: maneuver == 'arrive' ? null : '神宮通り',
+      );
+  final (first, second) = (distance(start, corner), distance(corner, end));
+  return DrivingRoute(
+    points: [start, corner, end],
+    durationSeconds: (first + second) / 8,
+    distanceMeters: first + second,
+    steps: [
+      step('Démarrez', 'depart', start, first),
+      step('Tournez à gauche sur 神宮通り', 'turn:left', corner, second),
+      step('Vous êtes arrivé', 'arrive', end, 0),
+    ],
+  );
+}
+
+class _World {
+  _World({LatLng? parked}) : session = _Session(parked);
+
+  final gps = _Gps();
+  final speech = RecordingSpeech();
+  final _Session session;
+  final server = FakeCityServer();
+  late final scene = CitySceneController(tiles: server.store());
+  late final ParkingMapController map = controller(
+    streets: (center) async => [
+      StreetSegment(
+        id: 7,
+        name: 'RUE DE TEST',
+        highwayType: 'residential',
+        knownCapacity: 5,
+        points: [center, LatLng(center.latitude, center.longitude + 0.0008)],
+      ),
+    ],
+    spots: (center) async => [
+      ParkingSpot(
+        regime: ParkingRegime.payant,
+        points: [
+          LatLng(center.latitude - 0.0008, center.longitude - 0.0010),
+          LatLng(center.latitude - 0.0008, center.longitude + 0.0010),
+        ],
+        streetName: 'RUE DU TROTTOIR',
+      ),
+    ],
+    route: _route,
+    insights: (_) async => const CityInsights(
+      garages: [
+        ParkingGarage(
+          id: 'g',
+          name: 'Parking Bastille',
+          position: _garage,
+          isPublic: true,
+        ),
+      ],
+    ),
+  );
+
+  Future<void> show(
+    WidgetTester tester, {
+    Size size = _phone,
+    bool hasDestination = true,
+    AppSettings settings = const AppSettings(onboardingSeen: true),
+  }) async {
+    tester.view
+      ..physicalSize = size
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    if (hasDestination) {
+      await map.selectDestination(at('Rue de Test, Paris', _destination));
+    }
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ParkRadarTheme.light,
+        home: MapScreen(
+          controller: map,
+          scene: scene,
+          locationService: gps,
+          parkingSessionStore: session,
+          speechEngine: speech,
+          timerStore: InMemoryParkingTimerStore(),
+          reminderScheduler: const NoopParkingReminderScheduler(),
+          settingsStore: InMemoryAppSettingsStore(settings),
+          savedPlacesStore: InMemorySavedPlacesStore(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> close(WidgetTester tester) async {
+    await tester.pumpWidget(const SizedBox.shrink());
+    map.dispose();
+    scene.dispose();
+    await tester.pump(const Duration(seconds: 3));
+  }
+
+  /// Place d'un lieu dans la ville en relief.
+  Offset placeOf(WidgetTester tester, LatLng point) {
+    final frame = scene.frame!;
+    final size = tester.getSize(find.byType(CityScene));
+    return Projection(
+      scene.camera,
+      size,
+    ).toScreen(frame.x(point.longitude), frame.y(point.latitude))!;
+  }
+}
+
+double _sheetTop(WidgetTester tester) =>
+    tester.getTopLeft(find.byType(ParkMapPanelSurface)).dy;
+
+/// Vrai si la carte à plat se dessine.
+bool _isFlatMapDrawn(WidgetTester tester) => !tester
+    .widget<Offstage>(
+      find
+          .ancestor(
+            of: find.byType(FlutterMap, skipOffstage: false),
+            matching: find.byType(Offstage, skipOffstage: false),
+          )
+          .first,
+    )
+    .offstage;
+
+void main() {
+  testWidgets('la ville en relief remplace la carte à plat', (tester) async {
+    final world = _World();
+    await world.show(tester);
+
+    expect(world.scene.opacity, 1);
+    expect(_isFlatMapDrawn(tester), isFalse);
+    // La destination et le lieu conseillé se voient, au-dessus de la fiche.
+    final place = world.placeOf(tester, _destination);
+    expect(place.dy, inExclusiveRange(90, _sheetTop(tester)));
+    expect(place.dx, inExclusiveRange(20, 370));
+    expect(world.scene.content.beacons, hasLength(1));
+    expect(world.scene.content.ribbons, isNotEmpty);
+    await world.close(tester);
+  });
+
+  testWidgets('sans tuiles, la carte à plat reste là', (tester) async {
+    final world = _World();
+    world.server.status = 503;
+    await world.show(tester);
+
+    expect(world.scene.opacity, 0);
+    expect(_isFlatMapDrawn(tester), isTrue);
+    await world.close(tester);
+  });
+
+  testWidgets('après une coupure, la ville revient d’elle-même', (
+    tester,
+  ) async {
+    final world = _World();
+    world.server.status = 503;
+    await world.show(tester);
+    expect(_isFlatMapDrawn(tester), isTrue);
+
+    world.server.status = 200;
+    await tester.pump(const Duration(seconds: 15));
+    await tester.pumpAndSettle();
+    expect(world.scene.opacity, 1);
+    expect(_isFlatMapDrawn(tester), isFalse);
+    await world.close(tester);
+  });
+
+  testWidgets('« Ville en 3D » se coupe dans les réglages', (tester) async {
+    final world = _World();
+    await world.show(
+      tester,
+      settings: const AppSettings(onboardingSeen: true, prefersFlatMap: true),
+    );
+
+    expect(find.byType(CityScene), findsNothing);
+    expect(_isFlatMapDrawn(tester), isTrue);
+    await world.close(tester);
+  });
+
+  testWidgets('la ville coupée ne demande plus rien', (tester) async {
+    final world = _World();
+    world.server.status = 503;
+    await world.show(tester);
+    await tester.tap(find.byTooltip('Réglages'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Ville en 3D'));
+    await tester.tap(find.text('Ville en 3D'));
+    await tester.pumpAndSettle();
+    expect(find.byType(CityScene), findsNothing);
+
+    final asked = world.server.tileRequests.length;
+    expect(asked, isPositive);
+    await tester.pump(const Duration(minutes: 1));
+    expect(world.server.tileRequests, hasLength(asked));
+    await world.close(tester);
+  });
+
+  testWidgets('les repères et les trottoirs se touchent dans la ville', (
+    tester,
+  ) async {
+    final world = _World();
+    await world.show(tester);
+
+    // Le trottoir payant, au sud de la destination.
+    final curb = LatLng(
+      _destination.latitude - 0.0008,
+      _destination.longitude - 0.0004,
+    );
+    await tester.tapAt(world.placeOf(tester, curb));
+    // Le temps de savoir que ce n'est pas un double toucher.
+    await tester.pump(kDoubleTapTimeout);
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.text('Rue du Trottoir'),
+      ),
+      findsOneWidget,
+    );
+    await tester.tapAt(const Offset(195, 20));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('lens-garages')));
+    await tester.pumpAndSettle();
+    final garage = world.placeOf(tester, _garage);
+    expect(garage.dy, inExclusiveRange(90, _sheetTop(tester)));
+    await tester.tapAt(garage - const Offset(0, 14));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('garage-sheet')), findsOneWidget);
+    await world.close(tester);
+  });
+
+  testWidgets('aperçu : la fiche se baisse et tout le trajet se voit', (
+    tester,
+  ) async {
+    final world = _World();
+    world.gps.position = LatLng(
+      _destination.latitude - 0.004,
+      _destination.longitude - 0.005,
+    );
+    await world.show(tester);
+    world.map.updateUserPosition(world.gps.position);
+    await tester.pumpAndSettle();
+    final before = _sheetTop(tester);
+
+    await tester.tap(find.byTooltip('Prévisualiser la boucle'));
+    await tester.pumpAndSettle();
+    expect(world.map.state.phase, ParkingMapPhase.preview);
+    expect(_sheetTop(tester), greaterThan(before + 60));
+    for (final point in world.map.state.route!.points) {
+      final place = world.placeOf(tester, point);
+      expect(place.dx, inInclusiveRange(0, _phone.width));
+      expect(place.dy, inInclusiveRange(60, _sheetTop(tester)));
+    }
+    expect(world.scene.frameFor(reach: 620).route, isNotNull);
+    await world.close(tester);
+  });
+
+  group('conduite', () {
+    LatLng onRoute(double part) => LatLng(
+      _destination.latitude,
+      _destination.longitude +
+          (_garage.longitude - _destination.longitude) * part,
+    );
+
+    /// Part vers le parking, depuis la destination.
+    Future<void> start(WidgetTester tester, _World world) async {
+      await tester.tap(find.byKey(const Key('lens-garages')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Aller au parking Bastille'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('la caméra suit la voiture jusqu’au parking', (tester) async {
+      final world = _World();
+      await world.show(tester);
+      await start(tester, world);
+      expect(world.map.state.phase, ParkingMapPhase.guiding);
+      expect(world.scene.isFollowing, isTrue);
+      expect(world.scene.camera.pitch, greaterThan(45));
+
+      // Une mesure par seconde à 30 km/h, puis un feu rouge.
+      for (var part = 0.06; part < 0.6; part += 0.06) {
+        world.gps.moveTo(onRoute(part));
+        await tester.pump();
+        for (var image = 0; image < 10; image++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+      }
+      world.gps.moveTo(onRoute(0.6), speed: 0);
+      await tester.pumpAndSettle();
+      final car = world.scene.frameFor(reach: 620).car!;
+      final frame = world.scene.frame!;
+      expect(car.x, closeTo(frame.x(onRoute(0.6).longitude), 3));
+      expect(car.bearing, closeTo(90, 3));
+      // Elle roule au-dessus de la barre du bas, au milieu.
+      final place = Projection(
+        world.scene.camera,
+        _phone,
+      ).toScreen(car.x, car.y)!;
+      expect(place.dx, closeTo(195, 12));
+      expect(place.dy, lessThan(_sheetTop(tester)));
+
+      // Le nom que la carte connaît, à l'écran comme à la voix.
+      expect(
+        find.descendant(
+          of: find.byType(ParkNavBanner),
+          matching: find.text('Jingu-dori'),
+        ),
+        findsOneWidget,
+      );
+      expect(world.speech.spoken.join(' '), contains('sur Jingu-dori'));
+
+      // On regarde ailleurs, puis on revient à la voiture.
+      await tester.timedDragFrom(
+        const Offset(195, 400),
+        const Offset(120, 60),
+        const Duration(milliseconds: 300),
+      );
+      await tester.pumpAndSettle();
+      expect(world.scene.isFollowing, isFalse);
+      await tester.tap(find.byTooltip('Recentrer sur ma position'));
+      await tester.pumpAndSettle();
+      expect(world.scene.isFollowing, isTrue);
+
+      // Tout l'itinéraire d'un coup d'œil, sans quitter la ville.
+      await tester.tap(find.byTooltip('Voir tout l’itinéraire'));
+      await tester.pumpAndSettle();
+      expect(world.scene.isFollowing, isFalse);
+      expect(world.scene.isDriving, isTrue);
+      final end = world.placeOf(tester, _garage);
+      expect(end.dy, inInclusiveRange(60, _sheetTop(tester)));
+      await tester.tap(find.byTooltip('Recentrer sur ma position'));
+      await tester.pumpAndSettle();
+
+      world.gps.moveTo(_garage, speed: 0, heading: 0);
+      await tester.pumpAndSettle();
+      expect(world.scene.shot, DriveShot.arrived);
+      expect(find.text('Vous êtes arrivé'), findsOneWidget);
+      await world.close(tester);
+    });
+
+    testWidgets('sur tablette, la voiture reste hors de la fiche', (
+      tester,
+    ) async {
+      final world = _World();
+      const tablet = Size(1180, 820);
+      await world.show(tester, size: tablet);
+      await start(tester, world);
+      world.gps.moveTo(onRoute(0.3));
+      await tester.pumpAndSettle();
+
+      final car = world.scene.frameFor(reach: 620).car!;
+      final place = Projection(
+        world.scene.camera,
+        tablet,
+      ).toScreen(car.x, car.y)!;
+      final sheet = tester.getRect(find.byType(ParkMapPanelSurface));
+      expect(place.dx, lessThan(sheet.left - 60));
+      await world.close(tester);
+    });
+
+    testWidgets('l’arrêter rend la vue de la ville', (tester) async {
+      final world = _World();
+      await world.show(tester);
+      await start(tester, world);
+      await tester.tap(find.byTooltip('Arrêter le guidage'));
+      await tester.pumpAndSettle();
+
+      expect(world.scene.isDriving, isFalse);
+      expect(world.scene.leads, isFalse);
+      expect(world.scene.camera.bearing, closeTo(0, 0.01));
+      expect(world.scene.frameFor(reach: 620).car, isNull);
+      await world.close(tester);
+    });
+  });
+
+  testWidgets('voiture garée : la ville s’ouvre sur elle', (tester) async {
+    const parked = LatLng(48.8600, 2.3600);
+    final world = _World(parked: parked);
+    await world.show(tester, hasDestination: false);
+
+    expect(find.text('Stationnement enregistré'), findsOneWidget);
+    final place = world.placeOf(tester, parked);
+    expect(place.dx, closeTo(195, 60));
+    expect(place.dy, inExclusiveRange(80, _sheetTop(tester)));
+
+    await tester.timedDragFrom(
+      const Offset(195, 300),
+      const Offset(-300, 0),
+      const Duration(milliseconds: 200),
+    );
+    await tester.pumpAndSettle();
+    expect(world.placeOf(tester, parked).dx, lessThan(0));
+    await tester.tap(find.byTooltip('Retrouver ma voiture'));
+    await tester.pumpAndSettle();
+    expect(world.placeOf(tester, parked).dx, closeTo(195, 60));
+    await world.close(tester);
+  });
+
+  testWidgets('la boussole remet le nord en haut', (tester) async {
+    final world = _World();
+    await world.show(tester);
+    expect(find.byType(ParkCompassNeedle), findsNothing);
+
+    world.scene.moveTo(world.scene.camera.copyWith(bearing: 70));
+    // Le geste rend la vue à la carte à plat ; ici, on le rend à sa place.
+    final view = world.scene.flatView!;
+    tester.widget<CityScene>(find.byType(CityScene)).onCamera!(
+      view,
+      byHand: true,
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(ParkCompassNeedle), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Remettre le nord en haut'));
+    await tester.pumpAndSettle();
+    expect(world.scene.camera.bearing % 360, closeTo(0, 0.01));
+    expect(find.byType(ParkCompassNeedle), findsNothing);
+    await world.close(tester);
+  });
+}

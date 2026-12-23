@@ -493,6 +493,10 @@ abstract final class ParkRadarNav {
   static const Color bannerTop = Color(0xFF3B8BFF); // haut du dégradé
   static const Color banner = Color(0xFF1D63ED); // corps (blanc dessus 5,0:1)
   static const Color bannerShadow = Color(0x661D4ED8);
+
+  /// Bandeau des derniers mètres (blanc dessus 5,0:1 et 7,1:1).
+  static const Color arrivalBannerTop = Color(0xFF15803D);
+  static const Color arrivalBanner = Color(0xFF166534);
   static const Color onBanner = Color(0xFFFFFFFF);
   static const Color thenTab = Color(0xFF174BB8); // onglet « Puis »
   static const Color zoneTab = Color(0xFF0B1220); // onglet de zone

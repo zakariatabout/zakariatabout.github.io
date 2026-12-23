@@ -7,11 +7,37 @@ import '../services/curb_spot_rules.dart';
 import '../services/garage_summary.dart';
 import '../services/walking.dart';
 import 'park_curb_spots.dart';
+import 'park_motion.dart';
 
 /// « 140 m · 3 min à pied » : la distance est mesurée à vol d'oiseau, la
 /// durée estimée sur un trajet réel.
 String walkLabel(double meters) =>
     '${formatWalkDistance(meters)} · ${walkMinutes(meters)} min à pied';
+
+/// Flèche en fin de ligne : partir tout de suite, sans ouvrir la fiche.
+class ParkGoButton extends StatelessWidget {
+  const ParkGoButton({super.key, required this.onPressed, this.tooltip});
+
+  final VoidCallback onPressed;
+  final String? tooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    final brand = context.parkRadarColors.brand;
+    return ParkPress(
+      depth: 0.1,
+      child: IconButton.filledTonal(
+        onPressed: onPressed,
+        tooltip: tooltip,
+        style: IconButton.styleFrom(
+          backgroundColor: brand.withValues(alpha: 0.12),
+          foregroundColor: brand,
+        ),
+        icon: const Icon(Icons.navigation, size: 20),
+      ),
+    );
+  }
+}
 
 /// Ligne d'un lieu où se garer : vignette, nom, ce qu'on y trouve, distance.
 class _PlaceRow extends StatelessWidget {
@@ -43,7 +69,6 @@ class _PlaceRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurfaceVariant;
-    final brand = context.parkRadarColors.brand;
     final lines = ParkRadarBreakpoints.linesFor(context, 2);
     return Row(
       children: [
@@ -107,16 +132,8 @@ class _PlaceRow extends StatelessWidget {
             ),
           ),
         ),
-        if (onGo != null)
-          IconButton.filledTonal(
-            onPressed: onGo,
-            tooltip: goTooltip,
-            style: IconButton.styleFrom(
-              backgroundColor: brand.withValues(alpha: 0.12),
-              foregroundColor: brand,
-            ),
-            icon: const Icon(Icons.navigation, size: 20),
-          )
+        if (onGo case final onGo?)
+          ParkGoButton(onPressed: onGo, tooltip: goTooltip)
         else if (onTap != null)
           Icon(Icons.chevron_right, color: muted),
       ],

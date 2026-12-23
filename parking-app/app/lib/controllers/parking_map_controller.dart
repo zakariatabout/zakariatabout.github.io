@@ -10,6 +10,7 @@ import 'package:latlong2/latlong.dart';
 import '../models/parking_spot.dart';
 import '../models/availability_estimate.dart';
 import '../models/city_insights.dart';
+import '../models/course.dart';
 import '../models/driving_times.dart';
 import '../models/street_segment.dart';
 import '../services/community_adjuster.dart';
@@ -21,7 +22,9 @@ import '../services/paris_time.dart';
 import '../services/parking_eligibility_service.dart';
 import '../services/place_context.dart';
 import '../services/probability_engine.dart';
+import '../services/route_progress_tracker.dart';
 import '../services/routing_service.dart';
+import '../services/tour_router.dart';
 import '../services/search_loop_planner.dart';
 import '../services/street_names.dart';
 
@@ -52,7 +55,8 @@ typedef InstantSearch = List<GeocodingResult> Function(String query);
 typedef SegmentFetcher = Future<List<StreetSegment>> Function(LatLng center);
 typedef SpotFetcher = Future<List<ParkingSpot>> Function(LatLng center);
 typedef EventFetcher = Future<List<ParkingEvent>> Function(LatLng center);
-typedef RouteFetcher = Future<DrivingRoute?> Function(List<LatLng> waypoints);
+typedef RouteFetcher =
+    Future<DrivingRoute?> Function(List<LatLng> waypoints, {Course? course});
 typedef DrivingTimesFetcher =
     Future<DrivingTimes?> Function(List<LatLng> points);
 typedef EventReporter = Future<bool> Function(String type, LatLng position);
@@ -155,6 +159,16 @@ class ParkingMapState {
   final String? directTargetLabel;
 
   bool get isDirectGuidance => directTarget != null;
+
+  /// Parking où mène le guidage direct ; null vers une rue ou une adresse.
+  ParkingGarage? get targetGarage {
+    final target = directTarget;
+    return target == null
+        ? null
+        : insights?.garages
+              .where((garage) => garage.position == target)
+              .firstOrNull;
+  }
 
   /// Données de quartier autour de la destination (parkings couverts,
   /// bornes, tarifs, chantiers, marchés…). Facultatives : leur absence ne
@@ -942,10 +956,15 @@ class ParkingMapController extends ChangeNotifier {
     _emit(_state.copyWith(showLegalLayer: !_state.showLegalLayer));
   }
 
-  void updateUserPosition(LatLng position, {double? accuracyMeters}) {
+  /// [course] : cap et allure de la voiture, s'ils sont sûrs.
+  void updateUserPosition(
+    LatLng position, {
+    double? accuracyMeters,
+    Course? course,
+  }) {
     _emit(_state.copyWith(userPosition: position));
     if (_state.phase == ParkingMapPhase.guiding) {
-      _maybeReroute(position, accuracyMeters: accuracyMeters);
+      _maybeReroute(position, accuracyMeters: accuracyMeters, course: course);
     }
   }
 
@@ -973,7 +992,8 @@ class ParkingMapController extends ChangeNotifier {
       _state.copyWith(
         parkedPosition: position,
         parkedAt: parkedAt ?? _clock(),
-        notice: 'Stationnement mémorisé sur cet appareil.',
+        // La fiche de la voiture le dit déjà.
+        notice: null,
       ),
     );
   }
@@ -1090,9 +1110,14 @@ class ParkingMapController extends ChangeNotifier {
     );
   }
 
-  Future<bool> startGuidance(LatLng origin) {
+  /// [course] : cap et allure de la voiture si elle roule déjà.
+  Future<bool> startGuidance(LatLng origin, {Course? course}) {
     searchedStops = 0;
-    return _loadRoute(origin: origin, targetPhase: ParkingMapPhase.guiding);
+    return _loadRoute(
+      origin: origin,
+      course: course,
+      targetPhase: ParkingMapPhase.guiding,
+    );
   }
 
   /// Guidage direct vers [target] (parking couvert, adresse précise…), sans
@@ -1103,11 +1128,14 @@ class ParkingMapController extends ChangeNotifier {
     LatLng origin,
     LatLng target, {
     required String label,
+    Course? course,
   }) async {
     if (!_isValidPosition(origin) || !_isValidPosition(target)) return false;
     final generation = ++_routeGeneration;
     _emit(_state.copyWith(routing: true, notice: null));
-    final result = await _capture(() => _fetchRoute([origin, target]));
+    final result = await _capture(
+      () => _fetchRoute([origin, target], course: course),
+    );
     if (_disposed || generation != _routeGeneration) return false;
     if (result.error != null || result.value == null) {
       _emit(
@@ -1155,7 +1183,9 @@ class ParkingMapController extends ChangeNotifier {
   Future<bool> _loadRoute({
     required LatLng? origin,
     required ParkingMapPhase targetPhase,
+    Course? course,
     bool resume = false,
+    int retries = 2,
   }) async {
     final loop = _state.loop;
     final destination = _state.destination;
@@ -1187,18 +1217,31 @@ class ParkingMapController extends ChangeNotifier {
         }
       }
     }
-    final waypoints = <LatLng>[
-      origin,
-      for (final stop in stops.skip(firstStop)) stop.segment.midpoint,
-      destination,
-    ];
-    final result = await _capture(() => _fetchRoute(waypoints));
+    final result = await _capture(
+      () => routeThroughTour(
+        (waypoints) => _fetchRoute(waypoints, course: course),
+        origin: origin,
+        streets: [for (final stop in stops.skip(firstStop)) stop.segment],
+        destination: destination,
+      ),
+    );
     if (_disposed || generation != _routeGeneration) return false;
     if (planGeneration != _planGeneration) {
+      // Les rues conseillées ont changé pendant le calcul : on le refait vers
+      // les nouvelles, sans rien demander au conducteur.
+      if (retries > 0 && _state.loop != null && _state.canSuggestLoop) {
+        return _loadRoute(
+          origin: origin,
+          targetPhase: targetPhase,
+          course: course,
+          resume: resume,
+          retries: retries - 1,
+        );
+      }
       _emit(
         _state.copyWith(
           routing: false,
-          notice: 'Les données ont changé. Relancez l’itinéraire.',
+          notice: 'Les rues conseillées viennent de changer. Réessayez.',
         ),
       );
       return false;
@@ -1238,24 +1281,31 @@ class ParkingMapController extends ChangeNotifier {
   static const _longestRerouteDelay = Duration(minutes: 2);
   Duration _rerouteDelay = _shortestRerouteDelay;
 
-  void _maybeReroute(LatLng position, {double? accuracyMeters}) {
+  /// Dit si l'on suit l'itinéraire, à l'endroit où l'on en est : un tour
+  /// repasse près de lui-même, et y rouler à contresens n'est pas le suivre.
+  final RouteProgressTracker _followed = RouteProgressTracker();
+
+  void _maybeReroute(
+    LatLng position, {
+    double? accuracyMeters,
+    Course? course,
+  }) {
     final lastAt = _lastRouteAt;
     final route = _state.route;
-    if (_state.routing || lastAt == null || route == null) return;
-    if (route.points.length < 2) return;
-    final routeGeometry = StreetSegment(
-      id: -1,
-      name: 'Itinéraire actif',
-      highwayType: 'route',
-      points: route.points,
+    if (route == null || route.points.length < 2) return;
+    final progress = _followed.update(
+      route,
+      position,
+      headingDegrees: course?.headingDegrees,
     );
+    if (_state.routing || lastAt == null) return;
     // Seuil adaptatif : plus la mesure est imprécise, plus l'écart exigé est
     // grand, pour ne pas rerouter sur du bruit GPS urbain.
     final baseThreshold = 60.0;
     final threshold = accuracyMeters == null
         ? baseThreshold
         : math.max(baseThreshold, accuracyMeters * 2.5);
-    if (routeGeometry.distanceTo(position) < threshold) {
+    if (progress.distanceToRouteMeters < threshold && !progress.isBackward) {
       _consecutiveOffRouteSamples = 0;
       _rerouteDelay = _shortestRerouteDelay;
       return;
@@ -1277,6 +1327,7 @@ class ParkingMapController extends ChangeNotifier {
           position,
           directTarget,
           label: _state.directTargetLabel ?? 'Destination',
+          course: course,
         ),
       );
       return;
@@ -1285,6 +1336,7 @@ class ParkingMapController extends ChangeNotifier {
       _loadRoute(
         origin: position,
         targetPhase: ParkingMapPhase.guiding,
+        course: course,
         resume: true,
       ),
     );

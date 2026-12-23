@@ -4,6 +4,7 @@ import '../design_system/design_system.dart';
 import '../navigation/maneuver.dart';
 import '../navigation/maneuver_icon.dart';
 import '../services/routing_service.dart';
+import 'park_motion.dart';
 
 /// Bandeau d'instruction du guidage : grande flèche blanche, distance
 /// énorme, nom de la voie — sur un bleu plein, comme un GPS de voiture.
@@ -16,6 +17,9 @@ class ParkNavBanner extends StatelessWidget {
     super.key,
     required this.step,
     required this.distanceLabel,
+    this.metersToTurn,
+    this.arrivalLabel,
+    this.hasArrived = false,
     this.nextStep,
     this.zoneLabel,
     this.rerouting = false,
@@ -28,6 +32,14 @@ class ParkNavBanner extends StatelessWidget {
 
   /// Distance déjà formatée (« 350 m », « 1.2 km »), ou null.
   final String? distanceLabel;
+
+  /// La même distance, en mètres : elle remplit la barre d'approche.
+  final double? metersToTurn;
+
+  /// Ce qui attend au bout de l'itinéraire (le nom du parking…) ; null au bout
+  /// d'un tour de recherche, qui ne mène nulle part.
+  final String? arrivalLabel;
+  final bool hasArrived;
   final RouteStep? nextStep;
 
   /// Repère de boucle (« Étape 2/6 · Rue Oberkampf »), ou null.
@@ -38,12 +50,28 @@ class ParkNavBanner extends StatelessWidget {
   /// Vrai en mode démonstration : l'écran le dit en toutes lettres.
   final bool demo;
 
+  /// Distance à laquelle la flèche donne deux petits coups : c'est maintenant.
+  static const double _imminentMeters = 60;
+
+  static const _blue = [ParkRadarNav.bannerTop, ParkRadarNav.banner];
+  static const _green = [
+    ParkRadarNav.arrivalBannerTop,
+    ParkRadarNav.arrivalBanner,
+  ];
+
   /// Ce qu'on lit en premier : la voie sur laquelle on s'engage. La flèche
   /// porte déjà l'action ; on ne garde le verbe que lorsqu'il n'y a pas de
-  /// nom de voie.
-  static String headline(RouteStep? step) {
+  /// nom de voie. Au bout, c'est [arrival] que l'on cherche des yeux.
+  static String headline(RouteStep? step, {String? arrival}) {
     if (step == null) return 'Suivez l’itinéraire';
-    if (step.kind.isArrival) return step.instruction;
+    if (step.kind.isArrival) {
+      return switch (step.kind) {
+        _ when arrival == null => 'Fin du tour',
+        ManeuverKind.arriveLeft => '$arrival, à gauche',
+        ManeuverKind.arriveRight => '$arrival, à droite',
+        _ => arrival,
+      };
+    }
     final street = step.streetName;
     if (street == null || street.isEmpty) return step.instruction;
     if (step.kind == ManeuverKind.roundabout && step.roundaboutExit != null) {
@@ -58,7 +86,15 @@ class ParkNavBanner extends StatelessWidget {
     final next = nextStep;
     final headlineText = rerouting
         ? 'Recalcul de l’itinéraire…'
-        : headline(step);
+        : headline(step, arrival: arrivalLabel);
+    final isLast = step?.kind.isArrival ?? false;
+    final isOver = hasArrived && isLast && !rerouting;
+    final isThere = isOver && arrivalLabel != null;
+    final meters = rerouting ? null : metersToTurn;
+    final isImminent = meters != null && meters <= _imminentMeters;
+    final isArriving = isImminent && isLast && arrivalLabel != null;
+    // Au bout, « 0 m » n'apprend plus rien.
+    final distanceLabel = rerouting || isOver ? null : this.distanceLabel;
 
     return Semantics(
       container: true,
@@ -66,23 +102,27 @@ class ParkNavBanner extends StatelessWidget {
       label: rerouting
           ? 'Recalcul de l’itinéraire'
           : [
+              if (isThere) 'Vous êtes arrivé',
               ?distanceLabel,
-              step?.instruction ?? 'Suivez l’itinéraire',
+              isLast
+                  ? headlineText
+                  : step?.instruction ?? 'Suivez l’itinéraire',
             ].join(', '),
       child: ExcludeSemantics(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            DecoratedBox(
-              decoration: const BoxDecoration(
+            AnimatedContainer(
+              duration: ParkRadarMotion.panel,
+              decoration: BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
-                  colors: [ParkRadarNav.bannerTop, ParkRadarNav.banner],
+                  colors: isArriving ? _green : _blue,
                 ),
                 borderRadius: ParkRadarNav.bannerRadius,
-                boxShadow: [
+                boxShadow: const [
                   BoxShadow(
                     color: ParkRadarNav.bannerShadow,
                     blurRadius: 22,
@@ -90,7 +130,9 @@ class ParkNavBanner extends StatelessWidget {
                   ),
                 ],
               ),
-              child: Padding(
+              child: _Approach(
+                step: step,
+                meters: meters,
                 padding: const EdgeInsets.fromLTRB(14, 12, 16, 12),
                 child: Row(
                   children: [
@@ -120,15 +162,18 @@ class ParkNavBanner extends StatelessWidget {
                                 ),
                               ),
                             )
-                          : ManeuverIcon(
+                          : ParkNudge(
                               key: ValueKey(
                                 '${step?.maneuver}|${step?.roundaboutExit}',
                               ),
-                              kind: step?.kind ?? ManeuverKind.straight,
-                              size: ParkRadarNav.arrowSize,
-                              roundaboutExit: step?.roundaboutExit,
-                              exitAngleDegrees: step?.roundaboutExitAngle,
-                              drivesOnLeft: step?.drivesOnLeft ?? false,
+                              isDue: isImminent,
+                              child: ManeuverIcon(
+                                kind: step?.kind ?? ManeuverKind.straight,
+                                size: ParkRadarNav.arrowSize,
+                                roundaboutExit: step?.roundaboutExit,
+                                exitAngleDegrees: step?.roundaboutExitAngle,
+                                drivesOnLeft: step?.drivesOnLeft ?? false,
+                              ),
                             ),
                     ),
                     const SizedBox(width: 12),
@@ -137,14 +182,16 @@ class ParkNavBanner extends StatelessWidget {
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          if (distanceLabel != null && !rerouting)
-                            _DistanceText(label: distanceLabel!),
+                          if (isThere)
+                            const _ArrivedText()
+                          else if (distanceLabel != null)
+                            _DistanceText(label: distanceLabel),
                           Text(
                             headlineText,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: distanceLabel == null || rerouting
+                              fontSize: distanceLabel == null && !isThere
                                   ? 22
                                   : 20,
                               height: 1.15,
@@ -188,6 +235,75 @@ class ParkNavBanner extends StatelessWidget {
   }
 }
 
+/// Barre au bas du bandeau, qui se remplit à l'approche de la manœuvre : on
+/// voit venir le virage sans lire de chiffre.
+class _Approach extends StatelessWidget {
+  const _Approach({
+    required this.step,
+    required this.meters,
+    required this.padding,
+    required this.child,
+  });
+
+  /// Distance à laquelle la barre apparaît.
+  static const double _from = 200;
+
+  final RouteStep? step;
+  final double? meters;
+  final EdgeInsets padding;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final meters = this.meters;
+    final isClose = meters != null && meters <= _from;
+    return Stack(
+      children: [
+        Padding(padding: padding, child: child),
+        Positioned(
+          left: 18,
+          right: 18,
+          bottom: 5,
+          height: 4,
+          child: AnimatedOpacity(
+            opacity: isClose ? 1 : 0,
+            duration: ParkRadarMotion.standard,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.25),
+                borderRadius: ParkRadarRadii.pill,
+              ),
+              child: TweenAnimationBuilder<double>(
+                // Une barre par manœuvre : jamais de retour en arrière.
+                key: ObjectKey(step),
+                tween: Tween(
+                  begin: 0,
+                  end: isClose ? 1 - (meters / _from).clamp(0.0, 1.0) : 0,
+                ),
+                // Le temps d'une position GPS à la suivante.
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(seconds: 1),
+                builder: (context, filled, bar) => FractionallySizedBox(
+                  alignment: AlignmentDirectional.centerStart,
+                  widthFactor: filled,
+                  child: bar,
+                ),
+                child: const DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: ParkRadarRadii.pill,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 /// « 350 m » : nombre énorme, unité rétrogradée. En grands caractères, le tout
 /// rétrécit plutôt que de perdre son unité.
 class _DistanceText extends StatelessWidget {
@@ -202,20 +318,19 @@ class _DistanceText extends StatelessWidget {
     final unit = space == -1 ? '' : label.substring(space + 1);
     return FittedBox(
       fit: BoxFit.scaleDown,
-      child: Text.rich(
-        TextSpan(
-          text: value,
-          style: const TextStyle(
-            fontSize: 38,
-            height: 1.0,
-            fontWeight: FontWeight.w800,
-            color: ParkRadarNav.onBanner,
-            letterSpacing: -0.8,
-            fontFeatures: [FontFeature.tabularFigures()],
-          ),
-          children: [
-            if (unit.isNotEmpty)
-              TextSpan(
+      child: ParkRollingText(
+        value,
+        style: const TextStyle(
+          fontSize: 38,
+          height: 1.0,
+          fontWeight: FontWeight.w800,
+          color: ParkRadarNav.onBanner,
+          letterSpacing: -0.8,
+          fontFeatures: [FontFeature.tabularFigures()],
+        ),
+        suffix: unit.isEmpty
+            ? null
+            : TextSpan(
                 text: ' $unit',
                 style: const TextStyle(
                   fontSize: 22,
@@ -223,12 +338,29 @@ class _DistanceText extends StatelessWidget {
                   letterSpacing: 0,
                 ),
               ),
-          ],
-        ),
-        maxLines: 1,
       ),
     );
   }
+}
+
+/// « Vous êtes arrivé », à la place de la distance.
+class _ArrivedText extends StatelessWidget {
+  const _ArrivedText();
+
+  @override
+  Widget build(BuildContext context) => const FittedBox(
+    fit: BoxFit.scaleDown,
+    child: Text(
+      'Vous êtes arrivé',
+      style: TextStyle(
+        fontSize: 28,
+        height: 1.2,
+        fontWeight: FontWeight.w800,
+        color: ParkRadarNav.onBanner,
+        letterSpacing: -0.5,
+      ),
+    ),
+  );
 }
 
 /// Onglet « Puis » : la manœuvre d'après, pour anticiper sa voie.

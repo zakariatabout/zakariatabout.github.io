@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:parking_app/models/course.dart';
 import 'package:parking_app/models/parking_spot.dart';
 import 'package:parking_app/controllers/parking_map_controller.dart';
 import 'package:parking_app/models/street_segment.dart';
@@ -41,6 +42,30 @@ void main() {
       expect(requested.toString(), isNot(contains('48.856613')));
     },
   );
+
+  test('en roulant : le départ au mètre, le cap au degré', () async {
+    late Uri requested;
+    final service = RoutingService(
+      endpoint: 'https://routing.example.test/route/v1/driving',
+      client: MockClient((request) async {
+        requested = request.url;
+        return http.Response(jsonEncode({'routes': <Object>[]}), 200);
+      }),
+    );
+
+    await service.route(
+      const [_precise, LatLng(48.860000001, 2.360000001)],
+      course: const Course(
+        headingDegrees: 41.7382,
+        speedMetersPerSecond: 11.2847,
+      ),
+    );
+
+    final start = requested.pathSegments.last.split(';').first;
+    expect(start, matches(RegExp(r'^2\.\d{5},48\.\d{5}$')));
+    expect(requested.queryParameters['bearings'], '42,60;');
+    expect(requested.toString(), isNot(contains('11.2')));
+  });
 
   test('temps de conduite : les mêmes coordonnées au mètre', () async {
     late Uri requested;
@@ -278,13 +303,17 @@ void main() {
         searchAddresses: (_) async => const [],
         fetchSegments: (_) async => [segment],
         fetchSpots: (_) async => [
-          ParkingSpot(regime: ParkingRegime.payant, points: segment.points),
+          ParkingSpot(
+            regime: ParkingRegime.payant,
+            points: segment.points,
+            capacity: 12,
+          ),
         ],
         fetchEvents: (_) async {
           calls++;
           throw StateError('service communautaire non déployé');
         },
-        fetchRoute: (_) async => null,
+        fetchRoute: (_, {course}) async => null,
         reportEvent: (_, _) async => true,
         communityPollInterval: const Duration(milliseconds: 20),
       );
@@ -322,7 +351,11 @@ void main() {
       searchAddresses: (_) async => const [],
       fetchSegments: (_) async => [segment],
       fetchSpots: (_) async => [
-        ParkingSpot(regime: ParkingRegime.payant, points: segment.points),
+        ParkingSpot(
+          regime: ParkingRegime.payant,
+          points: segment.points,
+          capacity: 12,
+        ),
       ],
       fetchEvents: (_) async {
         calls++;
@@ -330,7 +363,7 @@ void main() {
         if (calls.isEven) throw StateError('coupure passagère');
         return const [];
       },
-      fetchRoute: (_) async => null,
+      fetchRoute: (_, {course}) async => null,
       reportEvent: (_, _) async => true,
       communityPollInterval: const Duration(milliseconds: 20),
     );
