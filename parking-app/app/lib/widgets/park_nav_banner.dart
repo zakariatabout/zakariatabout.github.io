@@ -33,11 +33,16 @@ class ParkNavBanner extends StatelessWidget {
     this.hasArrived = false,
     this.nextStep,
     this.zoneLabel,
+    this.isExploring = false,
     this.rerouting = false,
     this.gps = GpsSignal.good,
     this.demo = false,
     this.onRepeat,
   });
+
+  /// Ses textes sont déjà grands : agrandis davantage, ils cacheraient la
+  /// route.
+  static const double _maxTextScale = 1.3;
 
   /// Étape dont on approche la manœuvre ; null avant le premier calcul.
   final RouteStep? step;
@@ -56,6 +61,10 @@ class ParkNavBanner extends StatelessWidget {
 
   /// Repère de boucle (« Étape 2/6 · Rue Oberkampf »), ou null.
   final String? zoneLabel;
+
+  /// Vrai pendant un tour dont les règles sont à lire sur place : le vert du
+  /// repère y promettrait des places.
+  final bool isExploring;
   final bool rerouting;
   final GpsSignal gps;
 
@@ -124,11 +133,18 @@ class ParkNavBanner extends StatelessWidget {
         ? const <String>[]
         : [
             if (step.sign?.exit case final exit?) 'Sortie $exit',
-            ...?step.sign?.roads.take(2),
+            ?step.sign?.roads.firstOrNull,
           ];
     final onRepeat = rerouting ? null : this.onRepeat;
+    // En paysage ou sur un petit téléphone, les voies passent avant la fin
+    // d'un long nom.
+    final isShort = MediaQuery.sizeOf(context).height < 600;
+    final headlineLines = isShort && (lanes.isNotEmpty || badges.isNotEmpty)
+        ? 1
+        : 2;
+    final showsZone = zoneLabel != null && (!isShort || gps == GpsSignal.good);
 
-    return Semantics(
+    final banner = Semantics(
       container: true,
       liveRegion: true,
       button: onRepeat != null,
@@ -226,25 +242,28 @@ class ParkNavBanner extends StatelessWidget {
                             children: [
                               if (isThere)
                                 const _ArrivedText()
-                              else if (distanceLabel != null)
-                                _DistanceText(label: distanceLabel),
-                              if (badges.isNotEmpty)
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 3,
-                                  ),
-                                  child: Wrap(
-                                    spacing: 6,
-                                    runSpacing: 4,
-                                    children: [
-                                      for (final badge in badges)
-                                        _RoadBadge(label: badge),
-                                    ],
-                                  ),
+                              else
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 4,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    if (distanceLabel != null)
+                                      Padding(
+                                        padding: const EdgeInsets.only(
+                                          right: 4,
+                                        ),
+                                        child: _DistanceText(
+                                          label: distanceLabel,
+                                        ),
+                                      ),
+                                    for (final badge in badges)
+                                      _RoadBadge(label: badge),
+                                  ],
                                 ),
                               Text(
                                 headlineText,
-                                maxLines: 2,
+                                maxLines: headlineLines,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontSize: distanceLabel == null && !isThere
@@ -270,14 +289,15 @@ class ParkNavBanner extends StatelessWidget {
                 ),
               ),
             ),
-            if ((next != null && !rerouting) || zoneLabel != null)
+            if ((next != null && !rerouting) || showsZone)
               Padding(
                 padding: const EdgeInsets.only(left: 14),
                 child: Wrap(
                   spacing: 6,
                   children: [
                     if (next != null && !rerouting) _ThenTab(step: next),
-                    if (zoneLabel != null) _ZoneTab(label: zoneLabel!),
+                    if (showsZone)
+                      _ZoneTab(label: zoneLabel!, isExploring: isExploring),
                   ],
                 ),
               ),
@@ -289,6 +309,10 @@ class ParkNavBanner extends StatelessWidget {
           ],
         ),
       ),
+    );
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: _maxTextScale,
+      child: banner,
     );
   }
 }
@@ -543,12 +567,16 @@ class _ThenTab extends StatelessWidget {
 
 /// Repère de boucle de recherche (« Étape 2/6 »).
 class _ZoneTab extends StatelessWidget {
-  const _ZoneTab({required this.label});
+  const _ZoneTab({required this.label, required this.isExploring});
 
   final String label;
+  final bool isExploring;
 
   @override
   Widget build(BuildContext context) {
+    final color = isExploring
+        ? ParkRadarNav.onUnknownZoneTab
+        : ParkRadarNav.onZoneTab;
     return DecoratedBox(
       decoration: const BoxDecoration(
         color: ParkRadarNav.zoneTab,
@@ -564,10 +592,10 @@ class _ZoneTab extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(
-                Icons.local_parking,
+              Icon(
+                isExploring ? Icons.signpost_outlined : Icons.local_parking,
                 size: 15,
-                color: ParkRadarNav.onZoneTab,
+                color: color,
               ),
               const SizedBox(width: 4),
               Flexible(
@@ -575,10 +603,10 @@ class _ZoneTab extends StatelessWidget {
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
-                    color: ParkRadarNav.onZoneTab,
+                    color: color,
                   ),
                 ),
               ),
@@ -649,8 +677,8 @@ class _GpsNotice extends StatelessWidget {
           Expanded(
             child: Text(
               isLost
-                  ? 'Signal GPS perdu — reprise automatique en cours…'
-                  : 'GPS imprécis : le trajet se corrige en roulant',
+                  ? 'Signal GPS perdu, recherche en cours'
+                  : 'GPS imprécis, le trajet s’ajuste',
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,

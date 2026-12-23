@@ -85,6 +85,19 @@ void main() {
         'arrive-gauche',
       ],
       'Vous êtes arrivé : 12 rue de Lyon.': ['arrive'],
+      'Vous êtes arrivé : Parking P1 – Gare, Nord. Est, sur votre droite.': [
+        'arrive-droite',
+      ],
+      'Vous êtes arrivé : 12, rue du Dr. Roux.': ['arrive'],
+      'Fin du tour. Si vous n’avez pas trouvé de place, relancez un tour ou '
+          'choisissez un parking couvert.': [
+        'fin-du-tour',
+      ],
+      'Fin du tour. Si rien ne convient, relancez un tour ou choisissez un '
+          'parking.': [
+        'fin-exploration',
+      ],
+      'Bonjour tout le monde. Dans 200 mètres, tournez à droite': null,
       'Étape 2 sur 6. Rue A. Roulez doucement et cherchez une place.': [
         'rue-2',
         'cherchez',

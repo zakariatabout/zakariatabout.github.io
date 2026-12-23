@@ -84,6 +84,7 @@ class RecordedVoice {
         .replaceAll(_roadName, '')
         .replaceAllMapped(_exitNumber, (match) => match[1]!);
     if (_distance.firstMatch(rest) case final match?) {
+      final before = rest.substring(0, match.start);
       final meters = _metersOf(match);
       final after = rest.substring(match.end);
       if (match[1] == 'Dans' && meters <= 400) {
@@ -97,11 +98,10 @@ class RecordedVoice {
         lead.add('continuez-${_nearest(meters, _far)}');
         rest = after.isEmpty ? '' : 'puis $after';
       }
-      if (match.start > 0) {
-        return (
-          words: _wordsOf(rest),
-          lead: [...?codesFor(text.substring(0, match.start)), ...lead],
-        );
+      if (before.isNotEmpty) {
+        final first = codesFor(before);
+        if (first == null) return (words: const ['?'], lead: const []);
+        return (words: _wordsOf(rest), lead: [...first, ...lead]);
       }
     }
     return (words: _wordsOf(rest), lead: lead);

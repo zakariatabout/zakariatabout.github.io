@@ -1842,19 +1842,17 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final view = _viewFor(state);
     final from = departure.origin;
     final Future<void> Function() leave;
-    if (view.advice.hasTour && view.lens == PlaceLens.street) {
+    if (view.advice == StreetAdvice.loop && view.lens == PlaceLens.street) {
       final isSettled = departure.isKnown || departure.isPressing;
-      // Un parking encore attendu passerait devant des rues inconnues.
-      final mayChange =
-          view.advice == StreetAdvice.exploring && view.arePlacesLoading;
-      if (!isSettled || mayChange || !state.canStartGuidance) return;
+      if (!isSettled || !state.canStartGuidance) return;
       leave = () => _startGuidance(from: from);
     } else if (!departure.isKnown ||
         view.advice == StreetAdvice.loading ||
         view.arePlacesLoading) {
       return;
     } else {
-      // Aucune rue à conseiller : là où mènerait le bouton de la fiche.
+      // Aucune rue où l'on sache pouvoir se garer : le parking conseillé,
+      // sinon l'adresse. Un tour de rues inconnues ne s'impose pas.
       final garage = view.targetGarage?.garage;
       leave = () => _startDirectGuidance(
         garage?.position ?? departure.destination,
@@ -4616,6 +4614,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
           : null,
       hasArrived: _arrived,
       zoneLabel: _zoneLabel(state),
+      isExploring: state.loop?.isExploration ?? false,
       rerouting: _rerouting,
       gps: _gps,
       demo: _simulating,

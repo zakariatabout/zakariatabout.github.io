@@ -138,8 +138,8 @@ stratégique et technique 2026 est dans
   de la marche, trois secondes devant la voiture.
 - **Départ sans GPS précis** : si la première position est vague, l'app attend
   au plus cinq secondes une mesure à 45 m près, puis part de la meilleure
-  qu'elle ait, jusqu'à 1 km près, et l'écrit (« GPS imprécis : le trajet se
-  corrige en roulant »). Au-delà, elle ne part pas et dit pourquoi.
+  qu'elle ait, jusqu'à 1 km près, et l'écrit (« GPS imprécis, le trajet
+  s’ajuste »). Au-delà, elle ne part pas et dit pourquoi.
 - **Guidage façon GPS de voiture** : bandeau bleu (flèche de manœuvre
   dessinée, distance, voie, onglet « Puis »), voiture suivie par la caméra dans
   la ville en 3D, flèche peinte sur la chaussée avant chaque virage (en deux

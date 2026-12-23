@@ -139,6 +139,10 @@ final class RecordedVoice: NSObject, AVAudioPlayerDelegate {
   static func register(with messenger: FlutterBinaryMessenger) {
     let voice = RecordedVoice()
     shared = voice
+    // Un appel coupe la phrase sans prévenir le lecteur.
+    NotificationCenter.default.addObserver(
+      voice, selector: #selector(sessionWasInterrupted),
+      name: AVAudioSession.interruptionNotification, object: nil)
     FlutterMethodChannel(name: "parkradar/voice", binaryMessenger: messenger)
       .setMethodCallHandler { call, result in
         switch call.method {
@@ -194,8 +198,28 @@ final class RecordedVoice: NSObject, AVAudioPlayerDelegate {
   private func finish(played: Bool) {
     guard player != nil || onSilence != nil else { return }
     silence(played: played)
-    try? AVAudioSession.sharedInstance().setActive(
-      false, options: .notifyOthersOnDeactivation)
+    giveSoundBack()
+  }
+
+  /// Rend la musique à son volume. iOS refuse tant qu'il croit encore le son
+  /// en cours : un second essai suit, sauf si une autre phrase a commencé.
+  private func giveSoundBack(isRetry: Bool = false) {
+    do {
+      try AVAudioSession.sharedInstance().setActive(
+        false, options: .notifyOthersOnDeactivation)
+    } catch {
+      guard !isRetry else { return }
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+        guard let self, self.player == nil else { return }
+        self.giveSoundBack(isRetry: true)
+      }
+    }
+  }
+
+  @objc private func sessionWasInterrupted(_ notification: Notification) {
+    let type = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+    guard type == AVAudioSession.InterruptionType.began.rawValue else { return }
+    DispatchQueue.main.async { self.finish(played: true) }
   }
 
   func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
