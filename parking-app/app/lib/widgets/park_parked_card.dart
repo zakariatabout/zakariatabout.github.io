@@ -12,6 +12,7 @@ import '../services/parking_timer_store.dart';
 import '../services/relative_hour.dart';
 import '../services/street_names.dart';
 import 'park_insights.dart';
+import 'park_responsive_map_panel.dart';
 
 /// Durées proposées pour la fin du ticket. À Paris, le stationnement visiteur
 /// est limité à 6 heures consécutives au même emplacement ; ailleurs, la
@@ -268,7 +269,7 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
       if (widget.distanceLabel != null) 'voiture ${widget.distanceLabel}',
     ].join(' · ');
 
-    return Column(
+    final details = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -389,18 +390,21 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
               ),
           ],
         ),
-        const SizedBox(height: ParkRadarSpacing.sm),
-        FilledButton.icon(
-          onPressed: widget.busy ? null : widget.onRelease,
-          icon: widget.busy
-              ? const SizedBox.square(
-                  dimension: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.directions_car_filled_outlined),
-          label: const Text('Je libère ma place'),
-        ),
       ],
+    );
+    return ParkSheetContent(
+      body: details,
+      // Toujours sous les yeux, même quand le reste défile.
+      footer: FilledButton.icon(
+        onPressed: widget.busy ? null : widget.onRelease,
+        icon: widget.busy
+            ? const SizedBox.square(
+                dimension: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Icon(Icons.directions_car_filled_outlined),
+        label: const Text('Je libère ma place'),
+      ),
     );
   }
 

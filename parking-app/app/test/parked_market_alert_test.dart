@@ -55,7 +55,8 @@ final _wednesday = DateTime.utc(2026, 11, 11, 14);
 
 Widget _host(Widget child) => MaterialApp(
   theme: ParkRadarTheme.light,
-  home: Scaffold(body: SingleChildScrollView(child: child)),
+  // La fiche défile d'elle-même, son bouton reste en bas.
+  home: Scaffold(body: child),
 );
 
 void main() {

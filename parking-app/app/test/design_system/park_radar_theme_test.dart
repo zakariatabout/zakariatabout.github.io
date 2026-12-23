@@ -61,6 +61,8 @@ void main() {
     expect(ParkRadarBreakpoints.usesSidePanel(const Size(390, 844)), isFalse);
     expect(ParkRadarBreakpoints.usesSidePanel(const Size(844, 390)), isTrue);
     expect(ParkRadarBreakpoints.usesSidePanel(const Size(1440, 900)), isTrue);
+    expect(ParkRadarBreakpoints.panelWidth(1440), 420);
+    expect(ParkRadarBreakpoints.panelWidth(667), closeTo(333.5, 0.1));
   });
 }
 

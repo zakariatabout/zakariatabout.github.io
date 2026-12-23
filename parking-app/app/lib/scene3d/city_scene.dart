@@ -9,6 +9,7 @@ import 'package:latlong2/latlong.dart';
 
 import 'city_scene_controller.dart';
 import 'flat_view.dart';
+import 'label_painter.dart';
 import 'scene_camera.dart';
 import 'scene_frame.dart';
 import 'scene_palette.dart';
@@ -139,9 +140,14 @@ class _CitySceneState extends State<CityScene>
     _watchPace(seconds);
     final insets = widget.insets?.call() ?? EdgeInsets.zero;
     final free = insets.deflateRect(Offset.zero & _size);
-    _controller.visible = free.width > 40 && free.height > 40 ? free : null;
+    final visible = free.width > 40 && free.height > 40 ? free : null;
     // Pendant qu'une image se peint, l'interface ne se mesure plus.
-    _obstacles = widget.obstacles?.call() ?? const [];
+    final obstacles = widget.obstacles?.call() ?? const <Rect>[];
+    if (visible != _controller.visible || !listEquals(obstacles, _obstacles)) {
+      _namesSettleAt = _seconds + LabelPainter.choosePeriod + 0.05;
+    }
+    _controller.visible = visible;
+    _obstacles = obstacles;
     final isGliding = _glide(seconds);
     final step = seconds.clamp(0.0, 0.1);
     final isMoving = _controller.advance(step, _size);
@@ -156,6 +162,7 @@ class _CitySceneState extends State<CityScene>
         !isMoving &&
         !isGliding &&
         _seconds >= _pinsSettleAt &&
+        (_controller.opacity == 0 || _seconds >= _namesSettleAt) &&
         _paletteAge >= _paletteSeconds &&
         !_renderer.isAnimating;
     if (isAtRest) _ticker.stop();
@@ -172,6 +179,10 @@ class _CitySceneState extends State<CityScene>
 
   /// Temps écoulé pendant que la scène se voyait.
   double _seconds = 0;
+
+  /// L'interface vient de bouger : jusque-là, la scène reste éveillée pour
+  /// rechoisir où écrire ses noms.
+  double _namesSettleAt = 0;
 
   /// Moment où chaque repère sort du sol.
   final Map<LatLng, double> _pinsAt = {};

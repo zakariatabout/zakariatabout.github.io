@@ -693,8 +693,13 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   EdgeInsets _sceneInsets() {
     final guiding = _controller.state.phase == ParkingMapPhase.guiding;
     if (_sidePanelLayout) {
-      return _sideInsets.copyWith(
-        top: guiding ? _bottomOf(_bannerKey) ?? 0 : 8.0,
+      final sides = _sideInsets;
+      if (!guiding) return sides.copyWith(top: 8, bottom: 8);
+      // La voiture roule entre le compteur, ses boutons et la fiche.
+      final buttons = _rectOf(_controlsKey)?.right ?? 0;
+      return sides.copyWith(
+        left: math.max(sides.left, buttons + ParkRadarSpacing.xs),
+        top: _bottomOf(_bannerKey) ?? 0,
         bottom: 8,
       );
     }
@@ -817,6 +822,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   /// Un rappel, un repère de plus : la fiche grandit sur place, et recouvrirait
   /// ce que la carte montre.
   void _onSheetResized() {
+    _relief?.refresh();
     if ((_sheetHeight - _framedSheetHeight).abs() > 12) _onSheetSettled();
   }
 
@@ -964,12 +970,14 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     return EdgeInsets.only(
       left:
           math.max(ParkRadarSpacing.sm, notch.left) + ParkRadarSizes.mapFab + 4,
-      right:
-          math.max(ParkRadarSpacing.lg, notch.right) +
-          ParkRadarBreakpoints.panelMaxWidth +
-          ParkRadarSpacing.lg,
+      right: _sidePanelExtent + ParkRadarSpacing.lg,
     );
   }
+
+  /// Ce que la fiche latérale prend à droite, sa marge comprise.
+  double get _sidePanelExtent =>
+      ParkRadarBreakpoints.panelWidth(MediaQuery.sizeOf(context).width) +
+      math.max(ParkRadarSpacing.lg, MediaQuery.paddingOf(context).right);
 
   /// Décalage, en pixels, entre le milieu de l'écran et celui de la carte
   /// VISIBLE. La fiche recouvre le bas d'un téléphone, le côté d'un écran
@@ -4007,11 +4015,18 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                       isBusy: _isLocating,
                       onPressed: () => unawaited(_showMyPosition()),
                     )
-                  else ...[
-                    _guidanceFab(),
-                    const SizedBox(height: ParkRadarSpacing.sm),
-                    ParkSpeedometer(speedMetersPerSecond: _shownSpeed),
-                  ],
+                  else
+                    // Côte à côte : sur un téléphone couché, l'avis sous le
+                    // bandeau descend presque jusqu'à eux.
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        ParkSpeedometer(speedMetersPerSecond: _shownSpeed),
+                        const SizedBox(width: ParkRadarSpacing.sm),
+                        _guidanceFab(),
+                      ],
+                    ),
                   if (showLegalToggle) ...[
                     const SizedBox(height: ParkRadarSpacing.sm),
                     Semantics(
@@ -4243,11 +4258,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     if (!_sidePanelLayout) return overlay;
     // La fiche tient toute la droite : le reste se partage la gauche.
     return Padding(
-      padding: EdgeInsets.only(
-        right:
-            ParkRadarBreakpoints.panelMaxWidth +
-            math.max(ParkRadarSpacing.lg, MediaQuery.paddingOf(context).right),
-      ),
+      padding: EdgeInsets.only(right: _sidePanelExtent),
       child: MediaQuery.removePadding(
         context: context,
         removeRight: true,
@@ -4670,7 +4681,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       ),
       _ when mode == _MapLayerMode.parked => (
         'parked',
-        ParkSheetContent(body: _buildParkedPanel(state)),
+        _buildParkedPanel(state),
       ),
       // Une fiche neuve par destination : rien de l'ancienne ne reste déplié.
       _ when state.destination != null => (

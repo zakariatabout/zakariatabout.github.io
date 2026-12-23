@@ -30,6 +30,7 @@ Future<void> _show(
   void Function(FlatView view, {required bool byHand})? onCamera,
   void Function(LatLng point, double metersPerPixel)? onTap,
   ValueChanged<LatLng>? onLongPress,
+  ValueGetter<List<Rect>>? obstacles,
 }) async {
   tester.view
     ..physicalSize = _screen
@@ -47,6 +48,7 @@ Future<void> _show(
           onCamera: onCamera,
           onTap: onTap,
           onLongPress: onLongPress,
+          obstacles: obstacles,
         ),
       ),
     ),
@@ -96,6 +98,29 @@ void main() {
     expect(scene.camera.pitch, closeTo(48, 0.5));
     expect(tester.binding.hasScheduledFrame, isFalse, reason: 'elle se pose');
     expect((await _look(tester)).colors, greaterThan(60));
+  });
+
+  testWidgets('au repos, une fiche qui grandit chasse les noms de rues', (
+    tester,
+  ) async {
+    const image = Duration(milliseconds: 16);
+    final scene = _scene();
+    var obstacles = const <Rect>[];
+    await _show(tester, scene, obstacles: () => obstacles);
+    scene.look(_view());
+    await tester.pumpAndSettle(image);
+    final named = await _look(tester);
+
+    // Rien n'a bougé : la même image, et la scène se rendort.
+    scene.refresh();
+    await tester.pumpAndSettle(image);
+    expect(await _look(tester), named);
+
+    obstacles = [Offset.zero & _screen];
+    scene.refresh();
+    await tester.pumpAndSettle(image);
+    expect(await _look(tester), isNot(named));
+    expect(tester.binding.hasScheduledFrame, isFalse);
   });
 
   testWidgets('de jour, de nuit, et selon le thème', (tester) async {

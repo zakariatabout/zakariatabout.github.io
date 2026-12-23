@@ -306,7 +306,7 @@ class ParkResponsiveMapPanelState extends State<ParkResponsiveMapPanel>
             child: SafeArea(
               minimum: const EdgeInsets.all(ParkRadarSpacing.lg),
               child: SizedBox(
-                width: ParkRadarBreakpoints.panelMaxWidth,
+                width: ParkRadarBreakpoints.panelWidth(size.width),
                 child: ParkMapPanelSurface(
                   key: widget.sheetKey,
                   placement: ParkMapPanelPlacement.side,

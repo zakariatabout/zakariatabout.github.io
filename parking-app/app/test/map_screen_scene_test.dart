@@ -25,6 +25,7 @@ import 'package:parking_app/services/routing_service.dart';
 import 'package:parking_app/services/saved_places_store.dart';
 import 'package:parking_app/widgets/park_compass_needle.dart';
 import 'package:parking_app/widgets/park_nav_banner.dart';
+import 'package:parking_app/widgets/park_speedometer.dart';
 import 'package:parking_app/widgets/widgets.dart';
 
 import 'support/city.dart';
@@ -39,12 +40,13 @@ const _phone = Size(390, 844);
 class _Gps implements LocationService {
   final _samples = StreamController<LocationSample>.broadcast();
   LatLng position = _destination;
+  double accuracy = 5;
 
   LocationSample _sample({double speed = 0, double heading = 0}) =>
       LocationSample(
         position: position,
         timestamp: DateTime.now(),
-        accuracyMeters: 5,
+        accuracyMeters: accuracy,
         speedMetersPerSecond: speed,
         headingDegrees: heading,
       );
@@ -361,10 +363,15 @@ void main() {
 
     /// Part vers le parking, depuis la destination.
     Future<void> start(WidgetTester tester, _World world) async {
-      await tester.tap(find.byKey(const Key('lens-garages')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Aller au parking Bastille'));
-      await tester.pumpAndSettle();
+      for (final button in [
+        find.byKey(const Key('lens-garages')),
+        find.text('Aller au parking Bastille'),
+      ]) {
+        await tester.ensureVisible(button);
+        await tester.pump();
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+      }
     }
 
     testWidgets('la caméra suit la voiture jusqu’au parking', (tester) async {
@@ -496,6 +503,52 @@ void main() {
           isTrue,
           reason: '$size',
         );
+      }
+      await world.close(tester);
+    });
+
+    testWidgets('petit téléphone couché : la rue se lit, la voiture aussi', (
+      tester,
+    ) async {
+      const small = Size(667, 375);
+      final world = _World();
+      await world.show(tester, size: small);
+      await start(tester, world);
+      world.gps.moveTo(onRoute(0.3));
+      await tester.pumpAndSettle();
+
+      final car = world.scene.frameFor(reach: 620).car!;
+      final place = Projection(
+        world.scene.camera,
+        small,
+      ).toScreen(car.x, car.y)!;
+      final sheet = tester.getRect(find.byType(ParkMapPanelSurface));
+      final button = tester.getRect(find.byTooltip('Voir tout l’itinéraire'));
+      expect(place.dx - button.right, greaterThan(40));
+      expect(sheet.left - place.dx, greaterThan(40));
+      expect(
+        tester.getSize(find.byType(ParkNavBanner)).width,
+        greaterThan(270),
+      );
+      await world.close(tester);
+    });
+
+    testWidgets('téléphone couché : l’avis du GPS ne couvre aucun bouton', (
+      tester,
+    ) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final world = _World()..gps.accuracy = 90;
+      await world.show(tester, size: const Size(844, 390));
+      await start(tester, world);
+
+      final notice = tester.getRect(find.textContaining('GPS imprécis'));
+      for (final finder in [
+        find.byTooltip('Voir tout l’itinéraire'),
+        find.byType(ParkSpeedometer),
+      ]) {
+        final button = tester.getRect(finder);
+        expect(button.top, greaterThan(notice.bottom + 6), reason: '$finder');
       }
       await world.close(tester);
     });
@@ -675,6 +728,15 @@ void main() {
     expect(text.left, greaterThan(buttons.right));
     expect(undo.right, lessThan(panel.left));
     expect(undo.right - text.left, greaterThan(180), reason: 'assez large');
+    await world.close(tester);
+  });
+
+  testWidgets('petit téléphone couché : libérer sa place reste à portée', (
+    tester,
+  ) async {
+    final world = _World(parked: const LatLng(48.8540, 2.3560));
+    await world.show(tester, size: const Size(667, 375));
+    expect(find.text('Je libère ma place').hitTestable(), findsOneWidget);
     await world.close(tester);
   });
 

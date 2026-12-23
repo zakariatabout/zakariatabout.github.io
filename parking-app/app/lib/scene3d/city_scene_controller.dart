@@ -253,6 +253,9 @@ class CitySceneController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// L'interface posée sur la ville a bougé : la scène la mesure à nouveau.
+  void refresh() => notifyListeners();
+
   /// Rend la main à la carte à plat ; la vue la rejoint en douceur.
   void release() {
     if (!leads) return;

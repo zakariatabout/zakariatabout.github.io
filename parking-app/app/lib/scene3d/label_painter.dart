@@ -14,7 +14,8 @@ class LabelPainter {
 
   final SceneBrush _brush;
 
-  static const _choosePeriod = 0.2;
+  /// Délai entre deux choix, en secondes.
+  static const choosePeriod = 0.2;
   static const _fadeSeconds = 0.28;
   static const _margin = 7.0;
   static const _mostTexts = 160;
@@ -45,7 +46,7 @@ class LabelPainter {
     }
     final elapsed = (frame.seconds - _paintedAt).clamp(0.0, 0.1);
     _paintedAt = frame.seconds;
-    if (frame.seconds - _chosenAt >= _choosePeriod ||
+    if (frame.seconds - _chosenAt >= choosePeriod ||
         frame.seconds < _chosenAt) {
       _chosenAt = frame.seconds;
       _choose();

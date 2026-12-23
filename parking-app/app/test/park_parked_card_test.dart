@@ -18,7 +18,8 @@ const _zone1 = StreetParkingTariff(
 
 Widget _host(Widget child) => MaterialApp(
   theme: ParkRadarTheme.light,
-  home: Scaffold(body: SingleChildScrollView(child: child)),
+  // La fiche défile d'elle-même, son bouton reste en bas.
+  home: Scaffold(body: child),
 );
 
 void main() {

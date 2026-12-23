@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 /// Une paire de couleurs sémantiques utilisable pour un badge, une bannière
@@ -552,6 +554,11 @@ abstract final class ParkRadarBreakpoints {
     return size.width >= sidePanel ||
         (size.width >= phone && size.width > size.height * 1.25);
   }
+
+  /// Largeur de la fiche latérale : jamais plus de la moitié de l'écran, le
+  /// reste est à la carte et au nom de la rue où tourner.
+  static double panelWidth(double screenWidth) =>
+      math.min(panelMaxWidth, screenWidth / 2);
 
   /// Texte agrandi par l'utilisateur au point que deux éléments ne tiennent
   /// plus côte à côte sur un téléphone.
