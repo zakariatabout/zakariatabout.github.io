@@ -17,12 +17,13 @@ ParkingGarage _garage(
   double meters = 200,
   LiveOccupancy? live,
   String? hours,
+  bool isPublic = true,
   bool isSubscribersOnly = false,
 }) => ParkingGarage(
   id: name,
   name: name,
   position: LatLng(around.latitude + meters / 111195, around.longitude),
-  isPublic: true,
+  isPublic: isPublic,
   live: live,
   hoursLabel: hours,
   isSubscribersOnly: isSubscribersOnly,
@@ -84,6 +85,67 @@ void main() {
       isIn(['Pas de tour à conseiller ici', 'Règles de rue inconnues ici']),
     );
   });
+
+  test(
+    'un parking d’accès inconnu se propose, il ne se conseille pas',
+    () async {
+      Future<ParkingMapState> around(List<ParkingGarage> garages) async {
+        final map = recordedCity(
+          recordedArea('tokyo', tokyo),
+          insights: (_) async => CityInsights(garages: garages),
+        );
+        addTearDown(map.dispose);
+        await map.selectDestination(at('Shibuya, Tokyo', tokyo));
+        return map.state;
+      }
+
+      final unsure = _garage('Barrière ?', tokyo, meters: 120, isPublic: false);
+      // Rien de sûr à pied d'ici : on mène à l'adresse.
+      for (final garages in [
+        [unsure],
+        [unsure, _garage('Trop loin', tokyo, meters: 700)],
+      ]) {
+        final view = _view(await around(garages));
+        expect(view.lens, PlaceLens.street);
+        expect(view.targetGarage, isNull);
+        // L'onglet, lui, le montre toujours, et l'on peut y aller.
+        expect(view.bestGarage!.garage.name, 'Barrière ?');
+        final chosen = _view(await around(garages), lens: PlaceLens.garages);
+        expect(chosen.targetGarage!.garage.name, 'Barrière ?');
+      }
+
+      // Ouvert à tous, un peu plus loin : la liste et le bouton commencent par
+      // lui.
+      final view = _view(
+        await around([unsure, _garage('Ouvert à tous', tokyo, meters: 480)]),
+      );
+      expect(view.lens, PlaceLens.garages);
+      expect(view.targetGarage!.garage.name, 'Ouvert à tous');
+      expect(
+        [for (final garage in view.garages) garage.garage.name],
+        ['Ouvert à tous', 'Barrière ?'],
+      );
+      expect(view.subtitle, startsWith('Dès 120 m'));
+    },
+  );
+
+  test(
+    'déjà sur place, un parking d’accès inconnu vaut mieux que rien',
+    () async {
+      final map = recordedCity(
+        recordedArea('tokyo', tokyo),
+        insights: (_) async => CityInsights(
+          garages: [_garage('Barrière ?', tokyo, meters: 120, isPublic: false)],
+        ),
+      );
+      addTearDown(map.dispose);
+      map.updateUserPosition(tokyo);
+      await map.selectDestination(at('Autour de moi', tokyo));
+      final view = _view(map.state);
+      expect(view.lens, PlaceLens.garages);
+      expect(view.targetGarage!.garage.name, 'Barrière ?');
+    },
+  );
 
   test('New York : la part renseignée est dite, jamais 0 %', () async {
     final map = recordedCity(recordedArea('new_york', newYork));

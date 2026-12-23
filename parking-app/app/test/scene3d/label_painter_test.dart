@@ -25,10 +25,15 @@ const _camera = SceneCamera(
 );
 
 /// Dessine [frame] et rend l'emplacement de chaque nom écrit.
-List<Rect> _labelsOf(SceneRenderer renderer, SceneFrame frame) {
+List<Rect> _labelsOf(SceneRenderer renderer, SceneFrame frame) => [
+  for (final (box, _) in _textsOf(renderer, frame)) box,
+];
+
+/// Dessine [frame] et rend chaque nom écrit, avec son emplacement.
+List<(Rect, ui.Paragraph)> _textsOf(SceneRenderer renderer, SceneFrame frame) {
   final canvas = TestRecordingCanvas();
   renderer.paint(canvas, _size, frame);
-  final boxes = <Rect>[];
+  final boxes = <(Rect, ui.Paragraph)>[];
   final saved = <(Offset, double)>[];
   var origin = Offset.zero;
   var scale = 1.0;
@@ -46,7 +51,13 @@ List<Rect> _labelsOf(SceneRenderer renderer, SceneFrame frame) {
       case #drawParagraph:
         final text = arguments[0] as ui.Paragraph;
         final corner = origin + (arguments[1] as Offset) * scale;
-        boxes.add(corner & Size(text.longestLine, text.height) * scale);
+        // Centré, le texte commence en retrait dans son paragraphe.
+        final inset = (text.width - text.longestLine) / 2;
+        boxes.add((
+          (corner + Offset(inset, 0) * scale) &
+              Size(text.longestLine, text.height) * scale,
+          text,
+        ));
       default:
     }
   }
@@ -72,11 +83,14 @@ void main() {
     SceneCamera camera = _camera,
     List<Rect> obstacles = const [],
     SceneRoute? route,
+    List<CityTile>? tiles,
   }) => SceneFrame(
     camera: camera,
     palette: ScenePalette.day,
     sun: const SunPosition(40, 200),
-    tiles: [(tile: city, appearedAt: -10)],
+    tiles: [
+      for (final tile in tiles ?? [city]) (tile: tile, appearedAt: -10),
+    ],
     seconds: seconds,
     visible: _visible,
     obstacles: obstacles,
@@ -92,6 +106,34 @@ void main() {
       expect(label.right, lessThan(_size.width));
       for (final other in labels.skip(index + 1)) {
         expect(label.overlaps(other), isFalse);
+      }
+    }
+  });
+
+  test('un nom long tient sur deux lignes, entier et centré', () async {
+    final city = await buildCityTile(
+      CityTileSource(
+        bytes: gridCity(street: 'Bd Al Massira'),
+        west: 0,
+        north: 0,
+        meters: 1600,
+      ),
+    );
+    final labels = _textsOf(renderer, frame(1, tiles: [city]));
+    final long = [
+      for (final (box, text) in labels)
+        if (text.numberOfLines > 1) (box, text),
+    ];
+    expect(long, isNotEmpty);
+    for (final (_, text) in long) {
+      expect(text.numberOfLines, 2);
+      expect(text.didExceedMaxLines, isFalse);
+      // Deux lignes de longueurs voisines, plus étroites que le nom d'un trait.
+      expect(text.longestLine, lessThan(130));
+    }
+    for (final (index, (box, _)) in labels.indexed) {
+      for (final (other, _) in labels.skip(index + 1)) {
+        expect(box.overlaps(other), isFalse);
       }
     }
   });

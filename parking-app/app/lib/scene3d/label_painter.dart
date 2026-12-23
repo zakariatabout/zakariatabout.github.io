@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/painting.dart';
@@ -19,6 +20,9 @@ class LabelPainter {
   static const _fadeSeconds = 0.28;
   static const _margin = 7.0;
   static const _mostTexts = 160;
+
+  /// Au-delà, un nom passe sur deux lignes.
+  static const _lineWidth = 190.0;
 
   /// Places essayées à chaque choix : les suivantes sont loin de tout.
   static const _mostTried = 120;
@@ -204,12 +208,15 @@ class LabelPainter {
       fontFamily: _brush.frame.fontFamily,
       height: 1.1,
     );
+    final text = _balanced(name, style);
     TextPainter layout(TextStyle style) => TextPainter(
-      text: TextSpan(text: name, style: style),
+      text: TextSpan(text: text, style: style),
       textDirection: TextDirection.ltr,
-      maxLines: 1,
+      textAlign: TextAlign.center,
+      textWidthBasis: TextWidthBasis.longestLine,
+      maxLines: 2,
       ellipsis: '…',
-    )..layout(maxWidth: 190);
+    )..layout(maxWidth: _lineWidth);
     return _texts[name] = _LabelText(
       halo: layout(
         style.copyWith(
@@ -222,6 +229,30 @@ class LabelPainter {
       ),
       fill: layout(style.copyWith(color: _brush.palette.label)),
     );
+  }
+
+  /// [name], coupé en deux lignes de longueurs voisines s'il est trop long pour
+  /// une seule : tronqué, il ne se reconnaîtrait pas sur la plaque.
+  static String _balanced(String name, TextStyle style) {
+    final line = TextPainter(
+      text: TextSpan(text: name, style: style),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+    )..layout();
+    var result = name;
+    if (line.width > _lineWidth) {
+      double at(int offset) =>
+          line.getOffsetForCaret(TextPosition(offset: offset), Rect.zero).dx;
+      var shortest = double.infinity;
+      for (final space in ' '.allMatches(name)) {
+        final longest = math.max(at(space.start), line.width - at(space.end));
+        if (longest >= shortest) continue;
+        shortest = longest;
+        result = name.replaceRange(space.start, space.end, '\n');
+      }
+    }
+    line.dispose();
+    return result;
   }
 
   void dispose() => _texts.clear();

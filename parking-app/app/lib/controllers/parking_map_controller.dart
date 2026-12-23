@@ -540,6 +540,7 @@ class ParkingMapController extends ChangeNotifier {
     _communityTimer?.cancel();
     _emit(
       ParkingMapState(
+        userPosition: _state.userPosition,
         parkedPosition: _state.parkedPosition,
         parkedAt: _state.parkedAt,
       ),
@@ -590,6 +591,7 @@ class ParkingMapController extends ChangeNotifier {
         plannedArrival: planned == null
             ? null
             : place.nextHour(_clock(), planned.hour),
+        userPosition: _state.userPosition,
         parkedPosition: _state.parkedPosition,
         parkedAt: _state.parkedAt,
         insightsStatus: _fetchInsights != null

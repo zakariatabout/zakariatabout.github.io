@@ -214,8 +214,9 @@ class _Message {
 }
 
 /// Une rue tous les 100 m dans les deux sens, un immeuble dans chaque pâté de
-/// maisons, un parc et un bassin : la même ville partout.
-Uint8List gridCity() {
+/// maisons, un parc et un bassin : la même ville partout. [street] nomme les
+/// rues est-ouest.
+Uint8List gridCity({String street = 'Rue'}) {
   final draft = TileDraft();
   for (var at = 50.0; at < 1600; at += 100) {
     final kind = at % 400 == 50 ? 'primary' : 'minor';
@@ -223,7 +224,7 @@ Uint8List gridCity() {
     draft
       ..road([(0, at), (1600, at)], kind: kind)
       ..road([(at, 0), (at, 1600)])
-      ..name([(0, at), (1600, at)], {'class': kind, 'name': 'Rue $rank'})
+      ..name([(0, at), (1600, at)], {'class': kind, 'name': '$street $rank'})
       ..name(
         [(at, 0), (at, 1600)],
         {'name': '通り $rank', 'name:latin': 'Dori $rank'},

@@ -1713,8 +1713,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         view.arePlacesLoading) {
       return;
     } else {
-      // Aucune rue à conseiller : le parking le plus utile, sinon l'adresse.
-      final garage = view.bestGarage?.garage;
+      // Aucune rue à conseiller : là où mènerait le bouton de la fiche.
+      final garage = view.targetGarage?.garage;
       leave = () => _startDirectGuidance(
         garage?.position ?? departure.destination,
         garage?.name ??
@@ -3896,13 +3896,15 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final insights = state.insights;
     if (origin == null || insights == null) return null;
     final now = DateTime.now();
-    final nearest = garageOptions(
+    final garages = garageOptions(
       insights,
       origin,
       now: now,
       wall: state.place?.localTime(now),
       moto: _tariffVehicle == TariffVehicle.motorbike,
-    ).firstOrNull;
+    );
+    final nearest =
+        advisedGarage(garages, withinMeters: 1000) ?? garages.firstOrNull;
     return nearest != null && nearest.isUsable ? nearest.garage : null;
   }
 

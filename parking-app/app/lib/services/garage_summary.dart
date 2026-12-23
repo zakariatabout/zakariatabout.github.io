@@ -176,6 +176,23 @@ List<GarageSummary> garageOptions(
       ),
 ]..sort(GarageSummary._compare);
 
+/// Parking à conseiller d'office parmi [garages], triés du plus utile au moins
+/// utile : la source le dit ouvert à tous, et l'on en revient à pied.
+///
+/// Un accès inconnu se propose, il ne se conseille pas : mieux vaut mener à
+/// l'adresse que devant une barrière.
+GarageSummary? advisedGarage(
+  List<GarageSummary> garages, {
+  double withinMeters = 500,
+}) => garages
+    .where(
+      (summary) =>
+          summary.isUsable &&
+          summary.garage.isPublic &&
+          summary.distanceMeters <= withinMeters,
+    )
+    .firstOrNull;
+
 /// Prix de [garage] en deux mots (« 4,80 €/h », « Payant ») ; null s'il est
 /// inconnu.
 String? garagePriceLabel(ParkingGarage garage, {bool moto = false}) {
@@ -228,5 +245,8 @@ String goToGarageLabel(ParkingGarage garage) {
 /// [goToGarageLabel] pour un bouton, où un nom interminable serait coupé.
 String goToGarageButton(ParkingGarage garage) {
   final label = goToGarageLabel(garage);
-  return label.length <= 32 ? label : 'Aller au parking conseillé';
+  if (label.length <= 32) return label;
+  return garage.isPublic
+      ? 'Aller au parking conseillé'
+      : 'Aller au parking voisin';
 }

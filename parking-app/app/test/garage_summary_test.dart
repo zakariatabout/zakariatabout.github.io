@@ -268,6 +268,16 @@ void main() {
         button('Multistorey car park Oxford Street West · Bryanston Street'),
         'Aller au parking conseillé',
       );
+      // Un accès inconnu ne se conseille pas.
+      expect(
+        goToGarageButton(
+          _garage(
+            name: 'Parking · Rue Abou Al Mouataz Al Falaki',
+            isPublic: false,
+          ),
+        ),
+        'Aller au parking voisin',
+      );
     },
   );
 

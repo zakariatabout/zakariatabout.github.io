@@ -1358,6 +1358,56 @@ void main() {
     await _dispose(tester, controller);
   });
 
+  for (final (isPublic, target) in [
+    (true, _garagePosition),
+    (false, _destination),
+  ]) {
+    testWidgets('aucune rue connue : le départ mène '
+        '${isPublic ? 'au parking ouvert à tous' : 'à l’adresse, pas à une '
+                  'barrière'}', (tester) async {
+      final controller = await _readyController(
+        selectDestination: false,
+        fetchSpots: (_) async => const [],
+        fetchInsights: (_) async => CityInsights(
+          garages: [
+            ParkingGarage(
+              id: 'g1',
+              name: 'Parking Bastille',
+              position: _garagePosition,
+              isPublic: isPublic,
+              source: GarageSource.openStreetMap,
+            ),
+          ],
+        ),
+      );
+      await _pump(
+        tester,
+        controller: controller,
+        store: _MemoryStore(),
+        location: _FixedLocation(),
+        savedPlacesStore: InMemorySavedPlacesStore(
+          SavedPlaces.empty.withHome(
+            SavedPlace.fromAddress(
+              displayName: '12 Rue Oberkampf 75011 Paris',
+              position: _destination,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Partir vers le domicile'));
+      for (var frame = 0; frame < 8; frame++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(controller.state.phase, ParkingMapPhase.guiding);
+      expect(controller.state.directTarget, target);
+
+      await tester.tap(find.byTooltip('Arrêter le guidage'));
+      await tester.pump();
+      await _dispose(tester, controller);
+    });
+  }
+
   testWidgets('départ demandé trop vite : on peut y renoncer', (tester) async {
     final controller = await _readyController(
       selectDestination: false,

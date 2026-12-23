@@ -468,9 +468,9 @@ class _ParkDestinationPanelState extends State<ParkDestinationPanel> {
         'Y aller',
         _state.canStartGuidance ? widget.onStart : null,
       ),
-      PlaceLens.garages when _view.bestGarage != null => (
-        goToGarageButton(_view.bestGarage!.garage),
-        () => widget.onGoToGarage(_view.bestGarage!),
+      PlaceLens.garages when _view.targetGarage != null => (
+        goToGarageButton(_view.targetGarage!.garage),
+        () => widget.onGoToGarage(_view.targetGarage!),
       ),
       PlaceLens.charging when _view.bestStation != null => (
         'Aller à la borne la plus proche',
