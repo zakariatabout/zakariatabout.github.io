@@ -1,12 +1,13 @@
+import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:latlong2/latlong.dart';
-import 'package:timezone/data/latest_10y.dart' as timezone_data;
 import 'package:timezone/timezone.dart' as timezone;
 
 import '../models/parking_spot.dart';
 import 'paris_parking_service.dart';
+import 'time_zone_data.dart';
 import 'world_city_zones.dart';
 
 /// Contexte d'un lieu : son heure civile et la source de ses règles de rue.
@@ -163,7 +164,9 @@ bool _initialized = false;
 
 timezone.Location _location(String zone) {
   if (!_initialized) {
-    timezone_data.initializeTimeZones();
+    // Celles du paquet datent de 2025 : le Maroc et l'ouest du Canada ont
+    // changé d'heure légale depuis.
+    timezone.initializeDatabase(base64Decode(timeZoneData));
     _initialized = true;
   }
   return timezone.getLocation(zone);

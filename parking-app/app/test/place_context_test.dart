@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:parking_app/models/parking_spot.dart';
@@ -18,6 +20,14 @@ const _cities = <String, (double, double, int, int)>{
   'Kiev': (50.4501, 30.5234, 120, 180),
   'Istanbul': (41.0082, 28.9784, 180, 180),
   'Moscou': (55.7558, 37.6173, 180, 180),
+  // Leur heure légale a changé en 2026.
+  'Casablanca': (33.5731, -7.5898, 0, 0),
+  'Rabat': (34.0209, -6.8416, 0, 0),
+  'Vancouver': (49.2827, -123.1207, -420, -420),
+  'Calgary': (51.0447, -114.0719, -360, -360),
+  'Winnipeg': (49.8951, -97.1384, -300, -300),
+  // À quelques kilomètres d'une frontière horaire.
+  'Firozpur': (30.9612, 74.6092, 330, 330),
   'Alger': (36.7538, 3.0588, 60, 60),
   'Tunis': (36.8065, 10.1815, 60, 60),
   'Le Caire': (30.0444, 31.2357, 120, 180),
@@ -57,7 +67,7 @@ const _cities = <String, (double, double, int, int)>{
 };
 
 void main() {
-  test('heure civile de cinquante grandes villes, hiver et été', () {
+  test('heure civile des grandes villes, hiver et été', () {
     final winter = DateTime.utc(2027, 1, 15, 12);
     final summer = DateTime.utc(2027, 7, 15, 12);
     for (final MapEntry(key: name, value: city) in _cities.entries) {
@@ -73,6 +83,27 @@ void main() {
         place.localTime(summer)!.timeZoneOffset.inMinutes,
         july,
         reason: '$name en juillet',
+      );
+    }
+  });
+
+  test('chaque fuseau nommé dans le code a ses heures légales', () {
+    final names = RegExp(
+      "'((?:Africa|America|Asia|Atlantic|Australia|Europe|Indian|Pacific)"
+      "/[A-Za-z_/-]+)'",
+    );
+    final named = {
+      for (final file in Directory('lib').listSync(recursive: true))
+        if (file is File && file.path.endsWith('.dart'))
+          for (final match in names.allMatches(file.readAsStringSync()))
+            match[1]!,
+    };
+    expect(named, containsAll(['Asia/Hong_Kong', 'America/Los_Angeles']));
+    for (final zone in named) {
+      expect(
+        () => atZone(DateTime.utc(2027), zone),
+        returnsNormally,
+        reason: zone,
       );
     }
   });

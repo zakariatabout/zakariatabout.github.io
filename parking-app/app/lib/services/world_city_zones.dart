@@ -1,10 +1,11 @@
 // Données générées : ne pas modifier à la main.
 //
-// Fuseau horaire des villes d'au moins 150 000 habitants (positions :
-// © contributeurs OpenStreetMap, ODbL). Chaque fuseau a été contrôlé contre
-// le pays de la ville et la table IANA zone.tab, puis ramené à un nom présent
-// dans la base `latest_10y` du paquet timezone (liens IANA : Kinshasa →
-// Lagos, Amsterdam → Bruxelles…). Positions en centièmes de degré.
+// Fuseau horaire des villes d'au moins 150 000 habitants, et de Firozpur et
+// Manpo, au ras d'une frontière horaire (positions : © contributeurs
+// OpenStreetMap, ODbL). Chaque fuseau a été contrôlé contre
+// le pays de la ville et la table IANA zone.tab, puis ramené à son fuseau
+// principal (liens IANA : Kinshasa → Lagos, Amsterdam → Bruxelles…). Positions
+// en centièmes de degré.
 library;
 
 /// Villes de référence par fuseau : « lat,lon lat,lon … » en 1/100 de degré.
@@ -366,7 +367,7 @@ const Map<String, String> worldCityZones = {
       '2646,8728 2768,8443 2768,8532 2770,8347 2771,8532 2806,8163 '
       '2821,8399',
   'Asia/Kolkata':
-      '818,7743 849,7695 945,7780 949,7633 993,7811 997,7624 998,7627 '
+      '3096,7461 818,7743 849,7695 945,7780 949,7633 993,7811 997,7624 998,7627 '
       '1037,7797 1053,7621 1079,7914 1081,7869 1100,7696 1110,7735 '
       '1125,7578 1133,7773 1166,7816 1176,7976 1231,7666 1284,7971 '
       '1287,7484 1291,7913 1292,8012 1298,7759 1308,8028 1322,7910 '
@@ -438,7 +439,7 @@ const Map<String, String> worldCityZones = {
   'Asia/Oral': '5120,5137',
   'Asia/Pontianak': '-221,11392 -2,10934 91,10899',
   'Asia/Pyongyang':
-      '3797,12655 3804,12571 3851,12576 3874,12541 3902,12575 3917,12743 '
+      '4115,12629 3797,12655 3804,12571 3851,12576 3874,12541 3902,12575 3917,12743 '
       '3925,12587 3962,12566 3969,12521 3970,12589 3977,12631 3992,12754 '
       '3998,12525 4003,12819 4009,12440 4017,12628 4046,12890 4067,12920 '
       '4097,12659 4140,12818 4179,12980 4225,13031 4243,12975',
