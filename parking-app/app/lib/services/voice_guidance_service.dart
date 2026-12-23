@@ -130,11 +130,6 @@ class VoiceGuidanceService {
     double speedMetersPerSecond = 0,
   }) async {
     final departing = _departing;
-    if (_muted) {
-      _departing = false;
-      return;
-    }
-
     final meters = snapshot.distanceToNextManeuverMeters;
     _latest = (meters: meters, speed: speedMetersPerSecond, nextStep: nextStep);
     // Un itinéraire recalculé a ses propres étapes, même au même rang.
@@ -143,6 +138,11 @@ class VoiceGuidanceService {
       _stretchDue = departing || _step != null;
       _step = step;
       _said = null;
+    }
+    // Muette, elle suit quand même : rallumée, elle sait où l'on en est.
+    if (_muted) {
+      _departing = false;
+      return;
     }
 
     final stage = _stageAt(meters, speedMetersPerSecond);

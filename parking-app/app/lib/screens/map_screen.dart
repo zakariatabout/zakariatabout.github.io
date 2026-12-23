@@ -4671,6 +4671,10 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     Haptics.selection();
     // Le choix est mémorisé : couper la voix vaut pour les trajets suivants.
     _applySettings(_settings.copyWith(voiceMuted: !_voiceMuted));
+    if (_voiceMuted) return;
+    // Rallumée, elle le fait entendre : elle dit la manœuvre en cours.
+    _voiceGuidance.engine.prepare();
+    unawaited(_voiceGuidance.repeat());
   }
 
   /// Heure d'arrivée estimée (« 18 h 42 ») à partir de la durée restante.

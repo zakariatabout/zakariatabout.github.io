@@ -369,6 +369,20 @@ void main() {
       expect(engine.spoken, hasLength(4));
     });
 
+    test(
+      'voix coupée au départ puis rallumée : elle sait où l’on en est',
+      () async {
+        final turn = step('Tournez à droite');
+        voice.muted = true;
+        voice.startTrip();
+        await voice.onProgress(snapshot(210), turn);
+        voice.muted = false;
+        await voice.repeat();
+        await voice.onProgress(snapshot(205), turn);
+        expect(engine.spoken, ['Dans 200 mètres, tournez à droite']);
+      },
+    );
+
     test('ne dit rien le son coupé, ni une fois arrivé', () async {
       final turn = step('Tournez à droite');
       await voice.onProgress(snapshot(600), turn);
