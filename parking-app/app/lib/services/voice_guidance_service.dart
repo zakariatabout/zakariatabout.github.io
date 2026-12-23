@@ -189,13 +189,15 @@ class VoiceGuidanceService {
     String streetName, {
     required int index,
     required int total,
+    bool isExploration = false,
   }) {
     if (!_announcedZones.add(index)) return Future.value();
     final rank = total > 1 ? 'Étape ${index + 1} sur $total. ' : '';
     final name = hasForeignScript(streetName) ? '' : '$streetName. ';
     return _notify(
       _Notice.searchZone,
-      '$rank${name}Roulez doucement et cherchez une place.',
+      '$rank${name}Roulez doucement et '
+      '${isExploration ? 'lisez bien les panneaux' : 'cherchez une place'}.',
     );
   }
 

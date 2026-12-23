@@ -29,7 +29,8 @@ Color streetColor(StreetOption street, ParkRadarColors colors) {
   if ((street.vacantPlaces ?? 0) > 0) return colors.availabilityHigh;
   return switch (street.status) {
     final status? => curbSpotColor(CurbSpotKind.unknown, status.access, colors),
-    null => street.step == null ? colors.neutral.foreground : colors.brand,
+    // Règle inconnue : aucune des couleurs qui en annoncent une.
+    null => colors.neutral.foreground,
   };
 }
 

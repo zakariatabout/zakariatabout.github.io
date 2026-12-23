@@ -321,6 +321,18 @@ void main() {
     ]);
   });
 
+  test('rue à explorer : la voix fait lire les panneaux', () async {
+    await voice.announceSearchZone(
+      'Rue A',
+      index: 0,
+      total: 3,
+      isExploration: true,
+    );
+    expect(engine.spoken, [
+      'Étape 1 sur 3. Rue A. Roulez doucement et lisez bien les panneaux.',
+    ]);
+  });
+
   group('répéter', () {
     test('redit la manœuvre avec la distance du moment', () async {
       final turn = step('Tournez à droite sur Rue Oberkampf');

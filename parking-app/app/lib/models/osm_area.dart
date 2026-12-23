@@ -77,12 +77,26 @@ class OsmArea {
     'layby',
   };
 
+  /// Rues ouvertes à tous : on ne conseille ni ne cherche dans une rue privée.
   Iterable<OsmFeature> get streets => features.where(
     (feature) =>
         !feature.isArea &&
         feature.lines.first.length > 1 &&
-        streetTypes.contains(feature.tags['highway']),
+        streetTypes.contains(feature.tags['highway']) &&
+        _isOpenToDrivers(feature.tags),
   );
+
+  /// Du plus précis au plus général : le premier renseigné l'emporte.
+  static bool _isOpenToDrivers(Map<String, String> tags) {
+    final access =
+        tags['motorcar'] ??
+        tags['motor_vehicle'] ??
+        tags['vehicle'] ??
+        tags['access'];
+    return access == null || _openAccess.contains(access);
+  }
+
+  static const _openAccess = {'yes', 'permissive', 'designated', 'public'};
 
   /// Nom de la rue la plus proche de [point], pour situer un lieu sans nom ;
   /// null si aucune rue nommée de la zone n'est à moins de [withinMeters].

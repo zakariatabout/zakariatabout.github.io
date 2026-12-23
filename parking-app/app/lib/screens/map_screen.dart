@@ -1219,7 +1219,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final view = _viewFor(state);
     final places = _nearby(destination, _places(view).take(4));
     final tour = [
-      if (view.advice == StreetAdvice.loop)
+      if (view.advice.hasTour)
         for (final scored in state.loop!.orderedSegments) scored.segment,
     ];
     final advised = view.lens != PlaceLens.street
@@ -1468,6 +1468,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         prettyStreetName(loop.orderedSegments[_tour.index].segment.name),
         index: _tour.index,
         total: loop.orderedSegments.length,
+        isExploration: loop.isExploration,
       ),
     );
   }
@@ -1486,6 +1487,9 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       _voiceGuidance.announceArrival(
         state.isDirectGuidance
             ? 'Vous êtes arrivé${label == null ? '' : ' : $label'}$side.'
+            : state.loop?.isExploration ?? false
+            ? 'Fin du tour. Si rien ne convient, relancez un tour ou '
+                  'choisissez un parking.'
             : 'Fin du tour. Si vous n’avez pas trouvé de place, '
                   'relancez un tour ou choisissez un parking couvert.',
       ),
@@ -1508,7 +1512,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     if (_tour.index >= zones.length) return null;
     final name = prettyStreetName(zones[_tour.index].segment.name);
     return _tour.isSearching
-        ? 'Cherchez ici · $name'
+        ? '${loop.isExploration ? 'Lisez les panneaux' : 'Cherchez ici'}'
+              ' · $name'
         : 'Étape ${_tour.index + 1}/${zones.length} · $name';
   }
 
@@ -1837,9 +1842,12 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final view = _viewFor(state);
     final from = departure.origin;
     final Future<void> Function() leave;
-    if (view.advice == StreetAdvice.loop) {
+    if (view.advice.hasTour && view.lens == PlaceLens.street) {
       final isSettled = departure.isKnown || departure.isPressing;
-      if (!isSettled || !state.canStartGuidance) return;
+      // Un parking encore attendu passerait devant des rues inconnues.
+      final mayChange =
+          view.advice == StreetAdvice.exploring && view.arePlacesLoading;
+      if (!isSettled || mayChange || !state.canStartGuidance) return;
       leave = () => _startGuidance(from: from);
     } else if (!departure.isKnown ||
         view.advice == StreetAdvice.loading ||
@@ -3557,7 +3565,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   }) {
     // Vers un parking précis, le tour de rues n'a plus rien à dire.
     final showsTour =
-        view.advice == StreetAdvice.loop &&
+        view.advice.hasTour &&
         !state.isDirectGuidance &&
         (mode == _MapLayerMode.route ||
             (mode == _MapLayerMode.overview && view.lens == PlaceLens.street));
@@ -5286,7 +5294,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     } else if (_searchedStreet(state) case final street?) {
       // Ce qu'il faut savoir avant de s'arrêter dans cette rue.
       caption = [
-        ?street.status?.headline,
+        ?street.ruleLabel,
         '${walkMinutes(street.distanceMeters)} min à pied',
       ].join(' · ');
     }

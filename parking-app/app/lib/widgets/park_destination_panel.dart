@@ -216,15 +216,13 @@ class _ParkDestinationPanelState extends State<ParkDestinationPanel> {
         Padding(
           padding: const EdgeInsets.only(top: ParkRadarSpacing.xs),
           child: Text(
-            advice == StreetAdvice.loop
-                ? _tourLabel
-                : 'Rues connues où se garer',
+            advice.hasTour ? _tourLabel : 'Rues connues où se garer',
             style: Theme.of(context).textTheme.labelLarge,
           ),
         ),
       ..._rows(
         streets.length,
-        more: advice == StreetAdvice.loop
+        more: advice.hasTour
             ? 'Voir tout le tour'
             : 'Voir les ${streets.length} rues',
         row: (index) => ParkStreetRow(
@@ -235,7 +233,8 @@ class _ParkDestinationPanelState extends State<ParkDestinationPanel> {
               : () => widget.onOpenStreet(streets[index]),
         ),
       ),
-      if (_state.curbSpots.isNotEmpty) _SourceNote(_streetSource(streets)),
+      if (advice == StreetAdvice.exploring || _state.curbSpots.isNotEmpty)
+        _SourceNote(_streetSource(streets)),
     ];
   }
 
@@ -246,12 +245,19 @@ class _ParkDestinationPanelState extends State<ParkDestinationPanel> {
         _state.route?.durationSeconds ??
         _state.loop?.tourDuration?.inSeconds.toDouble();
     return [
-      'Tour conseillé',
+      _view.advice == StreetAdvice.exploring
+          ? 'Tour à explorer'
+          : 'Tour conseillé',
       if (seconds != null) '${(seconds / 60).ceil().clamp(1, 999)} min environ',
     ].join(' · ');
   }
 
   String _streetSource(List<StreetOption> streets) {
+    if (_view.advice == StreetAdvice.exploring) {
+      return 'L’app ne sait pas si l’on peut se garer dans ces rues : seul le '
+          'panneau sur place le dit. Rues privées, ponts et tunnels sont '
+          'écartés.';
+    }
     final isOfficial = _state.hasVerifiedLegalCoverage;
     if (_state.isParis) {
       return [
@@ -464,8 +470,8 @@ class _ParkDestinationPanelState extends State<ParkDestinationPanel> {
         'Y aller',
         null,
       ),
-      PlaceLens.street when _view.advice == StreetAdvice.loop => (
-        'Y aller',
+      PlaceLens.street when _view.advice.hasTour => (
+        _view.advice == StreetAdvice.loop ? 'Y aller' : 'Explorer ces rues',
         _state.canStartGuidance ? widget.onStart : null,
       ),
       PlaceLens.garages when _view.targetGarage != null => (
@@ -478,9 +484,8 @@ class _ParkDestinationPanelState extends State<ParkDestinationPanel> {
       ),
       _ => ('Aller à l’adresse', widget.onGoToDestination),
     };
-    final isLoop =
-        _view.lens == PlaceLens.street && _view.advice == StreetAdvice.loop;
-    final canRoute = isLoop && _state.canStartGuidance;
+    final hasTour = _view.lens == PlaceLens.street && _view.advice.hasTour;
+    final canRoute = hasTour && _state.canStartGuidance;
     return Row(
       children: [
         Expanded(
@@ -500,14 +505,23 @@ class _ParkDestinationPanelState extends State<ParkDestinationPanel> {
             icon: const Icon(Icons.refresh),
           ),
         ],
-        if (isLoop) ...[
+        if (hasTour) ...[
+          if (_view.advice == StreetAdvice.exploring) ...[
+            const SizedBox(width: ParkRadarSpacing.xs),
+            IconButton.outlined(
+              onPressed: isBusy ? null : widget.onGoToDestination,
+              tooltip: 'Aller à l’adresse',
+              icon: const Icon(Icons.place_outlined),
+            ),
+          ],
           const SizedBox(width: ParkRadarSpacing.xs),
           IconButton.outlined(
             onPressed: canRoute && !isBusy ? widget.onPreview : null,
             tooltip: 'Prévisualiser la boucle',
             icon: const Icon(Icons.alt_route),
           ),
-          if (widget.onDemo case final onDemo?) ...[
+          if (widget.onDemo case final onDemo?
+              when _view.advice == StreetAdvice.loop) ...[
             const SizedBox(width: ParkRadarSpacing.xs),
             IconButton.outlined(
               onPressed: canRoute && !isBusy ? onDemo : null,

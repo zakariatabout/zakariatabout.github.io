@@ -134,6 +134,10 @@ class OsmCurbParser {
             name: street.name ?? StreetSegment.unnamed,
             highwayType: street.tags['highway']!,
             isOneWay: _isOneWay(street.tags),
+            isBridgeOrTunnel: [
+              'bridge',
+              'tunnel',
+            ].any((key) => (street.tags[key] ?? 'no') != 'no'),
             parkingForbidden:
                 _absent.contains(_presence(street.tags, 'left')) &&
                 _absent.contains(_presence(street.tags, 'right')),

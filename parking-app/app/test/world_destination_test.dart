@@ -63,7 +63,7 @@ void main() {
     }
   });
 
-  test('New York et Tokyo : trop peu renseignés pour un tour', () async {
+  test('New York et Tokyo : trop peu renseignés, à explorer', () async {
     for (final (name, center) in [('new_york', newYork), ('tokyo', tokyo)]) {
       final map = recordedCity(recordedArea(name, center));
       addTearDown(map.dispose);
@@ -71,8 +71,9 @@ void main() {
 
       final state = map.state;
       expect(state.phase, ParkingMapPhase.ready, reason: name);
-      expect(state.loop, isNull, reason: name);
-      expect(state.canStartGuidance, isFalse, reason: name);
+      expect(state.canSuggestLoop, isFalse, reason: name);
+      expect(state.loop!.isExploration, isTrue, reason: name);
+      expect(state.canStartGuidance, isTrue, reason: name);
       expect(
         state.trust,
         isIn([StreetRulesTrust.partial, StreetRulesTrust.none]),

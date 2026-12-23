@@ -20,6 +20,10 @@ enum StreetAdvice {
   /// Un tour de rues est conseillé.
   loop,
 
+  /// Règles trop peu publiées pour conseiller une place : un tour des rues
+  /// voisines, où aller lire les panneaux.
+  exploring,
+
   /// Rues trop peu renseignées pour en conseiller une.
   sparse,
 
@@ -31,6 +35,12 @@ enum StreetAdvice {
 
   /// La source n'a pas répondu.
   failed,
+}
+
+extension StreetTour on StreetAdvice {
+  /// Vrai si un tour de rues est affiché, prêt à être suivi.
+  bool get hasTour =>
+      this == StreetAdvice.loop || this == StreetAdvice.exploring;
 }
 
 /// Tout ce que la fiche de destination montre, calculé une fois pour la
@@ -65,7 +75,7 @@ class DestinationView {
       vehicle: vehicle,
       hasDisabledPermit: hasDisabledPermit,
     );
-    final streets = advice == StreetAdvice.loop
+    final streets = advice.hasTour
         ? loopStreets(state, visit)
         : knownStreets(state, visit);
     final ranked = insights == null || destination == null
@@ -164,9 +174,13 @@ class DestinationView {
       .firstOrNull;
 
   static StreetAdvice _adviceOf(ParkingMapState state) {
-    if (state.loop != null && state.canSuggestLoop) {
+    if (state.canFollowLoop) {
       // Un tour affiché puis aussitôt changé ferait douter des deux.
-      return state.isTourPending ? StreetAdvice.loading : StreetAdvice.loop;
+      return state.isTourPending
+          ? StreetAdvice.loading
+          : state.loop!.isExploration
+          ? StreetAdvice.exploring
+          : StreetAdvice.loop;
     }
     if (state.legalStatus == DataLayerStatus.loading ||
         state.streetStatus == DataLayerStatus.loading) {
@@ -193,6 +207,7 @@ class DestinationView {
       'Règles et parkings du quartier',
     ),
     StreetAdvice.loop => _loopHeadline(state, streets, now),
+    StreetAdvice.exploring => _explorationHeadline(state, streets),
     StreetAdvice.sparse => (
       'Pas de tour à conseiller ici',
       'Seulement ${math.max(1, (state.coverage.taggedShare * 100).round())} % '
@@ -278,6 +293,26 @@ class DestinationView {
             ? 'places permises, pas forcément libres'
             : 'Places permises, pas forcément libres',
       ].join(' · '),
+    );
+  }
+
+  static (String, String) _explorationHeadline(
+    ParkingMapState state,
+    List<StreetOption> streets,
+  ) {
+    final count = '${_count(countStreets(streets), 'rue')} à explorer';
+    if (state.route case final route?) {
+      return (
+        'Trajet de ${math.max(1, (route.durationSeconds / 60).ceil())} min',
+        '${formatWalkDistance(route.distanceMeters)}, par $count',
+      );
+    }
+    final share = (state.coverage.taggedShare * 100).round();
+    return (
+      count,
+      share < 1
+          ? 'Règles non publiées ici : lisez les panneaux'
+          : 'Règles publiées à $share % seulement : lisez les panneaux',
     );
   }
 

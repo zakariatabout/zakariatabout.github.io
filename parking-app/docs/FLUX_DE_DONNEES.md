@@ -526,7 +526,7 @@ Stockage `SharedPreferences` (préférences de l'app) :
 |---|---|---|---|
 | `active_parking_session_v1` | latitude et longitude de la voiture **à 6 décimales**, heure, indicateur « partagé » | 7 jours, puis effacée à la lecture ; effacée quand la place est libérée | `lib/services/parking_session_store.dart`, l. 41-46 |
 | `parking_timer_v1` | heure de fin du ticket, repère libre (120 caractères au plus), grille tarifaire de la zone relevée en se garant | jusqu'à la libération de la place | `lib/services/parking_timer_store.dart`, l. 51-63, 103, 114 |
-| `app_settings_v1` | type de véhicule, **carte mobilité inclusion**, voix coupée, écran de bienvenue déjà vu | sans limite | `lib/services/app_settings_store.dart`, l. 66-70, 103 |
+| `app_settings_v1` | type de véhicule, **carte mobilité inclusion**, voix coupée, voix choisie et débit, écran de bienvenue déjà vu | sans limite | `lib/services/app_settings_store.dart`, l. 66-70, 103 |
 | `saved_places_v1` | domicile, travail, 20 favoris et 8 destinations récentes au plus : libellé, adresse, coordonnées, date du dernier usage | sans limite | `lib/services/saved_places_store.dart`, l. 28 ; `lib/models/saved_place.dart`, l. 131-139, 277-278 |
 | `search_outcomes_v1` | par guidage : heure de début, probabilité affichée, heure prévue, issue (trouvé ou abandonné), durée. **Aucune position.** | 500 entrées au plus, sans limite de temps | `lib/services/search_outcome_store.dart`, l. 39-40, 58-65, 91-103 |
 | `community_client_token_v1` | jeton aléatoire d'installation | sans limite, créé au premier partage | `lib/services/community_service.dart`, l. 78, 408-421 |
@@ -561,8 +561,10 @@ réponses (§ 2.2 à 2.4), perdus à la fermeture.
 
 Synthèse vocale [V] `lib/services/voice_guidance_service.dart` : les phrases
 (dont les noms de rue) sont passées au moteur vocal du système par
-`flutter_tts`. Que ce moteur fonctionne entièrement hors ligne dépend du
-système et de la voix installée [H].
+`flutter_tts`. L'app ne propose ni ne choisit une voix que le système déclare
+calculée en ligne (`lib/services/speech_voice.dart`) ; sur Android, sans choix
+de l'utilisateur, elle garde la voix réglée dans le téléphone, qui peut l'être
+[H].
 
 ---
 

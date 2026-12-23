@@ -169,8 +169,9 @@ void main() {
         _colors.availabilityHigh,
       );
       // Rien de su sur la rue : ni vert ni bleu de règle.
-      expect(streetColor(_street(step: 1), _colors), _colors.brand);
-      expect(streetColor(_street(), _colors), _colors.neutral.foreground);
+      for (final street in [_street(step: 1), _street()]) {
+        expect(streetColor(street, _colors), _colors.neutral.foreground);
+      }
     });
   });
 

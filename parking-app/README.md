@@ -57,6 +57,12 @@ stratégique et technique 2026 est dans
   horaires et tarif quand ils sont écrits. Les conditions que l'app ne sait pas
   interpréter sont montrées telles quelles, « à vérifier sur place ». Une règle
   absente reste inconnue ; elle n'est jamais lue comme une autorisation.
+- **Tour à explorer** : là où ces règles manquent (Casablanca, Tokyo, une bonne
+  part de New York), un tour des rues voisines où aller lire les panneaux. Il
+  écarte les rues interdites, les grands axes, les ponts et les tunnels, fait
+  passer d'abord les rares rues dont la règle est connue, et n'annonce jamais
+  une place : numéros gris, « Règle à lire sur place ». Les rues privées ne
+  sont chargées nulle part.
 - **Heure locale** : toutes les règles sont évaluées à l'heure de la ville
   visée, changements d'heure compris. Chaque rue dit jusqu'à quand elle est
   gratuite ou payante quand la règle le permet. L'heure d'arrivée se choisit
@@ -142,9 +148,14 @@ stratégique et technique 2026 est dans
   restantes, vue d'ensemble et recentrage. Le parking visé flotte au-dessus de
   la voiture à l'arrivée.
   Ronds-points avec rang de sortie, virages légers ou serrés, fourches et
-  bretelles sont distingués à l'écran et à la voix. La voix enchaîne deux
+  bretelles sont distingués à l'écran et à la voix. À l'approche d'un
+  carrefour, le bandeau montre ses voies, celles à prendre en blanc, et la voix
+  dit la file à tenir ; sur une bretelle, il donne le numéro de sortie, la
+  route et les directions du panneau. Des voies qui contredisent la manœuvre ne
+  sont pas montrées. La voix enchaîne deux
   manœuvres rapprochées (« …, puis tournez à gauche »), annonce l'entrée dans
-  chaque rue de la boucle et la fin d'itinéraire. Aucune limitation de vitesse
+  chaque rue de la boucle et la fin d'itinéraire ; toucher le bandeau la fait
+  répéter. Aucune limitation de vitesse
   n'est affichée : aucune source ouverte fiable ne la fournit rue par rue.
 - **Guidage direct** : « Y aller » vers un parking couvert (ou toute cible
   choisie), sans boucle de recherche. En fin de boucle infructueuse, l'app
@@ -215,8 +226,11 @@ stratégique et technique 2026 est dans
   [docs/FLUX_DE_DONNEES.md](docs/FLUX_DE_DONNEES.md).
 - **Réglages** : type de véhicule (voiture, deux-roues motorisé, véhicule
   lourd — il détermine le tarif affiché et les emplacements compatibles),
-  carte mobilité inclusion, guidage vocal. Sur iOS, la voix passe en mode
-  silencieux et baisse la musique le temps d'une annonce.
+  carte mobilité inclusion, guidage vocal, voix et débit. La voix est celle du
+  téléphone, la plus naturelle qui y soit installée ; une voix calculée en
+  ligne n'est jamais proposée, elle recevrait le nom des rues où l'on passe.
+  Sur iOS, elle passe en mode silencieux et baisse la musique le temps d'une
+  annonce.
 - **Carte** : fournisseur de tuiles et attribution configurables. L'attribution
   doit rester visible et conforme à la licence du fournisseur choisi.
 

@@ -71,7 +71,7 @@ void main() {
     addTearDown(map.dispose);
     await map.selectDestination(at('Shibuya, Tokyo', tokyo));
     final view = _view(map.state);
-    expect(view.advice, isIn([StreetAdvice.sparse, StreetAdvice.unknown]));
+    expect(view.advice, StreetAdvice.exploring);
     expect(view.lens, PlaceLens.garages);
     expect(view.title, '1 parking à proximité');
     expect(view.subtitle, 'Dès 200 m · places libres non publiées ici');
@@ -80,10 +80,8 @@ void main() {
     // Le choix de l'utilisateur l'emporte.
     final street = _view(map.state, lens: PlaceLens.street);
     expect(street.lens, PlaceLens.street);
-    expect(
-      street.title,
-      isIn(['Pas de tour à conseiller ici', 'Règles de rue inconnues ici']),
-    );
+    expect(street.title, matches(RegExp(r'^\d rues à explorer$')));
+    expect(street.subtitle, endsWith('lisez les panneaux'));
   });
 
   test(
@@ -152,10 +150,12 @@ void main() {
     addTearDown(map.dispose);
     await map.selectDestination(at('Times Square', newYork));
     final view = _view(map.state);
-    expect(view.advice, StreetAdvice.sparse);
+    expect(view.advice, StreetAdvice.exploring);
     // Aucun parking chargé : la rue reste devant, et le dit.
     expect(view.lens, PlaceLens.street);
-    final share = RegExp(r'^Seulement (\d+) %').firstMatch(view.subtitle)!;
+    final share = RegExp(
+      r'^Règles publiées à (\d+) % seulement',
+    ).firstMatch(view.subtitle)!;
     expect(int.parse(share.group(1)!), inInclusiveRange(1, 34));
   });
 

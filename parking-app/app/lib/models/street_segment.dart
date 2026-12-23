@@ -10,6 +10,7 @@ class StreetSegment {
     required this.highwayType,
     required this.points,
     this.isOneWay = false,
+    this.isBridgeOrTunnel = false,
     this.parkingForbidden = false,
     this.parkingSides,
     this.describedSides = 0,
@@ -27,6 +28,7 @@ class StreetSegment {
   final String highwayType;
   final List<LatLng> points;
   final bool isOneWay;
+  final bool isBridgeOrTunnel;
 
   /// Vrai si les tags OSM indiquent explicitement l'interdiction de stationner.
   final bool parkingForbidden;
@@ -149,6 +151,7 @@ class StreetSegment {
     String? highwayType,
     List<LatLng>? points,
     bool? isOneWay,
+    bool? isBridgeOrTunnel,
     bool? parkingForbidden,
     int? parkingSides,
     int? describedSides,
@@ -161,6 +164,7 @@ class StreetSegment {
       highwayType: highwayType ?? this.highwayType,
       points: points ?? this.points,
       isOneWay: isOneWay ?? this.isOneWay,
+      isBridgeOrTunnel: isBridgeOrTunnel ?? this.isBridgeOrTunnel,
       parkingForbidden: parkingForbidden ?? this.parkingForbidden,
       parkingSides: parkingSides ?? this.parkingSides,
       describedSides: describedSides ?? this.describedSides,

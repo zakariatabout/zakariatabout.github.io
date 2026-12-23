@@ -40,6 +40,7 @@ class SearchLoop {
     this.searchMinutes,
     this.isCalibrated = false,
     this.isEstimated = true,
+    this.isExploration = false,
   });
 
   /// Tronçons à parcourir, dans l'ordre conseillé.
@@ -71,6 +72,10 @@ class SearchLoop {
   /// disponibilité : ni durée ni difficulté ne peuvent alors être annoncées.
   final bool isEstimated;
 
+  /// Vrai quand la règle de ces rues n'est pas publiée, ou l'est trop peu :
+  /// on va y lire les panneaux, sans savoir si l'on peut s'y garer.
+  final bool isExploration;
+
   /// Places où le stationnement est permis le long du tour, libres ou non.
   int get places =>
       orderedSegments.fold(0, (total, segment) => total + segment.capacity);
@@ -82,14 +87,24 @@ class SearchLoop {
   };
 }
 
-/// Portion de rue où le stationnement est permis à l'arrivée.
+/// Portion de rue où le stationnement est permis à l'arrivée, ou dont la
+/// règle reste à lire sur place.
 class LoopCandidate {
   const LoopCandidate({
     required this.segment,
     required this.places,
     this.occupiedPlaces = 0,
     this.vacantPlaces = 0,
-  });
+  }) : hasRules = true;
+
+  /// Rue sans règle publiée. [room] est le nombre de voitures qui tiendraient
+  /// le long de ses trottoirs : il sert à comparer les rues, et ne s'affiche
+  /// jamais.
+  const LoopCandidate.unknown({required this.segment, required int room})
+    : places = room,
+      occupiedPlaces = 0,
+      vacantPlaces = 0,
+      hasRules = false;
 
   final StreetSegment segment;
 
@@ -99,6 +114,9 @@ class LoopCandidate {
   /// Parmi elles, places que des capteurs disent occupées ou libres.
   final int occupiedPlaces;
   final int vacantPlaces;
+
+  /// Faux si personne n'a publié la règle de cette rue.
+  final bool hasRules;
 
   /// Places qu'aucun capteur ne dit occupées.
   int get openPlaces => places - occupiedPlaces;
@@ -265,12 +283,14 @@ class SearchLoopPlanner {
     LatLng destination, {
     DrivingTimes? times,
     SearchLoop? current,
+    bool isExploration = false,
   }) {
     double appeal(LoopCandidate candidate) {
       final walk = candidate.segment.distanceTo(destination);
       if (walk > maxWalkMeters) return 0;
       final proximity = 1 + math.pow(walk / 200, 2);
-      return (math.min(candidate.openPlaces, _usefulPlaces) +
+      return (math.min(candidate.openPlaces, _usefulPlaces) *
+                  (candidate.hasRules ? 1 : _unknownShare) +
               (candidate.vacantPlaces > 0 ? _usefulPlaces : 0)) /
           proximity;
     }
@@ -283,7 +303,7 @@ class SearchLoopPlanner {
               stop: _Stop(
                 ScoredSegment(
                   segment: candidate.segment,
-                  capacity: candidate.places,
+                  capacity: candidate.hasRules ? candidate.places : 0,
                   occupancy: 0,
                   probabilityFree: 0,
                 ),
@@ -297,9 +317,13 @@ class SearchLoopPlanner {
       times: times,
       current: current,
       isEstimated: false,
+      isExploration: isExploration,
     );
     return loop.orderedSegments.isEmpty ? null : loop;
   }
+
+  /// Une rue où l'on sait pouvoir se garer passe avant deux rues inconnues.
+  static const _unknownShare = 0.5;
 
   /// Sans modèle, chaque place permise se voit accorder la même petite chance
   /// d'être libre. Cela ne sert qu'à départager les rues : rien n'en est
@@ -309,7 +333,10 @@ class SearchLoopPlanner {
       ? 0.9
       : 1 -
             math
-                .pow(1 - 0.03, math.min(candidate.openPlaces, _usefulPlaces))
+                .pow(
+                  1 - 0.03 * (candidate.hasRules ? 1 : _unknownShare),
+                  math.min(candidate.openPlaces, _usefulPlaces),
+                )
                 .toDouble();
 
   /// Rues comparées une à une avant de retenir les meilleures.
@@ -321,6 +348,7 @@ class SearchLoopPlanner {
     required DrivingTimes? times,
     required SearchLoop? current,
     required bool isEstimated,
+    bool isExploration = false,
   }) {
     final ranked =
         candidates.where((candidate) => candidate.appeal > 0).toList()
@@ -350,6 +378,7 @@ class SearchLoopPlanner {
         cumulativeProbability: isEstimated ? 1 - missed : 0,
         contenders: contenders,
         isEstimated: isEstimated,
+        isExploration: isExploration,
       );
     }
     final way = tour.stops.last.point;
@@ -358,6 +387,7 @@ class SearchLoopPlanner {
       cumulativeProbability: isEstimated ? 1 - tour.missed : 0,
       contenders: contenders,
       isEstimated: isEstimated,
+      isExploration: isExploration,
       tourDuration: Duration(
         seconds: (tour.elapsed + times!.seconds(way, destination)).round(),
       ),

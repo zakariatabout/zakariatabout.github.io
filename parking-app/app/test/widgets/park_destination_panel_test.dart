@@ -204,10 +204,13 @@ void main() {
     await _pump(tester, state, lens: PlaceLens.street);
     expect(find.text('Un parking à proximité'), findsOneWidget);
     expect(find.text('Shibuya Flag Parking · 200 m · 3 min à pied'), findsOne);
-    // Sans tour, on n'envoie pas l'utilisateur tourner au hasard.
-    expect(find.text('Aller à l’adresse'), findsOneWidget);
-    expect(find.byTooltip('Prévisualiser la boucle'), findsNothing);
-    await tester.tap(find.text('Aller à l’adresse'));
+    // Sans règle publiée, le tour ne promet rien, et l'adresse reste à un
+    // toucher.
+    expect(find.text('Explorer ces rues'), findsOneWidget);
+    expect(find.textContaining('Tour à explorer'), findsOneWidget);
+    expect(find.text('Règle à lire sur place'), findsWidgets);
+    expect(find.textContaining('L’app ne sait pas'), findsOneWidget);
+    await tester.tap(find.byTooltip('Aller à l’adresse'));
 
     await tester.tap(find.text('Un parking à proximité'));
     await tester.pump();

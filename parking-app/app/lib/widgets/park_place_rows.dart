@@ -213,7 +213,7 @@ class ParkStreetRow extends StatelessWidget {
               '${places > 1 ? 's' : ''}';
     final primary = vacant != null && vacant > 0
         ? '$vacant place${vacant > 1 ? 's' : ''} libre${vacant > 1 ? 's' : ''}'
-        : status?.headline;
+        : option.ruleLabel;
     final secondary = [
       if ((vacant ?? 0) > 0) ?status?.headline,
       ?count,

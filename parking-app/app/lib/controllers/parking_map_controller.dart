@@ -26,6 +26,7 @@ import '../services/route_progress_tracker.dart';
 import '../services/routing_service.dart';
 import '../services/tour_router.dart';
 import '../services/search_loop_planner.dart';
+import '../services/street_exploration.dart';
 import '../services/street_names.dart';
 
 enum ParkingMapPhase { idle, loading, ready, preview, guiding, failure }
@@ -210,6 +211,25 @@ class ParkingMapState {
     StreetRulesTrust.official || StreetRulesTrust.contributors => true,
     StreetRulesTrust.none || StreetRulesTrust.partial => false,
   };
+
+  /// Vrai si les rues ont répondu, mais trop peu de leurs règles : on peut
+  /// encore proposer d'aller lire les panneaux.
+  bool get canExplore =>
+      !isParis &&
+      !canSuggestLoop &&
+      streetStatus == DataLayerStatus.fresh &&
+      switch (legalStatus) {
+        DataLayerStatus.fresh ||
+        DataLayerStatus.stale ||
+        DataLayerStatus.unsupported => true,
+        _ => false,
+      };
+
+  /// Vrai si le tour affiché peut se suivre.
+  bool get canFollowLoop => switch (loop) {
+    null => false,
+    final loop => loop.isExploration ? canExplore : canSuggestLoop,
+  };
   bool get hasKnownLegalDataAsOf =>
       legalDataAsOf != null &&
       curbSpots.isNotEmpty &&
@@ -253,7 +273,7 @@ class ParkingMapState {
 
   AvailabilityEstimate? estimateForSegment(int segmentId) =>
       availabilityEstimates[segmentId];
-  bool get canStartGuidance => loop != null && canSuggestLoop && !routing;
+  bool get canStartGuidance => canFollowLoop && !routing;
 
   ParkingMapState copyWith({
     ParkingMapPhase? phase,
@@ -1199,7 +1219,7 @@ class ParkingMapController extends ChangeNotifier {
     final loop = _state.loop;
     final destination = _state.destination;
     if (origin == null || destination == null || loop == null) return false;
-    if (!_state.canSuggestLoop) {
+    if (!_state.canFollowLoop) {
       _emit(
         _state.copyWith(
           notice:
@@ -1238,7 +1258,7 @@ class ParkingMapController extends ChangeNotifier {
     if (planGeneration != _planGeneration) {
       // Les rues conseillées ont changé pendant le calcul : on le refait vers
       // les nouvelles, sans rien demander au conducteur.
-      if (retries > 0 && _state.loop != null && _state.canSuggestLoop) {
+      if (retries > 0 && _state.canFollowLoop) {
         return _loadRoute(
           origin: origin,
           targetPhase: targetPhase,
@@ -1359,8 +1379,8 @@ class ParkingMapController extends ChangeNotifier {
           _state.phase == ParkingMapPhase.guiding);
 
   /// Hors de Paris : couverture mesurée sur place, et tour construit sur les
-  /// seules règles. Aucune estimation de disponibilité, faute de modèle pour
-  /// ces villes.
+  /// seules règles ; là où elles manquent, tour des rues à explorer. Aucune
+  /// estimation de disponibilité, faute de modèle pour ces villes.
   void _recomputeFromRules(PlaceContext place, LatLng destination) {
     final spots = _state.curbSpots;
     final coverage = StreetRulesCoverage.of(_streets, spots);
@@ -1369,18 +1389,50 @@ class ParkingMapController extends ChangeNotifier {
     _planGeneration++;
     _emit(
       _state.copyWith(
-        loop: _state.canSuggestLoop
+        loop: _state.canSuggestLoop || _state.canExplore
             ? _planner.planByPlaces(
-                _loopCandidates(place, spots, coverage),
+                _state.canExplore
+                    ? _explorationCandidates(place, spots, destination)
+                    : _loopCandidates(place, spots),
                 destination,
                 times: _drivingTimes,
                 current: _settledLoop,
+                isExploration: _state.canExplore,
               )
             : null,
       ),
     );
     _shortenLoop();
   }
+
+  /// Le peu de rues où l'on sait pouvoir se garer, et celles dont personne n'a
+  /// publié la règle.
+  List<LoopCandidate> _explorationCandidates(
+    PlaceContext place,
+    List<ParkingSpot> spots,
+    LatLng destination,
+  ) {
+    final known = _loopCandidates(place, spots);
+    return [
+      ...known,
+      ...streetsToExplore(
+        _streets,
+        destination: destination,
+        settled: {
+          for (final candidate in known)
+            ?_wayId(candidate.segment.parkingSourceKey),
+          // Décrite des deux côtés, et rien n'y convient à l'arrivée.
+          for (final street in _streets)
+            if (street.describedSides == 2) street.id,
+        },
+      ),
+    ];
+  }
+
+  /// Rue d'OpenStreetMap dont vient la portion [key] (« way/123:0 »).
+  static int? _wayId(String? key) => key == null
+      ? null
+      : int.tryParse(key.split(':').first.replaceFirst('way/', ''));
 
   /// Temps de conduite entre les rues en lice, et celles qu'on a demandées.
   DrivingTimes? _drivingTimes;
@@ -1425,16 +1477,17 @@ class ParkingMapController extends ChangeNotifier {
   List<LoopCandidate> _loopCandidates(
     PlaceContext place,
     List<ParkingSpot> spots,
-    StreetRulesCoverage coverage,
   ) {
+    // Un inventaire officiel se suffit : les étiquettes de contributeurs ne le
+    // complètent que là où le quartier est assez renseigné.
+    final isOfficial = _state.trust == StreetRulesTrust.official;
     final now = _clock();
     final arrival = _state.plannedArrival ?? place.localTime(now);
     final groups = <String, List<ParkingSpot>>{};
     for (final (index, spot) in spots.indexed) {
-      // Un inventaire officiel se suffit ; les étiquettes de contributeurs
-      // seulement là où le quartier est assez renseigné.
-      if (spot.origin == StreetRulesOrigin.openStreetMap &&
-          !coverage.isUsable) {
+      if (isOfficial &&
+          spot.origin == StreetRulesOrigin.openStreetMap &&
+          !_state.coverage.isUsable) {
         continue;
       }
       if (!_eligibilityService

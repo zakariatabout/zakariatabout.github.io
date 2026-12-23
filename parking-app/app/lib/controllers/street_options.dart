@@ -40,6 +40,11 @@ class StreetOption {
   /// rapprochée de la rue.
   final CurbSpotStatus? status;
 
+  /// Ce qu'on peut y faire, en clair ; null pour une rue hors tour dont on ne
+  /// sait rien.
+  String? get ruleLabel =>
+      status?.headline ?? (step == null ? null : 'Règle à lire sur place');
+
   /// Places où ce statut s'applique, libres ou non.
   final int places;
 
@@ -160,7 +165,9 @@ List<List<ParkingSpot>> _spotsByStep(ParkingMapState state) {
     for (final scored in state.loop?.orderedSegments ?? const <ScoredSegment>[])
       [
         for (final row in scored.rows)
-          ...?spotsByRow[isParis ? row.points : row.parkingSourceKey],
+          // Une rue à explorer n'a pas de clé : aucun emplacement connu.
+          if (isParis || row.parkingSourceKey != null)
+            ...?spotsByRow[isParis ? row.points : row.parkingSourceKey],
       ],
   ];
 }

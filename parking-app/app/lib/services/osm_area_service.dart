@@ -262,11 +262,11 @@ class OsmAreaService {
     final streets = _sqlList(OsmArea.streetTypes);
     final curbside = _sqlList(OsmArea.curbsideParkingTypes);
     // Les étiquettes d'une rue sont réduites à celles qui servent (nom,
-    // sens, stationnement) : deux fois moins de données à transférer.
+    // sens, accès, stationnement) : deux fois moins de données à transférer.
     return '''
 SELECT osm_type, osm_id,
   (SELECT jsonb_object_agg(key, value) FROM jsonb_each(tags)
-   WHERE key ~ '^(parking|highway\$|name\$|name:(fr|en|[a-z]+[-_](Latn|rm))|int_name\$|oneway\$|junction\$)') AS tags, geom
+   WHERE key ~ '^(parking|highway\$|name\$|name:(fr|en|[a-z]+[-_](Latn|rm))|int_name\$|oneway\$|junction\$|access\$|(motor_)?vehicle\$|motorcar\$|bridge\$|tunnel\$)') AS tags, geom
 FROM postpass_line
 WHERE geom && $near AND (tags->>'highway') IN ($streets)
 UNION ALL
