@@ -634,6 +634,29 @@ void main() {
     await world.close(tester);
   });
 
+  testWidgets('téléphone couché : aucun nom de rue sous la recherche', (
+    tester,
+  ) async {
+    final world = _World(parked: const LatLng(48.8540, 2.3560));
+    await world.show(tester, size: const Size(844, 390), hasDestination: false);
+    final obstacles = tester
+        .widget<CityScene>(find.byType(CityScene))
+        .obstacles!();
+    for (final finder in [
+      find.byType(ParkSearchShell),
+      find.textContaining('OpenStreetMap'),
+      find.byTooltip('Réglages'),
+    ]) {
+      final place = tester.getRect(finder);
+      expect(
+        obstacles.any((taken) => taken.inflate(1).contains(place.center)),
+        isTrue,
+        reason: '$finder',
+      );
+    }
+    await world.close(tester);
+  });
+
   testWidgets('la carte s’ouvre sur la voiture, au milieu de ce qui se voit', (
     tester,
   ) async {

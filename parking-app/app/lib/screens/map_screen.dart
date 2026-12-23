@@ -707,7 +707,15 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
 
   /// Ce qui est posé sur la ville, où aucun nom de rue ne doit s'écrire.
   List<Rect> _sceneObstacles() => [
-    for (final key in [_controlsKey, _legendKey, _aboveSheetKey]) ?_rectOf(key),
+    for (final key in [
+      _controlsKey,
+      _legendKey,
+      _noticeKey,
+      _aboveSheetKey,
+      // Écran large : la ville passe aussi sous ces deux-là.
+      if (_sidePanelLayout) ...[_searchFieldKey, _attributionKey],
+    ])
+      ?_rectOf(key),
   ];
 
   /// Place d'un élément à l'écran ; `null` s'il n'est pas affiché.
@@ -3122,6 +3130,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         // (aboveSheet). Ici : panneau latéral uniquement.
         if (sidePanel)
           _MapAttribution(
+            pillKey: _attributionKey,
             alignment: Alignment.bottomLeft,
             label: _attributionLabel(state),
             onTap: _openMapAttribution,
@@ -5368,11 +5377,13 @@ class _SearchNote extends StatelessWidget {
 
 class _MapAttribution extends StatelessWidget {
   const _MapAttribution({
+    this.pillKey,
     required this.alignment,
     required this.label,
     required this.onTap,
   });
 
+  final Key? pillKey;
   final Alignment alignment;
   final String label;
   final VoidCallback onTap;
@@ -5386,7 +5397,11 @@ class _MapAttribution extends StatelessWidget {
           padding: const EdgeInsets.all(ParkRadarSpacing.xs),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 320),
-            child: _AttributionPill(label: label, onTap: onTap),
+            child: _AttributionPill(
+              pillKey: pillKey,
+              label: label,
+              onTap: onTap,
+            ),
           ),
         ),
       ),
