@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../navigation/maneuver.dart';
+import '../navigation/turn_lane.dart';
 import 'readable_name.dart';
 import 'route_progress_tracker.dart';
 import 'routing_service.dart';
@@ -168,10 +169,18 @@ class VoiceGuidanceService {
       // Le conducteur est déjà en train d'entendre cette manœuvre.
       if (!urgent || identical(current.step, step)) return;
     }
+    // Se ranger prend du temps : la file se dit avec la première annonce.
+    final lanes = _said == null && stage != _Stage.now
+        ? laneAdvice(step.lanes, step.kind)
+        : null;
     _said = stage == _Stage.far && meters <= _reminderMinMeters
         ? _Stage.near
         : stage;
-    return _say(_instruction(step, stage, meters, nextStep), step: step);
+    final instruction = _instruction(step, stage, meters, nextStep);
+    return _say(
+      lanes == null ? instruction : '$instruction. $lanes',
+      step: step,
+    );
   }
 
   /// Entrée dans une rue de la boucle de recherche : c'est LE moment où le
@@ -331,13 +340,11 @@ class VoiceGuidanceService {
   }
 
   /// Version courte d'une instruction pour un enchaînement : sans le nom de
-  /// voie, qui alourdit une phrase déjà longue.
-  String _withoutStreet(RouteStep step) {
-    final marker = step.instruction.indexOf(' sur ');
-    return marker == -1
-        ? step.instruction
-        : step.instruction.substring(0, marker);
-  }
+  /// voie ni la direction, qui alourdissent une phrase déjà longue.
+  String _withoutStreet(RouteStep step) =>
+      step.instruction.split(_afterManeuver).first;
+
+  static final _afterManeuver = RegExp(' sur (?!votre)|, direction ');
 
   static int _roundDistance(double meters) {
     if (meters >= 300) return (meters / 100).round() * 100;

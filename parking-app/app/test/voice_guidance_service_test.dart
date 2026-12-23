@@ -1,6 +1,7 @@
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:parking_app/navigation/turn_lane.dart';
 import 'package:parking_app/services/route_progress_tracker.dart';
 import 'package:parking_app/services/routing_service.dart';
 import 'package:parking_app/services/voice_guidance_service.dart';
@@ -20,12 +21,14 @@ RouteStep step(
   String instruction, {
   String maneuver = 'turn:right',
   double distance = 200,
+  List<TurnLane> lanes = const [],
 }) => RouteStep(
   instruction: instruction,
   maneuver: maneuver,
   location: const LatLng(48.8566, 2.3522),
   durationSeconds: 30,
   distanceMeters: distance,
+  lanes: lanes,
 );
 
 void main() {
@@ -280,6 +283,42 @@ void main() {
       await pumpEventQueue();
       expect(engine.spoken, hasLength(1));
     });
+  });
+
+  test('la file à tenir se dit avec la première annonce seulement', () async {
+    final turn = step(
+      'Tournez à droite',
+      lanes: const [
+        TurnLane([LaneArrow.straight], isValid: false),
+        TurnLane([LaneArrow.right], isValid: true),
+        TurnLane([LaneArrow.right], isValid: true),
+      ],
+    );
+    await voice.onProgress(snapshot(390), turn);
+    await voice.onProgress(snapshot(110), turn);
+    await voice.onProgress(snapshot(20), turn);
+    expect(engine.spoken, [
+      'Dans 400 mètres, tournez à droite. Tenez les voies de droite.',
+      'Dans 100 mètres, tournez à droite',
+      'Tournez à droite',
+    ]);
+  });
+
+  test('un enchaînement laisse de côté la rue comme la direction', () async {
+    await voice.onProgress(
+      snapshot(20),
+      step('Tournez à droite sur Rue A', distance: 60),
+      nextStep: step('Prenez la bretelle à droite, direction Lille'),
+    );
+    await voice.onProgress(
+      snapshot(20),
+      step('Tournez à gauche', distance: 60),
+      nextStep: step('Serrez à gauche sur Rue B'),
+    );
+    expect(engine.spoken, [
+      'Tournez à droite sur Rue A, puis prenez la bretelle à droite',
+      'Tournez à gauche, puis serrez à gauche',
+    ]);
   });
 
   group('répéter', () {

@@ -1,0 +1,84 @@
+[
+ {
+  "driving_side": "right",
+  "maneuver": {
+   "bearing_after": 2,
+   "bearing_before": 1,
+   "location": [
+    2.359375,
+    48.899915
+   ],
+   "modifier": "straight",
+   "type": "on ramp"
+  },
+  "destinations": "A 1: Lille, Charles de Gaulle, Saint-Denis, Stade de France",
+  "name": "",
+  "mode": "driving",
+  "duration": 31.9,
+  "distance": 213.2,
+  "intersections": []
+ },
+ {
+  "driving_side": "right",
+  "maneuver": {
+   "bearing_after": 98,
+   "bearing_before": 67,
+   "location": [
+    2.365051,
+    48.930158
+   ],
+   "modifier": "slight right",
+   "type": "off ramp"
+  },
+  "exits": "3",
+  "destinations": "Saint-Denis - Centre, Pierrefitte-sur-Seine, Saint-Denis - Universités",
+  "name": "",
+  "mode": "driving",
+  "duration": 35.7,
+  "distance": 639.4,
+  "intersections": []
+ },
+ {
+  "driving_side": "right",
+  "maneuver": {
+   "bearing_after": 323,
+   "bearing_before": 350,
+   "location": [
+    2.372063,
+    48.937184
+   ],
+   "modifier": "slight left",
+   "type": "new name"
+  },
+  "ref": "D 940",
+  "name": "Avenue Marcel Cachin",
+  "mode": "driving",
+  "duration": 21.8,
+  "distance": 330.7,
+  "intersections": [
+   {
+    "lanes": [
+     {
+      "valid": false,
+      "indications": [
+       "left"
+      ]
+     },
+     {
+      "valid": true,
+      "indications": [
+       "straight"
+      ]
+     },
+     {
+      "valid": true,
+      "indications": [
+       "straight",
+       "right"
+      ]
+     }
+    ]
+   }
+  ]
+ }
+]

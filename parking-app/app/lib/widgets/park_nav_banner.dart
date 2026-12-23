@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import '../design_system/design_system.dart';
 import '../navigation/maneuver.dart';
 import '../navigation/maneuver_icon.dart';
+import '../navigation/turn_lane.dart';
 import '../services/routing_service.dart';
+import 'park_lane_guide.dart';
 import 'park_motion.dart';
 
 /// Ce que valent les mesures du GPS pendant le guidage.
@@ -66,6 +68,9 @@ class ParkNavBanner extends StatelessWidget {
   /// Distance à laquelle la flèche donne deux petits coups : c'est maintenant.
   static const double _imminentMeters = 60;
 
+  /// Distance à laquelle les voies apparaissent : le temps de se ranger.
+  static const double _lanesFromMeters = 700;
+
   static const _blue = [ParkRadarNav.bannerTop, ParkRadarNav.banner];
   static const _green = [
     ParkRadarNav.arrivalBannerTop,
@@ -85,7 +90,10 @@ class ParkNavBanner extends StatelessWidget {
         _ => arrival,
       };
     }
-    final street = step.streetName;
+    // Au bord d'une voie rapide, on cherche un panneau, pas une plaque.
+    final street = step.isRamp
+        ? step.sign?.headline ?? step.streetName
+        : step.streetName;
     if (street == null || street.isEmpty) return step.instruction;
     if (step.kind == ManeuverKind.roundabout && step.roundaboutExit != null) {
       return '${frenchOrdinal(step.roundaboutExit!)} sortie · $street';
@@ -109,6 +117,15 @@ class ParkNavBanner extends StatelessWidget {
     // Au bout, « 0 m » n'apprend plus rien.
     final distanceLabel = rerouting || isOver ? null : this.distanceLabel;
 
+    final lanes = meters != null && meters <= _lanesFromMeters && step != null
+        ? step.lanes
+        : const <TurnLane>[];
+    final badges = rerouting || step == null || isLast
+        ? const <String>[]
+        : [
+            if (step.sign?.exit case final exit?) 'Sortie $exit',
+            ...?step.sign?.roads.take(2),
+          ];
     final onRepeat = rerouting ? null : this.onRepeat;
 
     return Semantics(
@@ -125,6 +142,7 @@ class ParkNavBanner extends StatelessWidget {
               isLast
                   ? headlineText
                   : step?.instruction ?? 'Suivez l’itinéraire',
+              if (lanes.isNotEmpty) laneSummary(lanes),
             ].join(', '),
       child: ExcludeSemantics(
         child: Column(
@@ -154,81 +172,100 @@ class ParkNavBanner extends StatelessWidget {
                   step: step,
                   meters: meters,
                   padding: const EdgeInsets.fromLTRB(14, 12, 16, 12),
-                  child: Row(
-                    children: [
-                      AnimatedSwitcher(
-                        duration: ParkRadarMotion.standard,
-                        switchInCurve: ParkRadarMotion.enter,
-                        switchOutCurve: ParkRadarMotion.exit,
-                        transitionBuilder: (child, animation) => FadeTransition(
-                          opacity: animation,
-                          child: ScaleTransition(
-                            scale: Tween<double>(
-                              begin: 0.7,
-                              end: 1,
-                            ).animate(animation),
-                            child: child,
-                          ),
-                        ),
-                        child: rerouting
-                            ? const SizedBox.square(
-                                key: ValueKey('rerouting'),
-                                dimension: ParkRadarNav.arrowSize,
-                                child: Padding(
-                                  padding: EdgeInsets.all(14),
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 4,
-                                    color: Colors.white,
+                  child: _AboveLanes(
+                    lanes: lanes,
+                    kind: step?.kind ?? ManeuverKind.straight,
+                    child: Row(
+                      children: [
+                        AnimatedSwitcher(
+                          duration: ParkRadarMotion.standard,
+                          switchInCurve: ParkRadarMotion.enter,
+                          switchOutCurve: ParkRadarMotion.exit,
+                          transitionBuilder: (child, animation) =>
+                              FadeTransition(
+                                opacity: animation,
+                                child: ScaleTransition(
+                                  scale: Tween<double>(
+                                    begin: 0.7,
+                                    end: 1,
+                                  ).animate(animation),
+                                  child: child,
+                                ),
+                              ),
+                          child: rerouting
+                              ? const SizedBox.square(
+                                  key: ValueKey('rerouting'),
+                                  dimension: ParkRadarNav.arrowSize,
+                                  child: Padding(
+                                    padding: EdgeInsets.all(14),
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 4,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                )
+                              : ParkNudge(
+                                  key: ValueKey(
+                                    '${step?.maneuver}|${step?.roundaboutExit}',
+                                  ),
+                                  isDue: isImminent,
+                                  child: ManeuverIcon(
+                                    kind: step?.kind ?? ManeuverKind.straight,
+                                    size: ParkRadarNav.arrowSize,
+                                    roundaboutExit: step?.roundaboutExit,
+                                    exitAngleDegrees: step?.roundaboutExitAngle,
+                                    drivesOnLeft: step?.drivesOnLeft ?? false,
                                   ),
                                 ),
-                              )
-                            : ParkNudge(
-                                key: ValueKey(
-                                  '${step?.maneuver}|${step?.roundaboutExit}',
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (isThere)
+                                const _ArrivedText()
+                              else if (distanceLabel != null)
+                                _DistanceText(label: distanceLabel),
+                              if (badges.isNotEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 3,
+                                  ),
+                                  child: Wrap(
+                                    spacing: 6,
+                                    runSpacing: 4,
+                                    children: [
+                                      for (final badge in badges)
+                                        _RoadBadge(label: badge),
+                                    ],
+                                  ),
                                 ),
-                                isDue: isImminent,
-                                child: ManeuverIcon(
-                                  kind: step?.kind ?? ManeuverKind.straight,
-                                  size: ParkRadarNav.arrowSize,
-                                  roundaboutExit: step?.roundaboutExit,
-                                  exitAngleDegrees: step?.roundaboutExitAngle,
-                                  drivesOnLeft: step?.drivesOnLeft ?? false,
+                              Text(
+                                headlineText,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: distanceLabel == null && !isThere
+                                      ? 22
+                                      : 20,
+                                  height: 1.15,
+                                  fontWeight: FontWeight.w700,
+                                  color: ParkRadarNav.onBanner,
+                                  letterSpacing: -0.2,
                                 ),
                               ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (isThere)
-                              const _ArrivedText()
-                            else if (distanceLabel != null)
-                              _DistanceText(label: distanceLabel),
-                            Text(
-                              headlineText,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: distanceLabel == null && !isThere
-                                    ? 22
-                                    : 20,
-                                height: 1.15,
-                                fontWeight: FontWeight.w700,
-                                color: ParkRadarNav.onBanner,
-                                letterSpacing: -0.2,
-                              ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
-                      ),
-                      if (demo)
-                        const Padding(
-                          padding: EdgeInsets.only(left: 8),
-                          child: _BannerTag(label: 'DÉMO'),
-                        ),
-                    ],
+                        if (demo)
+                          const Padding(
+                            padding: EdgeInsets.only(left: 8),
+                            child: _BannerTag(label: 'DÉMO'),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -271,6 +308,66 @@ class _Repeatable extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: child,
+    ),
+  );
+}
+
+/// Le bandeau, et sous lui les voies du carrefour quand il approche.
+class _AboveLanes extends StatelessWidget {
+  const _AboveLanes({
+    required this.lanes,
+    required this.kind,
+    required this.child,
+  });
+
+  final List<TurnLane> lanes;
+  final ManeuverKind kind;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AnimatedSize(
+    duration: MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : ParkRadarMotion.standard,
+    curve: ParkRadarMotion.enter,
+    alignment: Alignment.topCenter,
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        child,
+        if (lanes.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 8, bottom: 2),
+            child: ParkLaneGuide(lanes: lanes, kind: kind),
+          ),
+      ],
+    ),
+  );
+}
+
+/// « Sortie 3 », « A 1 » : ce qu'on cherche des yeux sur les panneaux.
+class _RoadBadge extends StatelessWidget {
+  const _RoadBadge({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(6),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      child: Text(
+        label,
+        style: const TextStyle(
+          fontSize: 14,
+          height: 1.15,
+          fontWeight: FontWeight.w800,
+          color: ParkRadarNav.banner,
+        ),
+      ),
     ),
   );
 }

@@ -1,0 +1,199 @@
+{
+ "Casablanca, avenue Ouled Ziane": {
+  "driving_side": "right",
+  "maneuver": {
+   "bearing_after": 172,
+   "bearing_before": 119,
+   "location": [
+    -7.602163,
+    33.589248
+   ],
+   "modifier": "right",
+   "type": "turn"
+  },
+  "name": "Avenue Ouled Ziane شارع أولاد زيان",
+  "mode": "driving",
+  "duration": 37.9,
+  "distance": 679.7,
+  "intersections": [
+   {
+    "lanes": [
+     {
+      "valid": false,
+      "indications": [
+       "straight",
+       "left"
+      ]
+     },
+     {
+      "valid": false,
+      "indications": [
+       "straight"
+      ]
+     },
+     {
+      "valid": true,
+      "indications": [
+       "straight",
+       "right"
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "New York, Lafayette Street": {
+  "driving_side": "right",
+  "maneuver": {
+   "bearing_after": 187,
+   "bearing_before": 120,
+   "location": [
+    -74.003035,
+    40.715592
+   ],
+   "modifier": "right",
+   "type": "turn"
+  },
+  "name": "Lafayette Street",
+  "mode": "driving",
+  "duration": 40.9,
+  "distance": 221.9,
+  "intersections": [
+   {
+    "lanes": [
+     {
+      "valid": false,
+      "indications": [
+       "none"
+      ]
+     },
+     {
+      "valid": true,
+      "indications": [
+       "right"
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "Paris, boulevard Saint-Germain": {
+  "driving_side": "right",
+  "maneuver": {
+   "bearing_after": 203,
+   "bearing_before": 203,
+   "location": [
+    2.319049,
+    48.862616
+   ],
+   "modifier": "left",
+   "type": "turn"
+  },
+  "name": "Boulevard Saint-Germain",
+  "mode": "driving",
+  "duration": 138,
+  "distance": 843.9,
+  "intersections": [
+   {
+    "lanes": [
+     {
+      "valid": true,
+      "indications": [
+       "straight"
+      ]
+     },
+     {
+      "valid": true,
+      "indications": [
+       "straight",
+       "right"
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "Paris, boulevard de Magenta": {
+  "driving_side": "right",
+  "maneuver": {
+   "bearing_after": 329,
+   "bearing_before": 22,
+   "location": [
+    2.357383,
+    48.874814
+   ],
+   "modifier": "left",
+   "type": "turn"
+  },
+  "name": "Boulevard de Magenta",
+  "mode": "driving",
+  "duration": 200.5,
+  "distance": 1149.7,
+  "intersections": [
+   {
+    "lanes": [
+     {
+      "valid": true,
+      "indications": [
+       "left"
+      ]
+     },
+     {
+      "valid": false,
+      "indications": [
+       "straight"
+      ]
+     },
+     {
+      "valid": false,
+      "indications": [
+       "straight"
+      ]
+     },
+     {
+      "valid": false,
+      "indications": [
+       "right"
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "Paris, porte de La Chapelle": {
+  "driving_side": "right",
+  "maneuver": {
+   "bearing_after": 85,
+   "bearing_before": 88,
+   "location": [
+    2.35902,
+    48.898524
+   ],
+   "modifier": "left",
+   "type": "turn"
+  },
+  "destinations": "Saint-Denis, Charles de Gaulle, Lille, Périphérique, Addidas arena parking privé, Aire logistique",
+  "name": "Avenue de la Porte de La Chapelle",
+  "mode": "driving",
+  "duration": 33.1,
+  "distance": 179.3,
+  "intersections": [
+   {
+    "lanes": [
+     {
+      "valid": true,
+      "indications": [
+       "left"
+      ]
+     },
+     {
+      "valid": false,
+      "indications": [
+       "straight"
+      ]
+     }
+    ]
+   }
+  ]
+ }
+}

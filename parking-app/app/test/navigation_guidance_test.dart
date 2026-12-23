@@ -5,9 +5,12 @@ import 'package:latlong2/latlong.dart';
 import 'package:parking_app/navigation/maneuver.dart';
 import 'package:parking_app/navigation/maneuver_icon.dart';
 import 'package:parking_app/navigation/nav_pose_animator.dart';
+import 'package:parking_app/navigation/road_sign.dart';
+import 'package:parking_app/navigation/turn_lane.dart';
 import 'package:parking_app/services/route_progress_tracker.dart';
 import 'package:parking_app/services/routing_service.dart';
 import 'package:parking_app/services/voice_guidance_service.dart';
+import 'package:parking_app/widgets/park_lane_guide.dart';
 import 'package:parking_app/widgets/park_nav_banner.dart';
 import 'package:parking_app/widgets/park_nav_bottom_bar.dart';
 import 'package:parking_app/widgets/park_speedometer.dart';
@@ -343,6 +346,76 @@ void main() {
         find.bySemanticsLabel('350 m, Tournez à droite sur Rue Oberkampf'),
         findsOneWidget,
       );
+    });
+
+    testWidgets('les voies apparaissent à l’approche du carrefour', (
+      tester,
+    ) async {
+      final step = RouteStep(
+        instruction: 'Tournez à droite sur Rue Oberkampf',
+        maneuver: 'turn:right',
+        location: const LatLng(48.86, 2.37),
+        durationSeconds: 10,
+        distanceMeters: 100,
+        streetName: 'Rue Oberkampf',
+        lanes: const [
+          TurnLane([LaneArrow.straight], isValid: false),
+          TurnLane([LaneArrow.straight, LaneArrow.right], isValid: true),
+        ],
+      );
+      Future<void> at(double meters, {bool rerouting = false}) async {
+        await tester.pumpWidget(
+          host(
+            ParkNavBanner(
+              step: step,
+              distanceLabel: '${meters.round()} m',
+              metersToTurn: meters,
+              rerouting: rerouting,
+            ),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 400));
+      }
+
+      await at(900);
+      expect(find.byType(ParkLaneGuide), findsNothing);
+      await at(300);
+      expect(find.byType(ParkLaneGuide), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(
+          '300 m, Tournez à droite sur Rue Oberkampf, '
+          'voie 2 sur 2, depuis la gauche',
+        ),
+        findsOneWidget,
+      );
+      await at(300, rerouting: true);
+      expect(find.byType(ParkLaneGuide), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('une sortie se cherche sur les panneaux', (tester) async {
+      await tester.pumpWidget(
+        host(
+          ParkNavBanner(
+            step: RouteStep(
+              instruction: 'Prenez la sortie 3 à droite, direction Lille',
+              maneuver: 'off ramp:slight right',
+              location: const LatLng(48.93, 2.36),
+              durationSeconds: 10,
+              distanceMeters: 100,
+              sign: const RoadSign(
+                exit: '3',
+                roads: ['N 1'],
+                towards: ['Lille', 'Saint-Denis', 'Pierrefitte'],
+              ),
+            ),
+            distanceLabel: '600 m',
+          ),
+        ),
+      );
+      expect(find.text('Sortie 3'), findsOneWidget);
+      expect(find.text('N 1'), findsOneWidget);
+      expect(find.text('Lille, Saint-Denis'), findsOneWidget);
     });
 
     testWidgets('très grands caractères : la distance garde son unité', (

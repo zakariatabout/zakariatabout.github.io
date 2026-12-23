@@ -108,15 +108,21 @@ String frenchSpokenOrdinal(int rank) => switch (rank) {
 
 /// Formulation courte d'une manœuvre OSRM, en français.
 ///
-/// [street] est la voie sur laquelle on s'engage ; [exit] le rang de sortie
-/// d'un rond-point lorsqu'OSRM le fournit.
+/// [street] est la voie sur laquelle on s'engage, telle qu'elle suit « sur » ;
+/// [exit] le rang de sortie d'un rond-point lorsqu'OSRM le fournit. [exitNumber]
+/// et [toward] sont le numéro et la première direction du panneau.
 String maneuverInstruction(
   String type,
   String? modifier,
   String? street, {
   int? exit,
+  String? exitNumber,
+  String? toward,
 }) {
-  final road = street == null || street.isEmpty ? '' : ' sur $street';
+  final direction = toward == null ? '' : ', direction $toward';
+  final road = street == null || street.isEmpty ? direction : ' sur $street';
+  // Au bord d'une voie rapide, c'est le panneau qu'on lit, pas une plaque.
+  final signed = direction.isEmpty ? road : direction;
   final side = switch (modifier) {
     'left' || 'sharp left' || 'slight left' => 'gauche',
     'right' || 'sharp right' || 'slight right' => 'droite',
@@ -146,12 +152,13 @@ String maneuverInstruction(
       return side == null ? 'Continuez tout droit$road' : 'Restez à $side$road';
     case 'on ramp':
       return side == null
-          ? 'Prenez la bretelle$road'
-          : 'Prenez la bretelle à $side$road';
+          ? 'Prenez la bretelle$signed'
+          : 'Prenez la bretelle à $side$signed';
     case 'off ramp':
+      final number = exitNumber == null ? '' : ' $exitNumber';
       return side == null
-          ? 'Prenez la sortie$road'
-          : 'Prenez la sortie à $side$road';
+          ? 'Prenez la sortie$number$signed'
+          : 'Prenez la sortie$number à $side$signed';
     case 'end of road':
       return side == null
           ? 'Au bout de la rue, continuez$road'
