@@ -762,6 +762,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   }
 
   double _screenWidth = 0;
+  EdgeInsets _notch = EdgeInsets.zero;
 
   /// Téléphone couché ou redressé, fenêtre élargie : la carte garde en vue ce
   /// qu'elle montrait, là où la fiche ne la recouvre pas.
@@ -784,9 +785,11 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final width = MediaQuery.sizeOf(context).width;
     if (width != _screenWidth) {
       final isTurned = _screenWidth > 0 && _mapReady;
+      // Ce qu'on regardait se mesure sur l'écran d'avant.
       if (isTurned) _keepLookingAt(_visibleCenter(_mapController.camera));
       _screenWidth = width;
     }
+    _notch = MediaQuery.paddingOf(context);
     final isTyping = MediaQuery.viewInsetsOf(context).bottom > 0;
     if (_isTyping == isTyping) return;
     _isTyping = isTyping;
@@ -965,19 +968,16 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   double get _aboveSheetHeight => (_rectOf(_attributionKey)?.height ?? 22) + 30;
 
   /// Écran large : les boutons d'un côté, la fiche de l'autre.
-  EdgeInsets get _sideInsets {
-    final notch = MediaQuery.paddingOf(context);
-    return EdgeInsets.only(
-      left:
-          math.max(ParkRadarSpacing.sm, notch.left) + ParkRadarSizes.mapFab + 4,
-      right: _sidePanelExtent + ParkRadarSpacing.lg,
-    );
-  }
+  EdgeInsets get _sideInsets => EdgeInsets.only(
+    left:
+        math.max(ParkRadarSpacing.sm, _notch.left) + ParkRadarSizes.mapFab + 4,
+    right: _sidePanelExtent + ParkRadarSpacing.lg,
+  );
 
   /// Ce que la fiche latérale prend à droite, sa marge comprise.
   double get _sidePanelExtent =>
-      ParkRadarBreakpoints.panelWidth(MediaQuery.sizeOf(context).width) +
-      math.max(ParkRadarSpacing.lg, MediaQuery.paddingOf(context).right);
+      ParkRadarBreakpoints.panelWidth(_screenWidth) +
+      math.max(ParkRadarSpacing.lg, _notch.right);
 
   /// Décalage, en pixels, entre le milieu de l'écran et celui de la carte
   /// VISIBLE. La fiche recouvre le bas d'un téléphone, le côté d'un écran

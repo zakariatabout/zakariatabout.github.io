@@ -706,6 +706,9 @@ void main() {
     final chosen = looked();
     await turn(lying, sideNotch);
     expect(const Distance()(looked(), chosen), lessThan(60));
+    final again = looked();
+    await turn(_phone, const FakeViewPadding(top: 47, bottom: 34));
+    expect(const Distance()(looked(), again), lessThan(60));
     await world.close(tester);
   });
 
