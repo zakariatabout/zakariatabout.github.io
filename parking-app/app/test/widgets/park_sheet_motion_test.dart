@@ -338,4 +338,21 @@ void main() {
     expect(listOffset(tester), greaterThan(80));
     expect(extent, ParkSheetExtent.low);
   }, variant: phones);
+
+  testWidgets('un titre trop haut défile : le contenu et le bouton restent', (
+    tester,
+  ) async {
+    await pump(tester, size: const Size(375, 667), titleHeight: 250);
+    await tester.pump();
+    final sheet = tester.getRect(find.byType(ParkSheetContent));
+    final button = tester.getRect(find.text('Y aller'));
+    expect(button.bottom, lessThanOrEqualTo(sheet.bottom));
+    // Titre et liste défilent ensemble.
+    await tester.drag(find.text('Titre'), const Offset(0, -400));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(Scrollable), const Offset(0, -260));
+    await tester.pumpAndSettle();
+    expect(find.text('Titre').hitTestable(), findsNothing);
+    expect(find.text('Rue 5').hitTestable(), findsOneWidget);
+  }, variant: phones);
 }

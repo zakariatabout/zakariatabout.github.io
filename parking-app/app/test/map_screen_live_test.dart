@@ -152,6 +152,7 @@ void main() {
     bool isParked = false,
     bool isCity = false,
     ParkingTimer timer = ParkingTimer.empty,
+    DateTime Function()? clock,
   }) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
@@ -188,13 +189,14 @@ void main() {
         theme: ParkRadarTheme.light,
         home: MapScreen(
           controller: map,
+          clock: clock,
           locationService: phone,
           compass: const NoCompass(),
           parkingSessionStore: _Session(
             isParked
                 ? ParkedSession(
                     position: _start,
-                    parkedAt: DateTime.now().subtract(
+                    parkedAt: (clock ?? DateTime.now)().subtract(
                       const Duration(minutes: 5),
                     ),
                   )
@@ -412,12 +414,14 @@ void main() {
   });
 
   group('la fin du ticket', () {
-    final end = DateTime.now().add(const Duration(hours: 2));
+    // Un mardi à 16 h, à Paris : la rue est payante, le ticket a un sens.
+    final end = now.add(const Duration(hours: 2));
+    DateTime clock() => now;
 
     testWidgets('réglée, elle s’affiche ; la place libérée, elle s’en va', (
       tester,
     ) async {
-      await open(tester, isParked: true);
+      await open(tester, isParked: true, clock: clock);
       expect(screen.ticket, isNull);
       await tester.tap(find.text('Fin du ticket'));
       await settle(tester);
@@ -441,6 +445,7 @@ void main() {
       await open(
         tester,
         isParked: true,
+        clock: clock,
         timer: ParkingTimer(endsAt: end, note: 'Rue d’avant'),
       );
       expect(screen.ticket, isNotNull);
@@ -465,6 +470,7 @@ void main() {
       await open(
         tester,
         isParked: true,
+        clock: clock,
         timer: ParkingTimer(endsAt: end, note: 'Niveau -2'),
       );
       expect(screen.ticket!.endsAt, end);

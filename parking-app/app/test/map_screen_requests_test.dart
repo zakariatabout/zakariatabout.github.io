@@ -135,6 +135,7 @@ void main() {
         theme: ParkRadarTheme.light,
         home: MapScreen(
           controller: map,
+          clock: () => now,
           locationService: WalkingPhone(_here),
           compass: const NoCompass(),
           parkingSessionStore: session,

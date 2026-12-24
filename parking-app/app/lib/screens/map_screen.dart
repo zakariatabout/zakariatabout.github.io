@@ -128,6 +128,7 @@ class MapScreen extends StatefulWidget {
     this.parkingSessionStore,
     this.speechEngine,
     this.calibrator,
+    this.clock,
     this.timerStore,
     this.reminderScheduler,
     this.settingsStore,
@@ -204,6 +205,10 @@ class MapScreen extends StatefulWidget {
   /// l'écran construit son propre contrôleur (chargé par [CalibrationStore]
   /// au démarrage). Ignoré si un contrôleur est injecté.
   final ProbabilityCalibrator? calibrator;
+
+  /// Heure à laquelle se lisent les règles et les tickets (défaut : celle du
+  /// téléphone). Les mesures du GPS se datent à part.
+  final DateTime Function()? clock;
 
   @override
   State<MapScreen> createState() => _MapScreenState();
@@ -425,6 +430,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   /// recentrage animé avant de reprendre le suivi image par image.
   DateTime? _recenterUntil;
   Timer? _gpsRetryTimer;
+
+  DateTime _now() => (widget.clock ?? DateTime.now)();
 
   /// Voit qu'on s'est garé sans que rien ne soit touché.
   late ParkingDetector _parkingDetector = widget.detectParking(DateTime.now());
@@ -1134,7 +1141,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final parked = _controller.state.parkedPosition;
     if (parked == null) return;
     final where = _timer.garage?.name ?? _controller.streetNear(parked);
-    final now = DateTime.now();
+    final now = _now();
     final endsAt = _timer.endsAt;
     final limit = endsAt == null || !endsAt.isAfter(now)
         ? null
@@ -1824,7 +1831,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
 
   /// Un seul calcul pour la fiche, la carte et les boutons.
   DestinationView _viewFor(ParkingMapState state) {
-    final now = DateTime.now();
+    final now = _now();
     final key = (
       state.destination,
       state.curbSpots,
@@ -3647,7 +3654,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       );
     }
     if (_reminders.isSupported) {
-      final now = DateTime.now();
+      final now = _now();
       if (timer.endsAt case final endsAt? when endsAt.isAfter(now)) {
         unawaited(_scheduleReminders(endsAt));
       }
@@ -3873,7 +3880,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
 
   /// Choix de la fin du ticket, puis programmation des rappels.
   Future<void> _chooseTimer() async {
-    final now = DateTime.now();
+    final now = _now();
     final isParis = _isOnParisStreet;
     final choice = await showParkSheet<ParkTimerChoice>(
       context,
@@ -3926,7 +3933,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     Haptics.selection();
     // En test manuel, le rappel part une minute plus tard.
     final at = AppConfig.debugShortTimer
-        ? DateTime.now().add(const Duration(minutes: 1))
+        ? _now().add(const Duration(minutes: 1))
         : planned;
     final start = atParis(notice.sessionStart);
     final granted = await _reminders.scheduleMarketAlert(
@@ -4406,7 +4413,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
 
   Future<void> _pickArrivalHour() async {
     final state = _controller.state;
-    final localNow = state.place?.localTime(DateTime.now());
+    final localNow = state.place?.localTime(_now());
     if (localNow == null) return;
     Haptics.selection();
     await showParkSheet<void>(
@@ -5012,7 +5019,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     _MapLayerMode mode,
     ParkRadarColors colors,
   ) {
-    final now = DateTime.now();
+    final now = _now();
     final at = _arrivalOf(state);
     final view = _viewFor(state);
     final choices = _showsChoices ? state.choices : null;
@@ -5136,8 +5143,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
 
   /// Instant pour lequel les règles sont lues : l'arrivée prévue, sinon
   /// maintenant. Le même partout, de la carte à la fiche d'un trottoir.
-  static DateTime _arrivalOf(ParkingMapState state) =>
-      state.plannedArrival ?? DateTime.now();
+  DateTime _arrivalOf(ParkingMapState state) => state.plannedArrival ?? _now();
 
   /// Emplacements à montrer sous le filtre courant.
   List<ParkingSpot> _visibleSpots(ParkingMapState state, DateTime at) => [
@@ -5174,7 +5180,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       builder: (sheetContext) => ParkSpotSheet(
         spot: spot,
         streetPlaces: streetPlaces,
-        now: DateTime.now(),
+        now: _now(),
         arrival: _controller.state.plannedArrival,
         vehicle: _tariffVehicle,
         hasDisabledPermit: _settings.hasPmrPermit,
@@ -5268,7 +5274,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         markers.add(_closedRoadMarker(work, colors));
       }
       for (final event in state.communityEvents.take(24)) {
-        final elapsed = DateTime.now().difference(event.createdAt);
+        final elapsed = _now().difference(event.createdAt);
         final age = _formatAge(elapsed);
         final tone = event.isFreed ? colors.success : colors.danger;
         // Point discret façon Waze : plus de pilule texte 88x34 qui recouvre
@@ -5489,7 +5495,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       context,
       builder: (sheetContext) => ParkGarageSheet(
         summary: summary,
-        now: DateTime.now(),
+        now: _now(),
         vehicle: _tariffVehicle,
         hasDisabledPermit: _settings.hasPmrPermit,
         photo: _streetPhoto(garage.position, garage.name),
@@ -5526,7 +5532,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       builder: (sheetContext) => ParkStationSheet(
         station: station,
         distanceMeters: station.distanceTo(state.destination!),
-        now: DateTime.now(),
+        now: _now(),
         sourceLabel: state.isParis
             ? tr('Ville de Paris (Belib’)')
             : 'OpenStreetMap',
@@ -5555,7 +5561,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         section: section,
         insights: insights,
         destination: destination,
-        nowParis: atParis(DateTime.now()),
+        nowParis: atParis(_now()),
         arrivalParis: state.plannedArrival,
         vehicle: _tariffVehicle,
         hasDisabledPermit: _settings.hasPmrPermit,
@@ -5579,7 +5585,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final origin = _vehiclePose.value?.position ?? state.userPosition;
     final insights = state.insights;
     if (origin == null || insights == null) return null;
-    final now = DateTime.now();
+    final now = _now();
     final garages = garageOptions(
       insights,
       origin,
@@ -6739,6 +6745,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     return ParkParkedCard(
       parkedAt: state.parkedAt,
       timer: _timer,
+      clock: widget.clock,
       isParis: isParis,
       tariff: isParis ? _parkedTariff : null,
       vehicle: _tariffVehicle,

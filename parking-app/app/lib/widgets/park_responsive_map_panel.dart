@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import '../design_system/design_system.dart';
 import '../l10n/l10n.dart';
@@ -620,6 +621,9 @@ class _ParkSheetContentState extends State<ParkSheetContent> {
   ScrollController? _scroll;
   bool _isHeaderScrolling = false;
 
+  /// Hauteur qu'il faut à la fiche pour garder ce titre-ci en vue.
+  double _tightHeight = 0;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -667,10 +671,20 @@ class _ParkSheetContentState extends State<ParkSheetContent> {
       final textScale = MediaQuery.textScalerOf(context).scale(1);
       final isHeaderFixed =
           !ParkRadarBreakpoints.usesLargeText(context) &&
-          height >= _fixedHeaderMinHeight * math.max(1, textScale);
+          height >= _fixedHeaderMinHeight * math.max(1, textScale) &&
+          height >= _tightHeight;
       return _content(context, isHeaderFixed: isHeaderFixed);
     },
   );
+
+  /// Le titre et les actions ne laissent rien au reste : le titre défilera
+  /// avec lui tant que la fiche ne fait pas [height].
+  void _loosen(double height) =>
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && height > _tightHeight) {
+          setState(() => _tightHeight = height);
+        }
+      });
 
   Widget _content(BuildContext context, {required bool isHeaderFixed}) {
     final header = widget.header;
@@ -702,25 +716,24 @@ class _ParkSheetContentState extends State<ParkSheetContent> {
           : body,
     );
     if (header == null && footer == null) return scrollable;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (header != null && isHeaderFixed)
-          Padding(
-            padding: _side.copyWith(top: ParkRadarSpacing.xxs, bottom: 10),
-            child: header,
-          ),
-        Flexible(child: _isHeaderScrolling ? scrollable : _fold(scrollable)),
-        if (footer != null)
-          Padding(
-            padding: _side.copyWith(
-              top: ParkRadarSpacing.xs,
-              bottom: ParkRadarSpacing.sm,
+    return _SheetColumn(
+      onTight: _loosen,
+      header: header != null && isHeaderFixed
+          ? Padding(
+              padding: _side.copyWith(top: ParkRadarSpacing.xxs, bottom: 10),
+              child: header,
+            )
+          : null,
+      body: _isHeaderScrolling ? scrollable : _fold(scrollable),
+      footer: footer == null
+          ? null
+          : Padding(
+              padding: _side.copyWith(
+                top: ParkRadarSpacing.xs,
+                bottom: ParkRadarSpacing.sm,
+              ),
+              child: footer,
             ),
-            child: footer,
-          ),
-      ],
     );
   }
 
@@ -744,6 +757,122 @@ class _ParkSheetContentState extends State<ParkSheetContent> {
         ),
       ),
     );
+  }
+}
+
+enum _SheetPart { header, body, footer }
+
+/// Titre, contenu et actions l'un sous l'autre, aussi hauts qu'il le faut.
+///
+/// Les actions gardent le bas de la fiche. Si le titre ne laisse plus une
+/// ligne au contenu, [onTight] donne la hauteur qu'il aurait fallu.
+class _SheetColumn
+    extends SlottedMultiChildRenderObjectWidget<_SheetPart, RenderBox> {
+  const _SheetColumn({
+    required this.onTight,
+    this.header,
+    required this.body,
+    this.footer,
+  });
+
+  final ValueChanged<double> onTight;
+  final Widget? header;
+  final Widget body;
+  final Widget? footer;
+
+  @override
+  Iterable<_SheetPart> get slots => _SheetPart.values;
+
+  @override
+  Widget? childForSlot(_SheetPart slot) => switch (slot) {
+    _SheetPart.header => header,
+    _SheetPart.body => body,
+    _SheetPart.footer => footer,
+  };
+
+  @override
+  _RenderSheetColumn createRenderObject(BuildContext context) =>
+      _RenderSheetColumn(onTight);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderSheetColumn renderObject,
+  ) => renderObject.onTight = onTight;
+}
+
+class _RenderSheetColumn extends RenderBox
+    with SlottedContainerRenderObjectMixin<_SheetPart, RenderBox> {
+  _RenderSheetColumn(this.onTight);
+
+  /// Ce qu'un titre figé laisse au moins au contenu.
+  static const double _bodyMinHeight = 48;
+
+  ValueChanged<double> onTight;
+
+  static Offset _offsetOf(RenderBox child) =>
+      (child.parentData! as BoxParentData).offset;
+
+  @override
+  void performLayout() {
+    final width = constraints.maxWidth;
+    double place(RenderBox? child, double maxHeight) {
+      child?.layout(
+        BoxConstraints(
+          minWidth: width,
+          maxWidth: width,
+          maxHeight: math.max(0, maxHeight),
+        ),
+        parentUsesSize: true,
+      );
+      return child?.size.height ?? 0;
+    }
+
+    final header = childForSlot(_SheetPart.header);
+    final body = childForSlot(_SheetPart.body);
+    final footer = childForSlot(_SheetPart.footer);
+    final room = constraints.maxHeight;
+    final fixed = place(footer, room) + place(header, double.infinity);
+    if (header != null && room - fixed < _bodyMinHeight) {
+      // Fiche baissée, le contenu est replié : il ne demande rien.
+      final wanted = place(body, _bodyMinHeight);
+      if (fixed + wanted > room) onTight(fixed + _bodyMinHeight);
+    }
+    final height = fixed + place(body, room - fixed);
+    size = constraints.constrain(Size(width, height));
+    var y = 0.0;
+    for (final child in [header, body]) {
+      if (child == null) continue;
+      (child.parentData! as BoxParentData).offset = Offset(0, y);
+      y += child.size.height;
+    }
+    if (footer != null) {
+      (footer.parentData! as BoxParentData).offset = Offset(
+        0,
+        size.height - footer.size.height,
+      );
+    }
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    for (final child in children) {
+      context.paintChild(child, offset + _offsetOf(child));
+    }
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    for (final child in children) {
+      final isHit = result.addWithPaintOffset(
+        offset: _offsetOf(child),
+        position: position,
+        hitTest: (result, transformed) =>
+            child.hitTest(result, position: transformed),
+      );
+      if (isHit) return true;
+    }
+    return false;
   }
 }
 
