@@ -46,6 +46,7 @@ import '../services/garage_summary.dart';
 import '../services/geocoding_service.dart';
 import '../services/haptics_service.dart';
 import '../services/launch_requests.dart';
+import '../services/live_status.dart';
 import '../services/location_service.dart';
 import '../services/map_camera_animator.dart';
 import '../services/los_angeles_meters_service.dart';
@@ -126,6 +127,7 @@ class MapScreen extends StatefulWidget {
     this.fetchWalkingRoute,
     this.launchRequests,
     this.tripStore,
+    this.liveStatus,
   });
 
   final ParkingMapController? controller;
@@ -166,6 +168,10 @@ class MapScreen extends StatefulWidget {
   /// Trajet en cours, à reprendre si l'app s'est fermée (défaut : stockage
   /// local de l'appareil).
   final TripStore? tripStore;
+
+  /// Trajet et fin du ticket, sur l'écran verrouillé (défaut : le téléphone,
+  /// sauf sous `flutter test`).
+  final LiveStatus? liveStatus;
 
   /// Calibrateur de probabilité appliqué au moteur de prédiction quand
   /// l'écran construit son propre contrôleur (chargé par [CalibrationStore]
@@ -248,6 +254,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   SavedPlaceKind? _definingPlace;
 
   late final LaunchRequests _launches;
+  late final LiveStatus _live;
   StreamSubscription<LaunchRequest>? _launchSubscription;
   final _mapOpened = Completer<void>();
 
@@ -548,6 +555,9 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     _savedPlacesLoaded = _loadSavedPlaces();
     _tripStore = widget.tripStore ?? SharedPreferencesTripStore();
     unawaited(_loadInterruptedTrip());
+    _live =
+        widget.liveStatus ??
+        (isFlutterTestEnvironment ? const NoLiveStatus() : LiveStatus.device());
     _launches =
         widget.launchRequests ??
         (isFlutterTestEnvironment
@@ -741,6 +751,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       _exitGuidanceSideEffects();
       unawaited(_followMe());
     }
+    _showLiveTrip();
     _leaveIfReady(next);
     if (mounted) setState(() {});
   }
@@ -828,6 +839,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     _isCarNoted = false;
     _keepTrip();
     _syncMute();
+    _showLiveTrip();
     // Un navigateur peut refuser (batterie faible, page masquée).
     WakelockPlus.enable().ignore();
   }
@@ -841,6 +853,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     if (_controller.state.parkedPosition == null) unawaited(_forgetNotedCar());
     _isCarNoted = false;
     _forgetTrip();
+    _live.showTrip(null);
     _parkingDetector.dismiss();
     _syncMute();
     _hasNewRoute = false;
@@ -1421,6 +1434,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     }
     _hiddenTripTimer?.cancel();
     unawaited(_noteCar().whenComplete(_stopPositionTracking));
+    _showLiveTrip();
   }
 
   /// Vrai quand on semble être descendu de voiture.
@@ -1486,6 +1500,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     setState(_parkingDetector.dismiss);
     unawaited(_forgetNotedCar());
     _syncMute();
+    _showLiveTrip();
   }
 
   /// Hauteur occupée en haut par la recherche, puis par la légende ou les
@@ -2542,6 +2557,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         _syncGuidanceStep(_controller.state, isEstimated: true);
         _updateVehiclePose(_lastSample!);
       });
+      _showLiveTrip();
     } else if (silence >= _gpsSilence) {
       _handleGpsLoss(generation);
     }
@@ -2775,6 +2791,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       _gps = GpsSignal.lost;
       unawaited(_voiceGuidance.announceGpsLost());
       if (mounted) setState(() {});
+      _showLiveTrip();
     }
     _gpsRetryTimer?.cancel();
     _gpsSilenceTimer?.cancel();
@@ -3248,7 +3265,9 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       _controller.restoreParkedSession(session.position, session.parkedAt);
       if (_controller.state.parkedPosition == null) return;
       final timer = await _timerStore.load();
-      if (mounted) setState(() => _timer = timer);
+      if (!mounted) return;
+      setState(() => _timer = timer);
+      _showLiveTicket();
     } catch (_) {
       // Une préférence locale corrompue ne doit jamais bloquer la carte.
     }
@@ -3259,11 +3278,27 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     unawaited(_timerStore.clear().catchError((Object _) {}));
     unawaited(_reminders.cancel().catchError((Object _) {}));
     unawaited(_reminders.cancelMarketAlert().catchError((Object _) {}));
+    _live.showTicket(null);
   }
 
   void _saveTimer(ParkingTimer timer) {
     setState(() => _timer = timer);
     unawaited(_timerStore.save(timer).catchError((Object _) {}));
+    _showLiveTicket();
+  }
+
+  /// Montre la fin du ticket là où on la voit sans ouvrir l'app.
+  void _showLiveTicket() {
+    final endsAt = _timer.endsAt;
+    _live.showTicket(
+      endsAt == null
+          ? null
+          : TicketStatus.of(
+              endsAt,
+              change: _timer.changeAt(endsAt, isParis: _isOnParisStreet),
+              note: _timer.note,
+            ),
+    );
   }
 
   /// Vrai si la voiture est garée dans une rue de Paris, dont l'app connaît
@@ -5399,6 +5434,96 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     );
   }
 
+  /// Montre le trajet là où on le suit sans ouvrir l'app, comme le bandeau.
+  void _showLiveTrip() {
+    final state = _controller.state;
+    final route = state.route;
+    final snapshot = _guidanceSnapshot;
+    if (state.phase != ParkingMapPhase.guiding ||
+        route == null ||
+        route.steps.isEmpty ||
+        snapshot == null ||
+        _startingTrip ||
+        _simulating) {
+      return;
+    }
+    // L'app s'endort, plus rien ne changera.
+    final isLast = !_isOnScreen && !(_hiddenTripTimer?.isActive ?? false);
+    if (_isCarLeft) {
+      final isSure = _parkingDetector.guess == ParkingGuess.certain;
+      _live.showTrip(
+        TripStatus(
+          headline: isSure ? 'Voiture garée' : 'Garé ?',
+          detail: isSure
+              ? 'Sa place est notée'
+              : 'Touchez pour garder la place',
+          isDone: true,
+          isLast: isLast,
+        ),
+      );
+      return;
+    }
+    if (isLast && !_arrived) {
+      _live.showTrip(null);
+      return;
+    }
+    final step = _legible(
+      route.steps[_guidanceStepIndex.clamp(0, route.steps.length - 1)],
+    );
+    final headline = ParkNavBanner.headline(
+      step,
+      arrival: state.isDirectGuidance
+          ? state.directTargetLabel ?? 'Votre destination'
+          : null,
+    );
+    if (_arrived) {
+      _live.showTrip(
+        TripStatus(
+          headline: headline,
+          maneuver: step.kind,
+          detail: state.isDirectGuidance
+              ? 'Vous êtes arrivé'
+              : 'Pas trouvé de place ?',
+          isDone: true,
+          isLast: isLast,
+        ),
+      );
+      return;
+    }
+    final eta = _formatEta(snapshot.remainingDurationSeconds);
+    final remaining =
+        '${_formatDuration(snapshot.remainingDurationSeconds)} · '
+        '${_formatFarDistance(snapshot.remainingRouteMeters)}';
+    _live.showTrip(
+      _rerouting
+          ? TripStatus(
+              headline: 'Recalcul de l’itinéraire…',
+              eta: eta,
+              remaining: remaining,
+            )
+          : TripStatus(
+              headline: headline,
+              maneuver: step.kind,
+              roundaboutExit: step.roundaboutExit,
+              exitAngleDegrees: step.roundaboutExitAngle,
+              drivesOnLeft: step.drivesOnLeft,
+              distance: _formatFarDistance(
+                snapshot.distanceToNextManeuverMeters,
+              ),
+              detail: _gps == GpsSignal.lost
+                  ? 'Signal GPS perdu'
+                  : _zoneLabel(state),
+              eta: eta,
+              remaining: remaining,
+            ),
+    );
+  }
+
+  /// Distance vue de loin : plus elle est grande, moins elle change souvent.
+  String _formatFarDistance(double meters) => _formatNavDistance(
+    meters >= 1000 || meters < 200 ? meters : (meters / 50).round() * 50,
+  );
+
   void _repeatInstruction() {
     Haptics.selection();
     unawaited(_voiceGuidance.repeat());
@@ -5900,7 +6025,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       // La page de paiement connue est celle de la Ville de Paris.
       onPay: isParis ? () => unawaited(_openPayment()) : null,
       destinationLabel: walkToDestination
-          ? 'Destination à ${_formatDistance(walkMeters)}'
+          ? 'Destination à\u00a0${_formatDistance(walkMeters).replaceAll(' ', '\u00a0')}'
           : null,
       onWalkToDestination: walkToDestination
           ? () => unawaited(_startWalk(destination, isToCar: false))
@@ -5910,26 +6035,29 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     );
   }
 
-  Widget _buildWelcomePanel() => ParkWelcomePanel(
-    places: _savedPlaces,
-    onAroundMe: () => unawaited(_goAroundMe()),
-    onParkHere: () => unawaited(_parkHere()),
-    interruptedTrip: switch (_tripToResume) {
-      final trip? => addressLines(trip.name).title,
-      null => null,
-    },
-    onResume: () => unawaited(_resumeTrip(_interruptedTrip!)),
-    onForgetTrip: _forgetTrip,
-    onSelect: (place) => unawaited(_goToSavedPlace(place)),
-    onGo: (place) => unawaited(_leaveFor(place)),
-    onDefine: _startDefiningPlace,
-    onRemove: _forgetPlace,
-    onClearRecents: () => _updateSavedPlaces(_savedPlaces.clearRecents()),
-    onSelectCity: (destination) {
-      Haptics.selection();
-      unawaited(_controller.selectDestination(destination));
-    },
-  );
+  Widget _buildWelcomePanel() {
+    final trip = _tripToResume;
+    return ParkWelcomePanel(
+      // Le trajet à reprendre ne se répète pas parmi les destinations récentes.
+      places: trip == null
+          ? _savedPlaces
+          : _savedPlaces.withoutRecentAt(trip.target),
+      onAroundMe: () => unawaited(_goAroundMe()),
+      onParkHere: () => unawaited(_parkHere()),
+      interruptedTrip: trip == null ? null : addressLines(trip.name).title,
+      onResume: () => unawaited(_resumeTrip(trip!)),
+      onForgetTrip: _forgetTrip,
+      onSelect: (place) => unawaited(_goToSavedPlace(place)),
+      onGo: (place) => unawaited(_leaveFor(place)),
+      onDefine: _startDefiningPlace,
+      onRemove: _forgetPlace,
+      onClearRecents: () => _updateSavedPlaces(_savedPlaces.clearRecents()),
+      onSelectCity: (destination) {
+        Haptics.selection();
+        unawaited(_controller.selectDestination(destination));
+      },
+    );
+  }
 
   /// La position actuelle devient la destination (arrondie avant tout envoi,
   /// comme toute destination). Rien n'est gardé dans les lieux récents.

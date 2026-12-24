@@ -7,18 +7,29 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		1050C1869D3F325D723444F0 /* ParkRadarLive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 661936254FABC3D5036F8E25 /* ParkRadarLive.swift */; };
 		1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */ = {isa = PBXBuildFile; fileRef = 1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */; };
 		25A31128A168B9B9539B69FD /* Pods_Runner.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 5BF7256B3F89874BD0E5F81A /* Pods_Runner.framework */; };
 		2B2E8E305E4DD94356E50983 /* LaunchRequests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0671E204CBB96F3626668FE /* LaunchRequests.swift */; };
+		30840077ED2175C250F5E428 /* LaunchIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = C68C1E29D55DD2C3DA7EB571 /* LaunchIntents.swift */; };
 		331C808B294A63AB00263BE5 /* RunnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331C807B294A618700263BE5 /* RunnerTests.swift */; };
+		36192EB422E8169A875B20D4 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 1DE37DBC47188032BEBD1888 /* Foundation.framework */; };
 		3B3967161E833CAA004F5970 /* AppFrameworkInfo.plist in Resources */ = {isa = PBXBuildFile; fileRef = 3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */; };
+		3ECC9D9BB5FA17F3DBD61FE9 /* ParkRadarLive.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 0C78054773695DD6FF4B49A0 /* ParkRadarLive.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		51A06A43AD1A08E04192FB0C /* TicketActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D91DA640D24F9AFBA906B49 /* TicketActivity.swift */; };
+		60351962EDF3195A7A2C01C9 /* ManeuverArrow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CD0D861288FF926E3DA54A3 /* ManeuverArrow.swift */; };
+		67AF3A6852FA645681B26AFA /* LiveAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA794A908F3BEA312C0792B4 /* LiveAttributes.swift */; };
 		74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74858FAE1ED2DC5600515810 /* AppDelegate.swift */; };
 		7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */; };
 		78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = 78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */; };
+		874B309107D1C174726A507A /* LiveAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA794A908F3BEA312C0792B4 /* LiveAttributes.swift */; };
 		97C146FC1CF9000F007C117D /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FA1CF9000F007C117D /* Main.storyboard */; };
 		97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FD1CF9000F007C117D /* Assets.xcassets */; };
 		97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */; };
+		9C7D3555748FE9E02C90DFD9 /* LiveStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE28332EF14172EDDA66FE50 /* LiveStatus.swift */; };
 		AAA733815111208B2E86B51D /* Pods_RunnerTests.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F3B7C499FE9D7D5650BADB4E /* Pods_RunnerTests.framework */; };
+		E7613102665C49FE4B020E64 /* LaunchIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = C68C1E29D55DD2C3DA7EB571 /* LaunchIntents.swift */; };
+		EB35F4035084EE4679758997 /* TripActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = F49FD97E284A972A19AA7616 /* TripActivity.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -29,9 +40,27 @@
 			remoteGlobalIDString = 97C146ED1CF9000F007C117D;
 			remoteInfo = Runner;
 		};
+		ABA393EF8A1A9C581E5FAE18 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 97C146E61CF9000F007C117D /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 42B2F2DF84D8C06B9CD61075;
+			remoteInfo = ParkRadarLive;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
+		394542C5A8C364BF60685B94 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				3ECC9D9BB5FA17F3DBD61FE9 /* ParkRadarLive.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		9705A1C41CF9048500538489 /* Embed Frameworks */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
@@ -46,18 +75,24 @@
 
 /* Begin PBXFileReference section */
 		0C4C4FBA454F629AA3C678C9 /* Pods-RunnerTests.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.debug.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.debug.xcconfig"; sourceTree = "<group>"; };
+		0C78054773695DD6FF4B49A0 /* ParkRadarLive.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ParkRadarLive.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		1498D2321E8E86230040F4C2 /* GeneratedPluginRegistrant.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GeneratedPluginRegistrant.h; sourceTree = "<group>"; };
 		1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = GeneratedPluginRegistrant.m; sourceTree = "<group>"; };
+		1DE37DBC47188032BEBD1888 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 		331C807B294A618700263BE5 /* RunnerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests.swift; sourceTree = "<group>"; };
 		331C8081294A63A400263BE5 /* RunnerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RunnerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = AppFrameworkInfo.plist; path = Flutter/AppFrameworkInfo.plist; sourceTree = "<group>"; };
 		5BF7256B3F89874BD0E5F81A /* Pods_Runner.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_Runner.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		5FEF5AF777D74AA95930D073 /* Pods-RunnerTests.profile.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.profile.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.profile.xcconfig"; sourceTree = "<group>"; };
+		661936254FABC3D5036F8E25 /* ParkRadarLive.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ParkRadarLive.swift; sourceTree = "<group>"; };
+		6CD0D861288FF926E3DA54A3 /* ManeuverArrow.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ManeuverArrow.swift; sourceTree = "<group>"; };
+		6D91DA640D24F9AFBA906B49 /* TicketActivity.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TicketActivity.swift; sourceTree = "<group>"; };
 		74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Runner-Bridging-Header.h"; sourceTree = "<group>"; };
 		74858FAE1ED2DC5600515810 /* AppDelegate.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		78E0A7A72DC9AD7400C4905E /* FlutterGeneratedPluginSwiftPackage */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = FlutterGeneratedPluginSwiftPackage; path = Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage; sourceTree = "<group>"; };
 		7AFA3C8E1D35360C0083082E /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Release.xcconfig; path = Flutter/Release.xcconfig; sourceTree = "<group>"; };
+		81AAFABD764E80498692F1D9 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		848280217D4E3293ABC0C384 /* Pods-RunnerTests.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.release.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.release.xcconfig"; sourceTree = "<group>"; };
 		8F89320F613AAF48481AE2E9 /* Pods-Runner.profile.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.profile.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.profile.xcconfig"; sourceTree = "<group>"; };
 		9740EEB21CF90195004384FC /* Debug.xcconfig */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.xcconfig; name = Debug.xcconfig; path = Flutter/Debug.xcconfig; sourceTree = "<group>"; };
@@ -68,9 +103,14 @@
 		97C147001CF9000F007C117D /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		97C147021CF9000F007C117D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A0671E204CBB96F3626668FE /* LaunchRequests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LaunchRequests.swift; sourceTree = "<group>"; };
+		C68C1E29D55DD2C3DA7EB571 /* LaunchIntents.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LaunchIntents.swift; sourceTree = "<group>"; };
+		CA794A908F3BEA312C0792B4 /* LiveAttributes.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveAttributes.swift; sourceTree = "<group>"; };
+		DE28332EF14172EDDA66FE50 /* LiveStatus.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveStatus.swift; sourceTree = "<group>"; };
 		E4EF444EFF1202A3E658D3BF /* Pods-Runner.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.debug.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.debug.xcconfig"; sourceTree = "<group>"; };
 		EC7212D3674C86F23E43D333 /* Pods-Runner.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.release.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.release.xcconfig"; sourceTree = "<group>"; };
+		F06EEF79B362ADA6C3475D08 /* ParkRadarLive.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; path = ParkRadarLive.xcconfig; sourceTree = "<group>"; };
 		F3B7C499FE9D7D5650BADB4E /* Pods_RunnerTests.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_RunnerTests.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		F49FD97E284A972A19AA7616 /* TripActivity.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TripActivity.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -80,6 +120,14 @@
 			files = (
 				78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */,
 				25A31128A168B9B9539B69FD /* Pods_Runner.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B24DAC244B7A78AF52138494 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				36192EB422E8169A875B20D4 /* Foundation.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -94,12 +142,44 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		0919096603D2DF2DC6C12176 /* iOS */ = {
+			isa = PBXGroup;
+			children = (
+				1DE37DBC47188032BEBD1888 /* Foundation.framework */,
+			);
+			name = iOS;
+			sourceTree = "<group>";
+		};
+		0A0014F48FA548210693BF06 /* ParkRadarLive */ = {
+			isa = PBXGroup;
+			children = (
+				661936254FABC3D5036F8E25 /* ParkRadarLive.swift */,
+				6CD0D861288FF926E3DA54A3 /* ManeuverArrow.swift */,
+				F49FD97E284A972A19AA7616 /* TripActivity.swift */,
+				6D91DA640D24F9AFBA906B49 /* TicketActivity.swift */,
+				81AAFABD764E80498692F1D9 /* Info.plist */,
+				F06EEF79B362ADA6C3475D08 /* ParkRadarLive.xcconfig */,
+			);
+			name = ParkRadarLive;
+			path = ParkRadarLive;
+			sourceTree = "<group>";
+		};
 		331C8082294A63A400263BE5 /* RunnerTests */ = {
 			isa = PBXGroup;
 			children = (
 				331C807B294A618700263BE5 /* RunnerTests.swift */,
 			);
 			path = RunnerTests;
+			sourceTree = "<group>";
+		};
+		47917F2734CC28C1BB6C1B06 /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				C68C1E29D55DD2C3DA7EB571 /* LaunchIntents.swift */,
+				CA794A908F3BEA312C0792B4 /* LiveAttributes.swift */,
+			);
+			name = Shared;
+			path = Shared;
 			sourceTree = "<group>";
 		};
 		52046B7E9DDD6F3256E07FC0 /* Pods */ = {
@@ -137,6 +217,8 @@
 				331C8082294A63A400263BE5 /* RunnerTests */,
 				52046B7E9DDD6F3256E07FC0 /* Pods */,
 				C97A69E63C8DD7D51A49A95E /* Frameworks */,
+				0A0014F48FA548210693BF06 /* ParkRadarLive */,
+				47917F2734CC28C1BB6C1B06 /* Shared */,
 			);
 			sourceTree = "<group>";
 		};
@@ -145,6 +227,7 @@
 			children = (
 				97C146EE1CF9000F007C117D /* Runner.app */,
 				331C8081294A63A400263BE5 /* RunnerTests.xctest */,
+				0C78054773695DD6FF4B49A0 /* ParkRadarLive.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -162,6 +245,7 @@
 				7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
 				A0671E204CBB96F3626668FE /* LaunchRequests.swift */,
+				DE28332EF14172EDDA66FE50 /* LiveStatus.swift */,
 			);
 			path = Runner;
 			sourceTree = "<group>";
@@ -171,6 +255,7 @@
 			children = (
 				5BF7256B3F89874BD0E5F81A /* Pods_Runner.framework */,
 				F3B7C499FE9D7D5650BADB4E /* Pods_RunnerTests.framework */,
+				0919096603D2DF2DC6C12176 /* iOS */,
 			);
 			name = Frameworks;
 			sourceTree = "<group>";
@@ -197,6 +282,23 @@
 			productReference = 331C8081294A63A400263BE5 /* RunnerTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		42B2F2DF84D8C06B9CD61075 /* ParkRadarLive */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 007CE0933508D6F40DD646A7 /* Build configuration list for PBXNativeTarget "ParkRadarLive" */;
+			buildPhases = (
+				BD398B82875A7DA1C0037A1D /* Sources */,
+				B24DAC244B7A78AF52138494 /* Frameworks */,
+				BD9637C8080AE4E5A40C7ED1 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = ParkRadarLive;
+			productName = ParkRadarLive;
+			productReference = 0C78054773695DD6FF4B49A0 /* ParkRadarLive.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 		97C146ED1CF9000F007C117D /* Runner */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 97C147051CF9000F007C117D /* Build configuration list for PBXNativeTarget "Runner" */;
@@ -207,11 +309,13 @@
 				97C146EB1CF9000F007C117D /* Frameworks */,
 				97C146EC1CF9000F007C117D /* Resources */,
 				9705A1C41CF9048500538489 /* Embed Frameworks */,
+				394542C5A8C364BF60685B94 /* Embed Foundation Extensions */,
 				3B06AD1E1E4923F5004D2608 /* Thin Binary */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				666188CE4D1DD9BD3BDF0422 /* PBXTargetDependency */,
 			);
 			name = Runner;
 			packageProductDependencies = (
@@ -259,6 +363,7 @@
 			targets = (
 				97C146ED1CF9000F007C117D /* Runner */,
 				331C8080294A63A400263BE5 /* RunnerTests */,
+				42B2F2DF84D8C06B9CD61075 /* ParkRadarLive */,
 			);
 		};
 /* End PBXProject section */
@@ -279,6 +384,13 @@
 				3B3967161E833CAA004F5970 /* AppFrameworkInfo.plist in Resources */,
 				97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */,
 				97C146FC1CF9000F007C117D /* Main.storyboard in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		BD9637C8080AE4E5A40C7ED1 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -379,6 +491,22 @@
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
 				7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */,
 				2B2E8E305E4DD94356E50983 /* LaunchRequests.swift in Sources */,
+				30840077ED2175C250F5E428 /* LaunchIntents.swift in Sources */,
+				874B309107D1C174726A507A /* LiveAttributes.swift in Sources */,
+				9C7D3555748FE9E02C90DFD9 /* LiveStatus.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		BD398B82875A7DA1C0037A1D /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1050C1869D3F325D723444F0 /* ParkRadarLive.swift in Sources */,
+				60351962EDF3195A7A2C01C9 /* ManeuverArrow.swift in Sources */,
+				EB35F4035084EE4679758997 /* TripActivity.swift in Sources */,
+				51A06A43AD1A08E04192FB0C /* TicketActivity.swift in Sources */,
+				E7613102665C49FE4B020E64 /* LaunchIntents.swift in Sources */,
+				67AF3A6852FA645681B26AFA /* LiveAttributes.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -389,6 +517,12 @@
 			isa = PBXTargetDependency;
 			target = 97C146ED1CF9000F007C117D /* Runner */;
 			targetProxy = 331C8085294A63A400263BE5 /* PBXContainerItemProxy */;
+		};
+		666188CE4D1DD9BD3BDF0422 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = ParkRadarLive;
+			target = 42B2F2DF84D8C06B9CD61075 /* ParkRadarLive */;
+			targetProxy = ABA393EF8A1A9C581E5FAE18 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -692,9 +826,95 @@
 			};
 			name = Release;
 		};
+		B480DADFFDCD5C5C92CC86AD /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = F06EEF79B362ADA6C3475D08 /* ParkRadarLive.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
+				DEVELOPMENT_TEAM = K6XC53M93M;
+				INFOPLIST_FILE = ParkRadarLive/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = "$(FLUTTER_BUILD_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = fr.zakariatabout.parkingApp.live;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		B8A7C109225D54E2320B7892 /* Profile */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = F06EEF79B362ADA6C3475D08 /* ParkRadarLive.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
+				DEVELOPMENT_TEAM = K6XC53M93M;
+				INFOPLIST_FILE = ParkRadarLive/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = "$(FLUTTER_BUILD_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = fr.zakariatabout.parkingApp.live;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Profile;
+		};
+		C9B751CF650498A87180A481 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = F06EEF79B362ADA6C3475D08 /* ParkRadarLive.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
+				DEVELOPMENT_TEAM = K6XC53M93M;
+				INFOPLIST_FILE = ParkRadarLive/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = "$(FLUTTER_BUILD_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = fr.zakariatabout.parkingApp.live;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		007CE0933508D6F40DD646A7 /* Build configuration list for PBXNativeTarget "ParkRadarLive" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C9B751CF650498A87180A481 /* Release */,
+				B480DADFFDCD5C5C92CC86AD /* Debug */,
+				B8A7C109225D54E2320B7892 /* Profile */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		331C8087294A63A400263BE5 /* Build configuration list for PBXNativeTarget "RunnerTests" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

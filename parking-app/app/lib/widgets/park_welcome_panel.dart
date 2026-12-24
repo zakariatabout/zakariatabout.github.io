@@ -58,7 +58,7 @@ class ParkWelcomePanel extends StatelessWidget {
           ),
           // La phrase d'accueil ne sert qu'à la découverte : dès qu'un lieu
           // est enregistré, elle laisse la place aux raccourcis.
-          if (places.isEmpty) ...[
+          if (places.isEmpty && interruptedTrip == null) ...[
             const SizedBox(height: 2),
             Text(
               'Cherchez une adresse, dans n’importe quelle ville : rues, '
@@ -86,7 +86,9 @@ class ParkWelcomePanel extends StatelessWidget {
             onRemove: onRemove,
             onClearRecents: onClearRecents,
           ),
-          if (places.favorites.isEmpty && places.recents.isEmpty) ...[
+          if (places.favorites.isEmpty &&
+              places.recents.isEmpty &&
+              interruptedTrip == null) ...[
             const SizedBox(height: ParkRadarSpacing.md),
             Text('Voir ce que ça donne', style: theme.textTheme.labelLarge),
             const SizedBox(height: ParkRadarSpacing.xs),

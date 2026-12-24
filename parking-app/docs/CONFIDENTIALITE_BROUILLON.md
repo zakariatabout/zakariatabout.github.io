@@ -191,6 +191,14 @@ transmettent à l'app que le geste demandé (« retrouver ma voiture »,
 programmées sur l'iPhone, sans serveur. Le repère que vous avez saisi peut
 apparaître sur l'écran verrouillé.
 
+**Trajet et ticket sur l'écran verrouillé.** Pendant un trajet, l'écran
+verrouillé et la Dynamic Island de l'iPhone montrent la prochaine manœuvre, la
+rue et l'heure d'arrivée ; une fois garé, la fin du ticket et votre repère.
+Quiconque voit votre téléphone peut les lire. L'iPhone peut aussi les montrer
+sur votre Apple Watch et l'écran CarPlay de votre voiture. ParkRadar ne les
+envoie à aucun serveur, et vous pouvez les refuser : Réglages de l'iPhone →
+ParkRadar → Activités en direct.
+
 ## 5. Les destinataires
 
 ParkRadar ne vend ni ne loue aucune donnée. Les seuls destinataires sont les

@@ -25,6 +25,7 @@ ParkingMapController controller({
   RouteFetcher? route,
   Future<DrivingTimes?> Function(List<LatLng>)? drivingTimes,
   Duration liveRefreshInterval = const Duration(minutes: 2),
+  DateTime Function()? clock,
 }) => ParkingMapController(
   searchAddresses: (_) async => const [],
   fetchSegments: streets,
@@ -34,7 +35,7 @@ ParkingMapController controller({
   fetchDrivingTimes: drivingTimes,
   reportEvent: (_, _) async => true,
   fetchInsights: insights,
-  clock: () => now,
+  clock: clock ?? () => now,
   searchDebounce: Duration.zero,
   communityPollInterval: Duration.zero,
   liveRefreshInterval: liveRefreshInterval,

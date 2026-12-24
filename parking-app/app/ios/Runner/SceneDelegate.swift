@@ -8,7 +8,7 @@ class SceneDelegate: FlutterSceneDelegate {
     options connectionOptions: UIScene.ConnectionOptions
   ) {
     if let shortcut = connectionOptions.shortcutItem {
-      LaunchRequests.shared.ask(shortcut.type)
+      LaunchInbox.shared.ask(shortcut.type)
     }
     super.scene(scene, willConnectTo: session, options: connectionOptions)
   }
@@ -18,7 +18,7 @@ class SceneDelegate: FlutterSceneDelegate {
     performActionFor shortcutItem: UIApplicationShortcutItem,
     completionHandler: @escaping (Bool) -> Void
   ) {
-    LaunchRequests.shared.ask(shortcutItem.type)
+    LaunchInbox.shared.ask(shortcutItem.type)
     completionHandler(true)
   }
 }

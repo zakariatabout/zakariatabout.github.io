@@ -200,6 +200,13 @@ stratégique et technique 2026 est dans
   recherche de l'iPhone (`lib/services/launch_requests.dart`,
   `ios/Runner/LaunchRequests.swift`, `MainActivity.kt`), et le site les accepte
   dans son adresse (`?demande=park`, `car`, `home`, `work`, `around`).
+- **Écran verrouillé** (iPhone, iOS 16.2 et plus) : la prochaine manœuvre, la
+  rue et l'heure d'arrivée pendant un trajet, puis « Garé ? » quand la voiture
+  est restée derrière ; une fois garé, le compte à rebours du ticket et un
+  bouton « Retrouver ». Les mêmes dans la Dynamic Island. « Je suis garé » et
+  « Ma voiture » s'ajoutent au Centre de contrôle (iOS 18). L'app décide de ce
+  qui s'affiche dans `lib/services/live_status.dart` ; `ios/Runner/LiveStatus.swift`
+  le transmet à iOS, `ios/ParkRadarLive` le dessine.
 - **Trajet interrompu** : si le téléphone ferme l'app en route, l'accueil
   propose de le reprendre (`lib/services/trip_store.dart`).
 - **Fiche « voiture garée »** : depuis quand, à quelle distance, si le

@@ -506,16 +506,16 @@ void main() {
       expect(pinned.recents.single.position, _rivoli);
     });
 
-    test('removeRecent, remove et clearRecents', () {
+    test('withoutRecentAt, remove et clearRecents', () {
       final places = SavedPlaces.empty
           .withHome(_place('12 Rue Oberkampf 75011 Paris', _oberkampf))
           .addFavorite(_place('Tour Eiffel, 75007 Paris', _eiffel))
           .recordRecent(_numbered(1), at: morning)
           .recordRecent(_numbered(2), at: morning);
 
-      final oneLess = places.removeRecent(_numbered(1));
+      final oneLess = places.withoutRecentAt(_numbered(1).position);
       expect(oneLess.recents.single.label, '2 Rue du Test');
-      expect(oneLess.removeRecent(_numbered(7)), oneLess);
+      expect(oneLess.withoutRecentAt(_numbered(7).position), oneLess);
 
       expect(places.remove(places.recents.first).recents, hasLength(1));
       expect(places.remove(places.favorites.single).favorites, isEmpty);

@@ -30,7 +30,8 @@ Les chemins sont relatifs à `parking-app/app/` sauf mention contraire.
 
 ## 0 ter. Mise à jour 1.7.0 (24 décembre 2026) — guidage écran verrouillé
 
-Aucun nouvel hôte. Ce qui change [V] :
+Un seul hôte nouveau, `valhalla1.openstreetmap.de` (limitations de vitesse et
+chemin à pied, plus bas). Ce qui change [V] :
 
 - **Position en arrière-plan** : pendant un trajet, et seulement alors, la
   position se lit encore écran verrouillé ou derrière une autre app
@@ -42,6 +43,16 @@ Aucun nouvel hôte. Ce qui change [V] :
   `ParkingDetector.isIdle`, `lib/navigation/parking_detector.dart`) : la lecture
   cesse dès que la voiture est garée, trois minutes après l'arrivée, après un
   quart d'heure sans bouger, ou une demi-heure sans rouler.
+- **Écran verrouillé, Dynamic Island, Centre de contrôle** (iPhone ;
+  `lib/services/live_status.dart`, `ios/Runner/LiveStatus.swift`,
+  `ios/ParkRadarLive`) : la manœuvre, la rue, l'heure d'arrivée, la fin du
+  ticket et le repère passent à iOS par ses activités en direct, sans serveur
+  ni notification distante. L'heure de fin du dernier ticket montré est gardée
+  sur l'appareil (`liveTicketEnd`) : retiré d'un geste, il ne revient pas.
+- **Icône de l'app, Siri, recherche de l'iPhone**
+  (`ios/Shared/LaunchIntents.swift`, `ios/Runner/LaunchRequests.swift`,
+  `MainActivity.kt`) : seul le nom du geste demandé passe à l'app (« retrouver
+  ma voiture », « domicile »…), jamais une adresse ni une position.
 - **Voiture notée toute seule** (`ParkingDetector`) : quand la voiture s'arrête
   puis que le téléphone s'en éloigne à pied, l'endroit est calculé et gardé
   **sur l'appareil**, au même endroit que lorsqu'on touche « Place trouvée ».
@@ -134,10 +145,6 @@ sa zone**. Tant que l'écran montre un état en direct, il est relu toutes les
 - **« Je suis garé »** (`_parkHere`, `lib/screens/map_screen.dart`) : l'endroit
   devient une destination, donc arrondi comme elle avant tout envoi, pour lire
   les règles et les prix de la rue. Il n'entre pas dans les lieux récents.
-- **Icône de l'app, Siri, recherche de l'iPhone**
-  (`ios/Runner/LaunchRequests.swift`, `MainActivity.kt`) : seul le nom du geste
-  demandé passe à l'app (« retrouver ma voiture », « domicile »…), jamais une
-  adresse ni une position.
 - **Réglages** : le choix « Ville en 3D » s'ajoute à `app_settings_v1`.
 - **Règles rappelées dans l'app** : elles viennent de l'inventaire officiel à
   Paris et à Los Angeles, des contributeurs d'OpenStreetMap ailleurs. L'app le

@@ -75,7 +75,8 @@ CE QUE FAIT PARKRADAR
 • Les parkings : adresse de l’entrée, tarif, hauteur et horaires quand ils sont publiés, et le guidage direct pour y aller.
 • Les places libres en direct là où la ville les publie : parkings de Nantes, Strasbourg, Gand, Hong Kong et de villes du Bade-Wurtemberg ; capteurs de rue à Los Angeles ; bornes de recharge à Paris.
 • Votre voiture en mémoire : un geste, « Je suis garé », et l’app retient où elle est, si la rue est payante et jusqu’à quand ; une flèche vous y ramène à pied. Demandez-le aussi à Siri, ou d’un appui long sur l’icône.
-• La fin du ticket : un compte à rebours, un rappel dix minutes avant puis à l’échéance, et un repère libre pour l’étage ou le numéro de place.
+• Le trajet sans ouvrir l’app : la prochaine manœuvre, la distance et l’heure d’arrivée restent sur l’écran verrouillé et dans la Dynamic Island.
+• La fin du ticket : un compte à rebours sur l’écran verrouillé, un rappel dix minutes avant puis à l’échéance, et un repère libre pour l’étage ou le numéro de place.
 • Vos lieux : domicile, travail, favoris et destinations récentes.
 • Votre véhicule : voiture, deux-roues motorisé ou véhicule lourd, avec la prise en compte de la carte mobilité inclusion.
 
@@ -281,7 +282,7 @@ Trois conséquences :
 | Adresse physique et autres coordonnées (nom, e-mail, téléphone) | Non | — | — | — | L'app n'en demande aucune. Domicile et travail restent dans `saved_places_v1`, sur l'appareil (`lib/services/saved_places_store.dart`). |
 | Interactions avec le produit, autres données d'utilisation | Non | — | — | — | L'historique des guidages reste sur l'appareil (`lib/services/search_outcome_store.dart`, l. 87-103) ; aucun appel réseau ne le transmet. |
 | Diagnostics (plantages, performances) | Non | — | — | — | Aucun kit de rapport de plantage ou de mesure (`pubspec.yaml`, l. 30-47). |
-| Contenu utilisateur | Non | — | — | — | Le repère de place est un texte libre gardé dans `parking_timer_v1` et affiché dans une notification locale ; il n'est pas envoyé. |
+| Contenu utilisateur | Non | — | — | — | Le repère de place est un texte libre gardé dans `parking_timer_v1` et affiché dans une notification locale et une activité en direct ; il n'est pas envoyé. |
 | Santé, contacts, historique de navigation, achats, informations financières, environnement, corps, autres | Non | — | — | — | Aucun accès à ces données ; aucune autorisation correspondante dans `ios/Runner/Info.plist`. |
 
 « Utilisez-vous des données à des fins de suivi ? » — **Non.** Aucun kit

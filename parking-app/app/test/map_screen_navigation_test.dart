@@ -1564,7 +1564,7 @@ void main() {
     );
     expect(timerStore.timer.endsAt, end);
     expect(reminders.changes, [null]);
-    expect(find.textContaining('Fin du ticket à'), findsOneWidget);
+    expect(find.textContaining('Ticket jusqu’à'), findsOneWidget);
 
     // Un repère est repris dans le rappel reprogrammé.
     await tester.ensureVisible(find.text('Ajouter un repère'));
@@ -2714,7 +2714,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Stationnement enregistré'), findsOneWidget);
-    expect(find.text('Destination à 330 m'), findsOneWidget);
+    expect(find.text('Destination à\u00a0330\u00a0m'), findsOneWidget);
 
     await _dispose(tester, controller);
   });

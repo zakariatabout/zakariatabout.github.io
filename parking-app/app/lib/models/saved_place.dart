@@ -372,16 +372,14 @@ class SavedPlaces {
     );
   }
 
-  /// Retire la destination récente située au même endroit que [place].
-  SavedPlaces removeRecent(SavedPlace place) {
-    if (!recents.any((recent) => recent.isSameSpot(place.position))) {
-      return this;
-    }
+  /// Retire la destination récente située en [spot].
+  SavedPlaces withoutRecentAt(LatLng spot) {
+    if (!recents.any((recent) => recent.isSameSpot(spot))) return this;
     return SavedPlaces(
       home: home,
       work: work,
       favorites: favorites,
-      recents: _without(recents, place.position),
+      recents: _without(recents, spot),
     );
   }
 
@@ -391,7 +389,7 @@ class SavedPlaces {
     SavedPlaceKind.home => withHome(null),
     SavedPlaceKind.work => withWork(null),
     SavedPlaceKind.favorite => removeFavorite(place),
-    SavedPlaceKind.recent => removeRecent(place),
+    SavedPlaceKind.recent => withoutRecentAt(place.position),
   };
 
   SavedPlaces clearRecents() {

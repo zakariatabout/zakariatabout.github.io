@@ -1,0 +1,2 @@
+// Même version que l'app : iOS refuse une extension qui en porte une autre.
+#include "../Flutter/Generated.xcconfig"

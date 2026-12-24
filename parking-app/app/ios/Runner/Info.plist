@@ -8,6 +8,8 @@
 		<true/>
 		<key>FLTEnableFlutterGPU</key>
 		<true/>
+		<key>NSSupportsLiveActivities</key>
+		<true/>
 		<key>CFBundleDevelopmentRegion</key>
 		<string>fr</string>
 		<key>CFBundleLocalizations</key>

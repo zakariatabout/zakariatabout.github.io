@@ -624,22 +624,44 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
     );
   }
 
+  /// Fin du ticket, et le temps qu'il reste.
+  (String, String?) _ticketLabel(DateTime endsAt) {
+    final left = endsAt.difference(_now);
+    if (left.isNegative) {
+      return left.inMinutes == 0
+          ? ('Ticket terminé à l’instant', null)
+          : ('Ticket dépassé de ${formatStay(-left)}', null);
+    }
+    return (
+      'Ticket jusqu’à ${formatClock(endsAt.toLocal())}',
+      left.inMinutes < 1 ? 'moins d’une minute' : 'encore ${formatStay(left)}',
+    );
+  }
+
   /// La rue devient payante ou interdite : quand on sera prévenu.
-  String _changeLabel(StreetChange change, String remaining) {
+  (String, String?) _changeLabel(StreetChange change) {
     final now = widget.isParis
         ? atParis(_now)
         : widget.timer.curb!.localTime(_now)!;
     final state = change.isBan ? 'Interdit' : 'Payant';
     if (!change.at.isAfter(_now)) {
-      return '$state depuis ${formatHour(change.localTime)}';
+      return ('$state depuis ${formatHour(change.localTime)}', null);
     }
     final lead = ParkingReminderScheduler.leadFor(change);
     if (widget.reminderSupported && change.at.subtract(lead).isAfter(_now)) {
       final at = change.localTime.subtract(lead);
-      return 'Rappel ${formatRelativeHour(at, now, sameDayPrefix: 'à ')}';
+      return (
+        'Rappel ${formatRelativeHour(at, now, sameDayPrefix: 'à ')}',
+        null,
+      );
     }
-    return '$state dès ${formatRelativeHour(change.localTime, now)} · '
-        '$remaining';
+    final left = change.at.difference(_now);
+    return (
+      '$state dès ${formatRelativeHour(change.localTime, now)}',
+      left.inMinutes < 1
+          ? 'dans moins d’une minute'
+          : 'dans ${formatStay(left)}',
+    );
   }
 
   Widget _timerRow(BuildContext context, DateTime endsAt) {
@@ -653,21 +675,14 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
         : soon
         ? colors.warning
         : colors.neutral;
-    final detail = over
-        ? (remaining.inMinutes == 0
-              ? 'terminée à l’instant'
-              : 'dépassée depuis '
-                    '${formatStay(Duration(minutes: -remaining.inMinutes))}')
-        : remaining.inMinutes < 1
-        ? 'dans moins d’une minute'
-        : 'dans ${formatStay(Duration(minutes: remaining.inMinutes))}';
-    final label = switch (widget.timer.changeAt(
-      endsAt,
-      isParis: widget.isParis,
-    )) {
-      final change? => _changeLabel(change, detail),
-      null => 'Fin du ticket à ${formatClock(endsAt.toLocal())} · $detail',
-    };
+    final change = widget.timer.changeAt(endsAt, isParis: widget.isParis);
+    final (label, detail) = change == null
+        ? _ticketLabel(endsAt)
+        : _changeLabel(change);
+    final style = theme.textTheme.bodyMedium?.copyWith(
+      color: tone.foreground,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -677,12 +692,16 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
             Icon(Icons.alarm, size: 20, color: tone.foreground),
             const SizedBox(width: ParkRadarSpacing.xs),
             Expanded(
-              child: Text(
-                label,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: tone.foreground,
-                  fontWeight: FontWeight.w700,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+              child: MergeSemantics(
+                child: Wrap(
+                  spacing: ParkRadarSpacing.xs,
+                  children: [
+                    Text(
+                      label,
+                      style: style?.copyWith(fontWeight: FontWeight.w700),
+                    ),
+                    if (detail != null) Text(detail, style: style),
+                  ],
                 ),
               ),
             ),

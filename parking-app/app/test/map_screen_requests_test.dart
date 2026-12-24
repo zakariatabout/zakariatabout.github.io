@@ -98,6 +98,7 @@ void main() {
     ParkingTimer timer = ParkingTimer.empty,
     OngoingTrip? trip,
     bool hasHome = false,
+    List<SavedPlace> recents = const [],
     Future<CityInsights>? insights,
   }) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -150,7 +151,7 @@ void main() {
                       kind: SavedPlaceKind.home,
                     ),
                   )
-                : const SavedPlaces(),
+                : SavedPlaces(recents: recents),
           ),
         ),
       ),
@@ -339,6 +340,26 @@ void main() {
       await settle(tester);
       expect(trips.trip, isNull, reason: 'terminé');
       expect(find.text('Reprendre le trajet'), findsNothing);
+    });
+
+    testWidgets('sa destination n’est pas redite parmi les récentes', (
+      tester,
+    ) async {
+      SavedPlace recent(String name, LatLng position) =>
+          SavedPlace.fromAddress(displayName: name, position: position);
+      await open(
+        tester,
+        trip: trip,
+        recents: [
+          recent('Parking Bonne Nouvelle', _home),
+          recent('Gare de Lyon', _distance.offset(_home, 900, 90)),
+        ],
+      );
+      expect(find.text('Gare de Lyon'), findsOneWidget);
+      expect(find.text('Parking Bonne Nouvelle'), findsNothing);
+
+      await tap(tester, find.byTooltip('Oublier ce trajet'));
+      expect(find.text('Parking Bonne Nouvelle'), findsOneWidget);
     });
 
     testWidgets('ou s’oublie', (tester) async {

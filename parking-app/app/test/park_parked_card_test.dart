@@ -282,9 +282,11 @@ void main() {
     expect(find.text('Me prévenir'), findsNothing);
     expect(find.text('Rappel demain 8 h 50'), findsOneWidget);
     await show(timer: alert, reminderSupported: false);
-    expect(find.text('Payant dès demain 9 h · dans 11 h'), findsOneWidget);
+    expect(find.text('Payant dès demain 9 h'), findsOneWidget);
+    expect(find.text('dans 11 h'), findsOneWidget);
     await show(timer: alert, now: DateTime.utc(2026, 11, 14, 7, 55));
-    expect(find.text('Payant dès 9 h · dans 5 min'), findsOneWidget);
+    expect(find.text('Payant dès 9 h'), findsOneWidget);
+    expect(find.text('dans 5 min'), findsOneWidget);
     await show(timer: alert, now: DateTime.utc(2026, 11, 14, 8, 20));
     expect(find.text('Payant depuis 9 h'), findsOneWidget);
     expect(find.text('Payer'), findsOneWidget);
@@ -348,7 +350,8 @@ void main() {
     await show(endsAt: ban);
     expect(find.text('Rappel à 15 h 30'), findsOneWidget);
     await show(endsAt: ban, now: DateTime.utc(2026, 11, 13, 14, 45));
-    expect(find.text('Interdit dès 16 h · dans 15 min'), findsOneWidget);
+    expect(find.text('Interdit dès 16 h'), findsOneWidget);
+    expect(find.text('dans 15 min'), findsOneWidget);
     await show(endsAt: ban, now: DateTime.utc(2026, 11, 13, 15, 10));
     expect(find.text('Interdit depuis 16 h'), findsOneWidget);
     expect(
@@ -420,7 +423,8 @@ void main() {
         note: 'Niveau -2, place 214',
       ),
     );
-    expect(find.text('Fin du ticket à 15 h 53 · dans 48 min'), findsOneWidget);
+    expect(find.text('Ticket jusqu’à 15 h 53'), findsOneWidget);
+    expect(find.text('encore 48 min'), findsOneWidget);
     expect(find.text('Niveau -2, place 214'), findsOneWidget);
     expect(find.text('Modifier'), findsOneWidget);
     expect(find.byTooltip('Modifier le repère'), findsOneWidget);
@@ -429,10 +433,7 @@ void main() {
     await pump(
       ParkingTimer(endsAt: friday.subtract(const Duration(minutes: 7))),
     );
-    expect(
-      find.text('Fin du ticket à 14 h 58 · dépassée depuis 7 min'),
-      findsOneWidget,
-    );
+    expect(find.text('Ticket dépassé de 7 min'), findsOneWidget);
 
     // Plateforme sans notification : l'écran le dit.
     await pump(
