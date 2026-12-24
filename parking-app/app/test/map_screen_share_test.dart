@@ -127,7 +127,7 @@ void main() {
       await tap(tester, find.text('Partager'));
       final [where, note, ticket, link] = sheet.shared.single.text.split('\n');
       expect(where, 'Voiture garée ici (Indigo Rivoli).');
-      expect(note, 'Repère : Niveau -2, place 214.');
+      expect(note, 'Repère\u00A0: Niveau -2, place 214.');
       expect(ticket, matches(RegExp(r'^Ticket jusqu’à \d+ h( \d\d)?\.$')));
       expect(link, startsWith('$kWebAppUrl#voiture='));
       final read = SharedPlace.read(Uri.parse(link).fragment)!;

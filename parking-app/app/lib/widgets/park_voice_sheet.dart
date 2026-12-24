@@ -127,7 +127,7 @@ class _ParkVoiceSheetState extends State<ParkVoiceSheet> {
                 subtitle: Text(
                   ofDevice.isEmpty || _isAndroidApp
                       ? 'La voix réglée sur cet appareil'
-                      : 'La plus naturelle de l’appareil : '
+                      : 'La plus naturelle de l’appareil\u00A0: '
                             '${ofDevice.first.name}',
                 ),
               ),
@@ -156,11 +156,11 @@ class _ParkVoiceSheetState extends State<ParkVoiceSheet> {
     }
     if (_isAppleApp) {
       return 'Cet appareil n’a que sa voix de base. Vous pouvez en télécharger '
-          'une plus naturelle : Réglages › Accessibilité › Lire et énoncer '
+          'une plus naturelle\u00A0: Réglages › Accessibilité › Lire et énoncer '
           '(ou Contenu énoncé) › Voix › Français.';
     }
     if (_isAndroidApp) {
-      return 'Pour en ajouter : Paramètres › Accessibilité › Sortie de la '
+      return 'Pour en ajouter\u00A0: Paramètres › Accessibilité › Sortie de la '
           'synthèse vocale.';
     }
     return 'Les autres voix sont celles de votre appareil. Celles qui passent par '

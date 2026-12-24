@@ -80,12 +80,12 @@ class NativeParkingReminderScheduler implements ParkingReminderScheduler {
     if (!endsAt.isAfter(now)) return false;
     final suffix = placeNote == null || placeNote.isEmpty
         ? ''
-        : ' Repère : $placeNote.';
+        : ' Repère\u00A0: $placeNote.';
     final lead = ParkingReminderScheduler.leadFor(change);
     final minutes = lead.inMinutes;
     final (:soon, :hint, :end, :state) = switch (change) {
       null => (
-        soon: 'Stationnement : plus que $minutes min',
+        soon: 'Stationnement\u00A0: plus que $minutes min',
         hint: 'Votre ticket se termine bientôt.',
         end: 'Stationnement terminé',
         state: 'L’heure de fin de votre ticket est atteinte.',

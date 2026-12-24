@@ -104,8 +104,8 @@ ParkedMarketNotice? parkedMarketNotice(
   final ongoing = session.isOngoingAt(nowParis);
   final end = formatRelativeHour(session.end, session.start);
   final title = ongoing
-      ? '$name : en cours jusqu’à $end'
-      : '$name : '
+      ? '$name\u00A0: en cours jusqu’à $end'
+      : '$name\u00A0: '
             '${formatRelativeHour(session.start, nowParis, sameDayPrefix: 'aujourd’hui ')}'
             ' – $end';
   final where = entry.isOnFootprint
@@ -121,7 +121,7 @@ ParkedMarketNotice? parkedMarketNotice(
     marketName: name,
     title: title,
     detail:
-        '$where Le stationnement peut y être interdit ce jour-là : '
+        '$where Le stationnement peut y être interdit ce jour-là\u00A0: '
         'fiez-vous aux panneaux.',
     urgent:
         ongoing || session.start.difference(now) <= const Duration(hours: 24),
@@ -274,9 +274,9 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
             tone: colors.neutral,
             icon: Icons.signpost_outlined,
             label: widget.hasDisabledPermit
-                ? 'Lisez le panneau : les droits de votre carte changent d’un '
+                ? 'Lisez le panneau\u00A0: les droits de votre carte changent d’un '
                       'pays à l’autre'
-                : 'Lisez le panneau : heures payantes et durée maximale y '
+                : 'Lisez le panneau\u00A0: heures payantes et durée maximale y '
                       'sont affichées',
           );
 
@@ -355,7 +355,7 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
                               ),
                               if (curb != null)
                                 Text(
-                                  'D’après la carte : le panneau fait foi.',
+                                  'D’après la carte\u00A0: le panneau fait foi.',
                                   style: theme.textTheme.bodySmall?.copyWith(
                                     color: tone.foreground,
                                   ),
@@ -825,9 +825,9 @@ class ParkTimerSheet extends StatelessWidget {
             const SizedBox(height: ParkRadarSpacing.xxs),
             Text(
               reminderSupported
-                  ? 'Choisissez la durée payée : ParkRadar vous prévient '
+                  ? 'Choisissez la durée payée\u00A0: ParkRadar vous prévient '
                         '10 minutes avant la fin, puis à la fin.'
-                  : 'Choisissez la durée payée : le compte à rebours '
+                  : 'Choisissez la durée payée\u00A0: le compte à rebours '
                         's’affiche dans l’app.',
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
@@ -871,9 +871,9 @@ class ParkTimerSheet extends StatelessWidget {
             const SizedBox(height: ParkRadarSpacing.xs),
             Text(
               isParis
-                  ? 'Les coûts sont des estimations au tarif visiteur ; '
+                  ? 'Les coûts sont des estimations au tarif visiteur\u00A0; '
                         'ParkRadar ne paie pas à votre place et ne sait pas '
-                        'ce que vous avez réellement réglé. Durée maximale : '
+                        'ce que vous avez réellement réglé. Durée maximale\u00A0: '
                         '6 heures au même emplacement.'
                   : 'ParkRadar ne paie pas à votre place. La durée maximale '
                         'est celle du panneau.',

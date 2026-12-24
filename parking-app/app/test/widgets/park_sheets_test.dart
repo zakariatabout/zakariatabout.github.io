@@ -124,7 +124,7 @@ void main() {
       );
       expect(find.text('Parking souterrain'), findsOneWidget);
       expect(find.text('Places libres non publiées'), findsOneWidget);
-      expect(find.text('Source : Ville de Paris'), findsOneWidget);
+      expect(find.text('Source\u00A0: Ville de Paris'), findsOneWidget);
       // Ni moto ni carte mobilité inclusion : rien de ce qui ne le concerne.
       expect(find.textContaining('moto'), findsNothing);
       expect(find.textContaining('première heure gratuite'), findsNothing);
@@ -180,7 +180,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Places libres non publiées'), findsNothing);
-      expect(find.text('Source : Nantes Métropole'), findsOneWidget);
+      expect(find.text('Source\u00A0: Nantes Métropole'), findsOneWidget);
       expect(find.text('Tarif non publié'), findsOneWidget);
 
       await _pump(
@@ -222,9 +222,9 @@ void main() {
         findsOneWidget,
       );
       // L'enseigne à chercher des yeux, dans son écriture.
-      expect(find.text('Enseigne : 渋谷フラッグ駐車場'), findsOneWidget);
+      expect(find.text('Enseigne\u00A0: 渋谷フラッグ駐車場'), findsOneWidget);
       expect(find.text('Accès non précisé'), findsOneWidget);
-      expect(find.text('Source : OpenStreetMap'), findsOneWidget);
+      expect(find.text('Source\u00A0: OpenStreetMap'), findsOneWidget);
     });
 
     testWidgets('abonnés seulement : jamais une destination', (tester) async {
@@ -303,7 +303,9 @@ void main() {
       expect(find.text('2 libres sur 6 · 1 hors service'), findsOneWidget);
       expect(find.textContaining('Type 2, CCS'), findsOneWidget);
       expect(
-        find.textContaining('Relevé il y a 4 min : une borne libre peut être'),
+        find.textContaining(
+          'Relevé il y a 4 min\u00A0: une borne libre peut être',
+        ),
         findsOneWidget,
       );
       expect(find.textContaining('Ville de Paris (Belib’)'), findsOneWidget);
@@ -456,7 +458,7 @@ void main() {
           onSelectCity: (place) => city = place,
         ),
       );
-      expect(find.text('Où voulez-vous vous garer ?'), findsOneWidget);
+      expect(find.text('Où voulez-vous vous garer\u00A0?'), findsOneWidget);
       expect(
         find.textContaining('dans n’importe quelle ville'),
         findsOneWidget,

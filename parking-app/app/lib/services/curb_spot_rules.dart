@@ -327,7 +327,7 @@ CurbSpotStatus curbSpotStatus(
             headline: 'Gratuit jusqu’à $until',
             detail: price == null
                 ? 'Ensuite, payant.'
-                : 'Ensuite, payant : $price.',
+                : 'Ensuite, payant\u00A0: $price.',
           );
   }
 
@@ -344,7 +344,7 @@ CurbSpotStatus curbSpotStatus(
       return hasDisabledPermit
           ? const CurbSpotStatus(
               access: CurbSpotAccess.free,
-              headline: 'Réservé PMR : gratuit avec votre carte',
+              headline: 'Réservé PMR\u00A0: gratuit avec votre carte',
             )
           : const CurbSpotStatus(
               access: CurbSpotAccess.reserved,
@@ -353,7 +353,7 @@ CurbSpotStatus curbSpotStatus(
     case CurbSpotKind.deliveryShared:
       final change = _sharedDeliveryNextChange(paris);
       const rule =
-          'Zone de livraison partagée : stationnement autorisé de 20 h à '
+          'Zone de livraison partagée\u00A0: stationnement autorisé de 20 h à '
           '7 h, le dimanche et les jours fériés.';
       return sharedDeliveryOpenAt(paris)
           ? CurbSpotStatus(
@@ -525,7 +525,7 @@ CurbSpotStatus _ruledStatus(
     CurbPermission.reserved => (
       CurbSpotAccess.reserved,
       [
-        'Réservé : ${answer.reservedFor ?? 'usage particulier'}',
+        'Réservé\u00A0: ${answer.reservedFor ?? 'usage particulier'}',
         ?(end == null ? null : 'jusqu’à $end'),
       ].join(' '),
     ),
@@ -547,10 +547,10 @@ CurbSpotStatus _ruledStatus(
     if (access.isOpen && answer.maxStay != null) '${answer.maxStay} au plus.',
     if (!isTimely)
       wall == null
-          ? 'Heure locale inconnue : les horaires sont à lire sur place.'
+          ? 'Heure locale inconnue\u00A0: les horaires sont à lire sur place.'
           : 'Une condition est à lire sur place.',
     if (isMotorbike && spot.regime != ParkingRegime.moto && access.isOpen)
-      'Règle écrite pour les voitures : vérifiez-la pour votre deux-roues.',
+      'Règle écrite pour les voitures\u00A0: vérifiez-la pour votre deux-roues.',
     if (hasDisabledPermit && access == CurbSpotAccess.paid)
       'Avec une carte PMR, la gratuité dépend de la ville.',
   ];

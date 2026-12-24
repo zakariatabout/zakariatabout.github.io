@@ -62,10 +62,13 @@ class ParkArrivalSheet extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text('Quand arrivez-vous ?', style: theme.textTheme.titleLarge),
+            Text(
+              'Quand arrivez-vous\u00A0?',
+              style: theme.textTheme.titleLarge,
+            ),
             const SizedBox(height: 2),
             Text(
-              'À l’heure du lieu : il est ${formatClock(localNow)} là-bas. Les '
+              'À l’heure du lieu\u00A0: il est ${formatClock(localNow)} là-bas. Les '
               'règles de rue et les horaires sont lus pour cette heure.',
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,

@@ -1583,9 +1583,9 @@ class RestrictedZone {
     final specificDates = _text(record['dates_specifiques']);
     final String? summer;
     if (summerPeriod != null && summerHours != null) {
-      summer = 'période estivale $summerPeriod : $summerHours';
+      summer = 'période estivale $summerPeriod\u00A0: $summerHours';
     } else if (summerHours != null) {
-      summer = 'période estivale : $summerHours';
+      summer = 'période estivale\u00A0: $summerHours';
     } else if (summerPeriod != null) {
       summer = 'période estivale $summerPeriod';
     } else {

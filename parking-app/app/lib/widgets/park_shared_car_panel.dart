@@ -67,7 +67,7 @@ class ParkSharedCarPanel extends StatelessWidget {
             ParkAction(
               icon: Icons.push_pin_outlined,
               label: 'C’est ma voiture',
-              semanticsLabel: 'C’est ma voiture : la garder en mémoire',
+              semanticsLabel: 'C’est ma voiture\u00A0: la garder en mémoire',
               onTap: onKeep,
             ),
           ]),

@@ -185,7 +185,7 @@ void main() {
 
       await tap(tester, find.text('Je libère ma place'));
       expect(session.parked, isNull);
-      expect(find.text('Où voulez-vous vous garer ?'), findsOneWidget);
+      expect(find.text('Où voulez-vous vous garer\u00A0?'), findsOneWidget);
       expect(map.state.destination, isNull);
     });
 

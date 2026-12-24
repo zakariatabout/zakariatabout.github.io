@@ -1867,7 +1867,7 @@ void main() {
       expect(
         zone.summary,
         "Paris Respire MARAIS · de 10h à 18h · toute l'année · "
-        'période estivale avril-septembre (sauf 1er dimanche du mois) : '
+        'période estivale avril-septembre (sauf 1er dimanche du mois)\u00A0: '
         'de 10h à 19h30',
       );
       expect(zone.url, endsWith('.pdf'));
@@ -1886,7 +1886,7 @@ void main() {
       expect(
         zone.summary,
         'Paris Respire Luxembourg · estival · période estivale '
-        'dernier dimanche de mars à fin novembre : de 10h à 18h',
+        'dernier dimanche de mars à fin novembre\u00A0: de 10h à 18h',
       );
     });
 

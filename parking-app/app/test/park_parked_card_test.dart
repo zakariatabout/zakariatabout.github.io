@@ -205,7 +205,7 @@ void main() {
     await show();
     expect(
       find.text(
-        'Lisez le panneau : heures payantes et durée maximale y sont '
+        'Lisez le panneau\u00A0: heures payantes et durée maximale y sont '
         'affichées',
       ),
       findsOneWidget,

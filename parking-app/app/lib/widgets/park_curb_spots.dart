@@ -372,13 +372,13 @@ class ParkSpotSheet extends StatelessWidget {
     if (rules == null) {
       return [
         if (kind == CurbSpotKind.paidVisitors)
-          (Icons.home_outlined, 'Voie rotative : pas de tarif résident.'),
+          (Icons.home_outlined, 'Voie rotative\u00A0: pas de tarif résident.'),
         if (kind == CurbSpotKind.paidMixed && spot.residentialZone != null)
           (Icons.home_outlined, 'Zone résidentielle ${spot.residentialZone}.'),
         if (curbSpotIsOnMarket(spot))
           (
             Icons.storefront_outlined,
-            'La Ville rattache cet emplacement à un marché : les jours de '
+            'La Ville rattache cet emplacement à un marché\u00A0: les jours de '
                 'marché, fiez-vous aux panneaux.',
           ),
       ];
@@ -389,26 +389,26 @@ class ParkSpotSheet extends StatelessWidget {
       if (charge != null && status.access != CurbSpotAccess.paid)
         (
           Icons.payments_outlined,
-          'Tarif quand c’est payant : ${chargeLabel(charge)}.',
+          'Tarif quand c’est payant\u00A0: ${chargeLabel(charge)}.',
         ),
       if (rules.zone case final zone?)
         (Icons.home_outlined, 'Zone de stationnement $zone.'),
       if (spot.origin == StreetRulesOrigin.losAngelesMeters)
         (
           Icons.info_outline,
-          'Les heures payantes et les jours de nettoyage ne sont pas publiés : '
+          'Les heures payantes et les jours de nettoyage ne sont pas publiés\u00A0: '
               'lisez-les sur le parcmètre et les panneaux.',
         ),
       if (rules.mentionsHolidays)
         (
           Icons.event_outlined,
-          'La règle change les jours fériés : l’app ne les connaît pas ici.',
+          'La règle change les jours fériés\u00A0: l’app ne les connaît pas ici.',
         ),
       // Une règle que l'app ne sait pas lire est montrée telle quelle.
       if (!isCertain && rules.rawRules.isNotEmpty)
         (
           Icons.description_outlined,
-          'Règle d’origine : ${rules.rawRules.join(' ; ')}',
+          'Règle d’origine\u00A0: ${rules.rawRules.join('\u00A0; ')}',
         ),
     ];
   }

@@ -426,7 +426,7 @@ class ParkingMapController extends ChangeNotifier {
   static const streetsFailedNotice =
       'Impossible de charger les rues. Réessayez.';
   static const rulesFailedNotice =
-      'Inventaire des régimes indisponible : guidage désactivé.';
+      'Inventaire des régimes indisponible\u00A0: guidage désactivé.';
 
   /// Messages que la fiche de destination dit déjà, avec quoi faire à la
   /// place : inutile de les répéter en travers de la carte.
@@ -1315,7 +1315,7 @@ class ParkingMapController extends ChangeNotifier {
       _emit(
         _state.copyWith(
           notice:
-              'Guidage bloqué : l’inventaire des régimes n’est pas disponible.',
+              'Guidage bloqué\u00A0: l’inventaire des régimes n’est pas disponible.',
         ),
       );
       return false;

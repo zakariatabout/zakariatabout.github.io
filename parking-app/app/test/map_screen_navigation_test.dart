@@ -566,7 +566,7 @@ void main() {
 
     double toTurn() =>
         tester.widget<ParkNavBanner>(find.byType(ParkNavBanner)).metersToTurn!;
-    final notice = find.text('Tunnel : position estimée');
+    final notice = find.text('Tunnel\u00A0: position estimée');
 
     for (var meters = 15.0; meters <= 60; meters += 15) {
       measure(meters);
@@ -677,7 +677,9 @@ void main() {
     await measure(20, 8);
     expect(shownLimit(), 30);
     expect(
-      find.bySemanticsLabel('Vitesse : 29 kilomètres par heure, limitée à 30'),
+      find.bySemanticsLabel(
+        'Vitesse\u00A0: 29 kilomètres par heure, limitée à 30',
+      ),
       findsOneWidget,
     );
     // 32 km/h : l'imprécision du GPS. 36 : trop vite.
@@ -686,7 +688,7 @@ void main() {
     await measure(100, 10);
     expect(
       find.bySemanticsLabel(
-        'Vitesse : 36 kilomètres par heure, au-dessus de la limite, 30',
+        'Vitesse\u00A0: 36 kilomètres par heure, au-dessus de la limite, 30',
       ),
       findsOneWidget,
     );
@@ -750,7 +752,7 @@ void main() {
 
     await tester.pump(const Duration(seconds: 45));
     await tester.pump(const Duration(milliseconds: 100));
-    expect(find.text('Tunnel : position estimée'), findsOneWidget);
+    expect(find.text('Tunnel\u00A0: position estimée'), findsOneWidget);
     expect(find.textContaining('Signal GPS perdu'), findsNothing);
 
     await tester.tap(find.byTooltip('Arrêter le guidage'));
@@ -865,7 +867,7 @@ void main() {
       final said = voice.spoken.length;
       phone.controller.add(at(900, speed: 1.4));
       await _settleAsync(tester);
-      expect(find.text('Garé ?'), findsOneWidget);
+      expect(find.text('Garé\u00A0?'), findsOneWidget);
       expect(find.text('Voiture restée à 400 m'), findsOneWidget);
       expect(voice.spoken.length, said, reason: 'la voix ne suit pas à pied');
       expect(store.session, isNull);
@@ -890,7 +892,7 @@ void main() {
       await _settleAsync(tester);
       await tester.tap(find.text('Non, je continue'));
       await _settleAsync(tester);
-      expect(find.text('Garé ?'), findsNothing);
+      expect(find.text('Garé\u00A0?'), findsNothing);
       expect(find.text('Place trouvée'), findsOneWidget);
       phone.controller.add(at(850));
       await _settleAsync(tester);
@@ -938,14 +940,14 @@ void main() {
 
       await _show(tester);
       expect(map.state.phase, ParkingMapPhase.guiding);
-      expect(find.text('Garé ?'), findsOneWidget);
+      expect(find.text('Garé\u00A0?'), findsOneWidget);
       expect(phone.controller.hasListener, isTrue);
 
       // Elle repart : rien à garder, et la voix revient.
       detector.left = null;
       phone.controller.add(at(850));
       await _settleAsync(tester);
-      expect(find.text('Garé ?'), findsNothing);
+      expect(find.text('Garé\u00A0?'), findsNothing);
       expect(store.session, isNull);
       phone.controller.add(at(860));
       await _settleAsync(tester);
@@ -1137,7 +1139,7 @@ void main() {
     expect(controller.state.phase, ParkingMapPhase.guiding);
     expect(location.currentCalls, 0, reason: 'aucune demande de position');
     expect(find.text('DÉMO'), findsOneWidget);
-    expect(find.textContaining('Démo : trajet simulé'), findsOneWidget);
+    expect(find.textContaining('Démo\u00A0: trajet simulé'), findsOneWidget);
     expect(engine.spoken.first, contains('guidage'));
 
     // Le simulateur fait avancer le véhicule : la position change et le
@@ -1184,7 +1186,7 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
     }
 
-    expect(find.text('Pas trouvé de place ?'), findsOneWidget);
+    expect(find.text('Pas trouvé de place\u00A0?'), findsOneWidget);
     expect(find.text('Refaire un tour'), findsOneWidget);
     expect(engine.spoken.any((line) => line.startsWith('Fin du tour')), isTrue);
     expect(
@@ -1197,7 +1199,7 @@ void main() {
     await tester.tap(find.text('Refaire un tour'));
     await tester.runAsync(() => Future<void>.delayed(Duration.zero));
     await _settleAsync(tester);
-    expect(find.text('Pas trouvé de place ?'), findsNothing);
+    expect(find.text('Pas trouvé de place\u00A0?'), findsNothing);
     for (var second = 0; second < 60; second++) {
       await tester.pump(const Duration(seconds: 1));
     }
@@ -1908,7 +1910,7 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(find.textContaining('puis touchez-la'), findsNothing);
-    expect(find.text('Où allez-vous ?'), findsOneWidget);
+    expect(find.text('Où allez-vous\u00A0?'), findsOneWidget);
     await _dispose(tester, controller);
   });
 
@@ -2243,7 +2245,7 @@ void main() {
       savedPlacesStore: InMemorySavedPlacesStore(),
     );
     await tester.pump();
-    final sheet = find.text('Où voulez-vous vous garer ?');
+    final sheet = find.text('Où voulez-vous vous garer\u00A0?');
     expect(sheet, findsOneWidget);
     expect(find.byTooltip('Réglages'), findsOneWidget);
 
@@ -2337,7 +2339,7 @@ void main() {
       await tester.tap(find.byTooltip('Fermer la recherche'));
       tester.view.resetViewInsets();
       await tester.pumpAndSettle();
-      expect(find.text('Où voulez-vous vous garer ?'), findsOneWidget);
+      expect(find.text('Où voulez-vous vous garer\u00A0?'), findsOneWidget);
       expect(find.byTooltip('Fermer la recherche'), findsNothing);
       await _dispose(tester, controller);
     });
@@ -2628,7 +2630,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // Rien n'est effacé sans confirmation.
-    expect(find.text('Effacer mes données locales ?'), findsOneWidget);
+    expect(find.text('Effacer mes données locales\u00A0?'), findsOneWidget);
     expect(store.session, isNotNull);
     await tester.tap(find.text('Effacer'));
     await _settleAsync(tester);
@@ -2675,7 +2677,7 @@ void main() {
     expect(find.text('Bienvenue dans ParkRadar'), findsNothing);
     expect(settingsStore.settings.onboardingSeen, isTrue);
     // L'accueil normal est là, prêt à servir.
-    expect(find.text('Où voulez-vous vous garer ?'), findsOneWidget);
+    expect(find.text('Où voulez-vous vous garer\u00A0?'), findsOneWidget);
 
     await _dispose(tester, controller);
   });

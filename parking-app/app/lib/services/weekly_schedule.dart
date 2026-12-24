@@ -273,7 +273,7 @@ class WeeklySchedule {
               : group.days.map(_dayLabel).join(', ');
           return '$days ${group.hours}';
         })
-        .join(' ; ');
+        .join('\u00A0; ');
   }
 }
 

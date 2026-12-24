@@ -311,8 +311,8 @@ class DestinationView {
     return (
       count,
       share < 1
-          ? 'Règles non publiées ici : lisez les panneaux'
-          : 'Règles publiées à $share % : lisez les panneaux',
+          ? 'Règles non publiées ici\u00A0: lisez les panneaux'
+          : 'Règles publiées à $share %\u00A0: lisez les panneaux',
     );
   }
 

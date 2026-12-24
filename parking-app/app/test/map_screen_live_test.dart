@@ -365,7 +365,7 @@ void main() {
       ..left = phone.sample(500, speed: 0);
     await hide(tester);
     await driveTo(tester, 560, speed: 1.4);
-    expect(screen.trip!.headline, 'Garé ?');
+    expect(screen.trip!.headline, 'Garé\u00A0?');
     expect(screen.trip!.isLast, isFalse, reason: 'elle peut repartir');
 
     detector.next = ParkingGuess.certain;
@@ -385,7 +385,7 @@ void main() {
       ..next = ParkingGuess.likely
       ..left = phone.sample(100, speed: 0);
     await driveTo(tester, 200, speed: 1.4);
-    expect(screen.trip!.headline, 'Garé ?');
+    expect(screen.trip!.headline, 'Garé\u00A0?');
     await tester.tap(find.text('Non, je continue'));
     await settle(tester);
     expect(screen.trip!.maneuver, ManeuverKind.left);

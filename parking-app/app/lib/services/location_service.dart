@@ -26,7 +26,7 @@ class LocationResult {
 
   String get userMessage => switch (failure) {
     LocationFailure.servicesDisabled =>
-      'Activez la localisation du téléphone : elle vous situe et vous guide.',
+      'Activez la localisation du téléphone\u00A0: elle vous situe et vous guide.',
     LocationFailure.permissionDenied =>
       'Sans votre position, ParkRadar ne peut ni vous situer ni vous guider.',
     LocationFailure.permissionDeniedForever =>

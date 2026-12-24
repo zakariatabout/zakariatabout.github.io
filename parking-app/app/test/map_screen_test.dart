@@ -197,7 +197,7 @@ void main() {
       store: _FakeSessionStore(null),
     );
 
-    expect(find.text('Où voulez-vous vous garer ?'), findsOneWidget);
+    expect(find.text('Où voulez-vous vous garer\u00A0?'), findsOneWidget);
     expect(find.textContaining('dans n’importe quelle ville'), findsOneWidget);
     expect(find.text('Destination'), findsOneWidget);
     expect(find.byTooltip('Afficher ma position'), findsOneWidget);
@@ -523,7 +523,7 @@ void main() {
     expect(find.text('Tour conseillé · 3 min environ'), findsOneWidget);
     expect(
       find.text(
-        'Places relevées par la Ville de Paris : le panneau sur place fait '
+        'Places relevées par la Ville de Paris\u00A0: le panneau sur place fait '
         'foi.',
       ),
       findsOneWidget,
@@ -651,7 +651,7 @@ void main() {
       (
         'ancienne',
         within(5, age: const Duration(minutes: 3)),
-        'Dernière position connue : le GPS cherche encore.',
+        'Dernière position connue\u00A0: le GPS cherche encore.',
       ),
     ]) {
       testWidgets('« Afficher ma position » $name : on le dit', (tester) async {

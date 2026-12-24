@@ -1111,7 +1111,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       case ShareOutcome.shown:
         break;
       case ShareOutcome.copied:
-        _showSnack('Message copié : collez-le où vous voulez.');
+        _showSnack('Message copié\u00A0: collez-le où vous voulez.');
       case ShareOutcome.failed:
         _showSnack('Le partage n’a pas pu s’ouvrir.');
     }
@@ -1127,7 +1127,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       _share(
         [
           where == null ? '$_sharedCarTitle.' : '$_sharedCarTitle ($where).',
-          if (_timer.note case final note?) 'Repère : $note.',
+          if (_timer.note case final note?) 'Repère\u00A0: $note.',
           if (endsAt != null && endsAt.isAfter(DateTime.now()))
             'Ticket jusqu’à ${formatClock(endsAt.toLocal())}.',
           SharedPlace(parked, isCar: true).link,
@@ -2461,7 +2461,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
             ? 'Position connue à $error près seulement. Vérifiez que la '
                   'position exacte est autorisée.'
             : sample.accuracyMeters > use.maxAccuracyMeters
-            ? 'Position à $error près : trop vague pour noter la voiture.'
+            ? 'Position à $error près\u00A0: trop vague pour noter la voiture.'
             : 'Position indisponible pour le moment.',
       );
       return null;
@@ -2470,7 +2470,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       final isPreciseButOld = sample.isUsable(now, maxAge: use.maxAge);
       _showSnack(
         isPreciseButOld
-            ? 'Dernière position connue : le GPS cherche encore.'
+            ? 'Dernière position connue\u00A0: le GPS cherche encore.'
             : 'Votre position est connue à $error près.',
       );
     }
@@ -3303,7 +3303,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     if (measured == null || left != null) return;
     if (parkedAt.difference(measured.timestamp) > _LocationUse.park.maxAge) {
       _showSnack(
-        'Pas de GPS ici : voiture notée au dernier point connu. Un repère '
+        'Pas de GPS ici\u00A0: voiture notée au dernier point connu. Un repère '
         'aidera à la retrouver.',
       );
     } else if (measured.accuracyMeters > 45) {
@@ -3419,7 +3419,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   static const _carTitle = 'Ma voiture';
 
   void _tellRough(LocationSample measured) => _showSnack(
-    'Voiture notée à ${_formatError(measured.accuracyMeters)} près : '
+    'Voiture notée à ${_formatError(measured.accuracyMeters)} près\u00A0: '
     'un repère aidera à la retrouver.',
   );
 
@@ -3526,7 +3526,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final success = await _controller.shareCommunityEvent('parked', position);
     if (!success) {
       _showSnack(
-        'Stationnement mémorisé ici ; le partage n’a pas pu se faire.',
+        'Stationnement mémorisé ici\u00A0; le partage n’a pas pu se faire.',
       );
       return;
     }
@@ -3606,7 +3606,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         content: const Text(
           'ParkRadar peut transmettre une zone arrondie d’environ 70 à 110 m. '
           'Le flux public ne montre pas votre GPS exact et tronque '
-          'l’horodatage à la minute ; la ligne privée est supprimée après '
+          'l’horodatage à la minute\u00A0; la ligne privée est supprimée après '
           'environ 24 heures. Vous pouvez aussi tout conserver uniquement sur cet '
           'appareil.',
         ),
@@ -3748,7 +3748,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final granted = await _scheduleReminders(endsAt);
     if (!granted && mounted) {
       _showSnack(
-        'Notifications non autorisées : le compte à rebours reste visible '
+        'Notifications non autorisées\u00A0: le compte à rebours reste visible '
         'dans l’app.',
       );
     }
@@ -3775,12 +3775,12 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       title: 'Marché demain près de votre voiture',
       body:
           '${notice.marketName} dès $hour. Le stationnement peut y être '
-          'interdit : vérifiez les panneaux.',
+          'interdit\u00A0: vérifiez les panneaux.',
     );
     if (!mounted) return;
     if (!granted) {
       _showSnack(
-        'Notifications non autorisées : l’avertissement reste visible dans '
+        'Notifications non autorisées\u00A0: l’avertissement reste visible dans '
         'l’app.',
       );
       return;
@@ -4065,7 +4065,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Effacer mes données locales ?'),
+        title: const Text('Effacer mes données locales\u00A0?'),
         content: const Text(
           'Lieux enregistrés, voiture garée, minuteur, réglages et '
           'historique seront supprimés de cet appareil. Cette action est '
@@ -5188,7 +5188,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     height: 44,
     child: Semantics(
       button: true,
-      label: 'Rue barrée : ${work.streets}',
+      label: 'Rue barrée\u00A0: ${work.streets}',
       child: ExcludeSemantics(
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
@@ -5579,7 +5579,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
               hint: switch (_definingPlace) {
                 SavedPlaceKind.home => 'Adresse de votre domicile',
                 SavedPlaceKind.work => 'Adresse de votre travail',
-                _ => 'Où allez-vous ?',
+                _ => 'Où allez-vous\u00A0?',
               },
               onSubmitted: (_) {
                 final (:places, :results) = _found(state);
@@ -5770,7 +5770,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
           ? const _SearchNote(
               icon: Icons.touch_app_outlined,
               text:
-                  'Cherchez l’adresse, puis touchez-la : elle sera '
+                  'Cherchez l’adresse, puis touchez-la\u00A0: elle sera '
                   'enregistrée sur cet appareil.',
             )
           : null,
@@ -5805,7 +5805,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
           ? const _SearchNote(
               icon: Icons.cloud_off_outlined,
               text:
-                  'Recherche mondiale momentanément indisponible : il peut '
+                  'Recherche mondiale momentanément indisponible\u00A0: il peut '
                   'manquer des adresses.',
             )
           : null,
@@ -5878,7 +5878,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       final isSure = _parkingDetector.guess == ParkingGuess.certain;
       _live.showTrip(
         TripStatus(
-          headline: isSure ? 'Voiture garée' : 'Garé ?',
+          headline: isSure ? 'Voiture garée' : 'Garé\u00A0?',
           detail: isSure
               ? 'Sa place est notée'
               : 'Touchez pour garder la place',
@@ -5908,7 +5908,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
           maneuver: step.kind,
           detail: state.isDirectGuidance
               ? 'Vous êtes arrivé'
-              : 'Pas trouvé de place ?',
+              : 'Pas trouvé de place\u00A0?',
           isDone: true,
           isLast: isLast,
         ),
@@ -6081,7 +6081,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       return [
         ?arrival,
         filter == CurbSpotFilter.allowed
-            ? 'Prix non précisé par la source : lisez le panneau'
+            ? 'Prix non précisé par la source\u00A0: lisez le panneau'
             : 'Touchez un trottoir pour lire sa règle',
       ].join(' · ');
     }
@@ -6424,15 +6424,15 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   /// D'où viennent les places montrées, et ce qu'elles ne disent pas.
   String _spotsNote(ParkingMapState state) => switch (state.place?.origin) {
     StreetRulesOrigin.losAngelesMeters =>
-      'Parcmètres de la ville de Los Angeles. Point vert : libre d’après '
-          'son capteur ; gris : occupé ; bleu : sans capteur. Une place '
+      'Parcmètres de la ville de Los Angeles. Point vert\u00A0: libre d’après '
+          'son capteur\u00A0; gris\u00A0: occupé\u00A0; bleu\u00A0: sans capteur. Une place '
           'libre peut être prise avant votre arrivée.',
     StreetRulesOrigin.openStreetMap =>
-      'Règles relevées par les contributeurs d’OpenStreetMap : rien ne '
+      'Règles relevées par les contributeurs d’OpenStreetMap\u00A0: rien ne '
           'dit si une place est libre, et le panneau sur place fait foi. '
           'Touchez un trottoir pour le détail.',
     _ =>
-      'Emplacements recensés par la Ville de Paris : ils existent, mais '
+      'Emplacements recensés par la Ville de Paris\u00A0: ils existent, mais '
           'rien ne dit s’ils sont libres. Touchez une pastille pour le '
           'détail.',
   };
@@ -6554,7 +6554,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final before = _savedPlaces;
     _updateSavedPlaces(before.remove(place));
     _showSnack(
-      '${place.label} : retiré.',
+      '${place.label}\u00A0: retiré.',
       actionLabel: 'Annuler',
       onAction: () async => _updateSavedPlaces(before),
     );
@@ -6803,7 +6803,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
 
     String? caption;
     if (_simulating) {
-      caption = 'Démo : trajet simulé, rien n’est enregistré';
+      caption = 'Démo\u00A0: trajet simulé, rien n’est enregistré';
     } else if (_arrived) {
       // Tout est dit au-dessus.
     } else if (direct) {
@@ -6824,7 +6824,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
           : 'Fin du tour',
       etaLabel: next == null ? null : _formatEta(next.seconds),
       remainingLabel: _arrived
-          ? (direct ? state.directTargetLabel : 'Pas trouvé de place ?')
+          ? (direct ? state.directTargetLabel : 'Pas trouvé de place\u00A0?')
           : next == null
           ? null
           : [
@@ -6865,7 +6865,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final car = _parkingDetector.car?.position;
     final me = state.userPosition;
     return ParkNavBottomBar(
-      arrivalLabel: 'Garé ?',
+      arrivalLabel: 'Garé\u00A0?',
       etaLabel: null,
       remainingLabel: car == null || me == null
           ? 'La voiture s’est arrêtée'

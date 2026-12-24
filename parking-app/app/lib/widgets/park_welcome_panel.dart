@@ -53,7 +53,7 @@ class ParkWelcomePanel extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Où voulez-vous vous garer ?',
+            'Où voulez-vous vous garer\u00A0?',
             style: theme.textTheme.titleLarge,
           ),
           // La phrase d'accueil ne sert qu'à la découverte : dès qu'un lieu
@@ -61,7 +61,7 @@ class ParkWelcomePanel extends StatelessWidget {
           if (places.isEmpty && interruptedTrip == null) ...[
             const SizedBox(height: 2),
             Text(
-              'Cherchez une adresse, dans n’importe quelle ville : rues, '
+              'Cherchez une adresse, dans n’importe quelle ville\u00A0: rues, '
               'parkings et bornes autour d’elle.',
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,

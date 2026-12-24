@@ -116,7 +116,7 @@ void main() {
       expect(status.headline, 'Gratuit, sauf horaires affichés');
       expect(
         status.detail,
-        'Heure locale inconnue : les horaires sont à lire sur place.',
+        'Heure locale inconnue\u00A0: les horaires sont à lire sur place.',
       );
     });
 
@@ -135,7 +135,7 @@ void main() {
         'private': 'residents',
       }, regime: ParkingRegime.resident);
       expect(residents.access, CurbSpotAccess.reserved);
-      expect(residents.headline, 'Réservé : résidents');
+      expect(residents.headline, 'Réservé\u00A0: résidents');
       final loading = _status(const {
         'restriction:conditional': 'loading_only @ (Mo-Fr 07:00-18:00)',
       });
@@ -332,7 +332,7 @@ void main() {
       expect(find.text('Environ 12 places · en créneau'), findsOneWidget);
       expect(find.text('Zone de stationnement 29.'), findsOneWidget);
       expect(
-        find.textContaining('Règle d’origine : yes @ (Mo-Sa 09:00-22:00)'),
+        find.textContaining('Règle d’origine\u00A0: yes @ (Mo-Sa 09:00-22:00)'),
         findsOneWidget,
       );
       expect(

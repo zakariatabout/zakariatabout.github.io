@@ -267,7 +267,7 @@ void main() {
     test('veille du marché : urgent, rappel encore possible à 19 h', () {
       final notice = parkedMarketNotice(onIt, _wednesday)!;
       expect(notice.marketName, 'Marché Bastille');
-      expect(notice.title, 'Marché Bastille : demain 7 h – 13 h 30');
+      expect(notice.title, 'Marché Bastille\u00A0: demain 7 h – 13 h 30');
       expect(notice.detail, contains('sur l’emprise publiée'));
       expect(notice.detail, contains('fiez-vous aux panneaux'));
       expect(notice.urgent, isTrue);
@@ -292,7 +292,7 @@ void main() {
       // Lundi 9 novembre 2026, 10 h à Paris.
       final monday = DateTime.utc(2026, 11, 9, 9);
       final notice = parkedMarketNotice(onIt, monday)!;
-      expect(notice.title, 'Marché Bastille : jeudi 7 h – 13 h 30');
+      expect(notice.title, 'Marché Bastille\u00A0: jeudi 7 h – 13 h 30');
       expect(notice.urgent, isFalse);
       expect(
         notice.alertAt!.isAtSameMomentAs(DateTime.utc(2026, 11, 11, 18)),
@@ -312,7 +312,7 @@ void main() {
       // Jeudi 12 novembre, 9 h à Paris.
       final during = DateTime.utc(2026, 11, 12, 8);
       final notice = parkedMarketNotice(onIt, during)!;
-      expect(notice.title, 'Marché Bastille : en cours jusqu’à 13 h 30');
+      expect(notice.title, 'Marché Bastille\u00A0: en cours jusqu’à 13 h 30');
       expect(notice.urgent, isTrue);
       expect(notice.alertAt, isNull);
     });
@@ -321,7 +321,7 @@ void main() {
       // Jeudi 12 novembre, 6 h à Paris.
       final dawn = DateTime.utc(2026, 11, 12, 5);
       final notice = parkedMarketNotice(onIt, dawn)!;
-      expect(notice.title, 'Marché Bastille : aujourd’hui 7 h – 13 h 30');
+      expect(notice.title, 'Marché Bastille\u00A0: aujourd’hui 7 h – 13 h 30');
       expect(notice.alertAt, isNull);
     });
 
@@ -393,7 +393,7 @@ void main() {
         _host(card(timer: withMarket, onMarketAlert: asked.add)),
       );
       expect(
-        find.text('Marché Bastille : demain 7 h – 13 h 30'),
+        find.text('Marché Bastille\u00A0: demain 7 h – 13 h 30'),
         findsOneWidget,
       );
       expect(find.textContaining('fiez-vous aux panneaux'), findsOneWidget);

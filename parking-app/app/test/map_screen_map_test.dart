@@ -375,7 +375,7 @@ void main() {
       final map = await _berlin(tester, isSelected: false);
       await _pump(tester, map);
       expect(_camera(tester).zoom, 13);
-      expect(find.text('Où voulez-vous vous garer ?'), findsOneWidget);
+      expect(find.text('Où voulez-vous vous garer\u00A0?'), findsOneWidget);
       await _dispose(tester, map);
     });
   });

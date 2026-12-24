@@ -287,7 +287,7 @@ class ParkWalkPanel extends StatelessWidget {
     final street = turn.street;
     return (
       icon: icon,
-      text: street == null ? '$when, $move' : '$when : $street',
+      text: street == null ? '$when, $move' : '$when\u00A0: $street',
       spoken: ['puis $move', ?street].join(', '),
     );
   }

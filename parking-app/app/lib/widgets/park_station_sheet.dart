@@ -59,12 +59,12 @@ class ParkStationSheet extends StatelessWidget {
               [
                 station.hasLiveStatus
                     ? updated == null
-                          ? 'État publié en direct : une borne libre peut être '
+                          ? 'État publié en direct\u00A0: une borne libre peut être '
                                 'prise avant votre arrivée.'
-                          : 'Relevé ${liveAgeLabel(updated, now)} : une borne '
+                          : 'Relevé ${liveAgeLabel(updated, now)}\u00A0: une borne '
                                 'libre peut être prise avant votre arrivée.'
                     : 'La source ne dit pas si les bornes sont libres.',
-                'Source : $sourceLabel.',
+                'Source\u00A0: $sourceLabel.',
               ].join(' '),
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,

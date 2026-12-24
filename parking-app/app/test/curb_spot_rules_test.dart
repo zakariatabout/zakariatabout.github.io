@@ -238,7 +238,7 @@ void main() {
       );
       expect(night.access, CurbSpotAccess.free);
       expect(night.headline, 'Gratuit jusqu’à demain 9 h');
-      expect(night.detail, 'Ensuite, payant : 6 €/h.');
+      expect(night.detail, 'Ensuite, payant\u00A0: 6 €/h.');
 
       final sunday = curbSpotStatus(mixed, _sundayNoon);
       expect(sunday.access, CurbSpotAccess.free);
@@ -699,7 +699,7 @@ void main() {
       expect(find.text('Y aller'), findsOneWidget);
       expect(find.textContaining('Tarif visiteur en journée'), findsOneWidget);
       expect(
-        find.text('Voie rotative : pas de tarif résident.'),
+        find.text('Voie rotative\u00A0: pas de tarif résident.'),
         findsOneWidget,
       );
       expect(

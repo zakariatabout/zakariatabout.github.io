@@ -23,7 +23,7 @@ class ParkSearchShell extends StatefulWidget {
     this.enabled = true,
     this.autofocus = false,
     this.label = 'Destination',
-    this.hint = 'Où allez-vous ?',
+    this.hint = 'Où allez-vous\u00A0?',
     this.loadingLabel = 'Recherche de destinations en cours',
     this.clearTooltip = 'Effacer la destination',
     this.maxWidth = ParkRadarBreakpoints.searchMaxWidth,

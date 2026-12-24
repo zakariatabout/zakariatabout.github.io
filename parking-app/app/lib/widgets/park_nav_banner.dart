@@ -715,7 +715,7 @@ class _GpsNotice extends StatelessWidget {
             child: Text(
               switch (gps) {
                 GpsSignal.lost => 'Signal GPS perdu, recherche en cours',
-                GpsSignal.tunnel => 'Tunnel : position estimée',
+                GpsSignal.tunnel => 'Tunnel\u00A0: position estimée',
                 _ => 'GPS imprécis, le trajet s’ajuste',
               },
               style: TextStyle(

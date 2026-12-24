@@ -93,7 +93,7 @@ class _ParkSpeedometerState extends State<ParkSpeedometer> {
       label: [
         speed == null
             ? 'Vitesse inconnue'
-            : 'Vitesse : $speed ${unit.spokenLabel}',
+            : 'Vitesse\u00A0: $speed ${unit.spokenLabel}',
         if (limit != null)
           _isTooFast ? 'au-dessus de la limite, $limit' : 'limitée à $limit',
       ].join(', '),

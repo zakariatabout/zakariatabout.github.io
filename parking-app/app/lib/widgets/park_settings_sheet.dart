@@ -110,7 +110,7 @@ class _ParkSettingsSheetState extends State<ParkSettingsSheet> {
                       Expanded(
                         child: Text(
                           'À Paris, ce tarif dépend du poids et de la '
-                          'motorisation : vérifiez votre cas auprès de la '
+                          'motorisation\u00A0: vérifiez votre cas auprès de la '
                           'Ville.',
                           style: muted,
                         ),

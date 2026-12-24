@@ -146,7 +146,7 @@ void main() {
     await compass.face(tester, 0);
     expect(find.text('300 m'), findsOneWidget);
     expect(find.text('Tout droit'), findsOneWidget);
-    expect(find.text('Dans 200 m : Rue de Rivoli'), findsOneWidget);
+    expect(find.text('Dans 200 m\u00A0: Rue de Rivoli'), findsOneWidget);
     await compass.face(tester, 90);
     await compass.face(tester, 90);
     await compass.face(tester, 90);

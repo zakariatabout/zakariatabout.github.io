@@ -173,7 +173,7 @@ class ParkGarageSheet extends StatelessWidget {
         colors.neutral,
         Icons.help_outline,
         'Accès non précisé',
-        'Rien ne dit s’il est ouvert à tous : vérifiez à l’entrée.',
+        'Rien ne dit s’il est ouvert à tous\u00A0: vérifiez à l’entrée.',
       ),
       GarageState.usable => (null, null, null, null),
     };
@@ -236,7 +236,7 @@ class ParkGarageSheet extends StatelessWidget {
         ? null
         : Padding(
             padding: const EdgeInsets.only(top: ParkRadarSpacing.xs),
-            child: Text('Avec le Pass 2RM : ${formatEuros(pass)} l’heure'),
+            child: Text('Avec le Pass 2RM\u00A0: ${formatEuros(pass)} l’heure'),
           );
     if (garage.isSubscribersOnly) {
       final resident = garage.monthlyResident;
@@ -302,7 +302,7 @@ class ParkGarageSheet extends StatelessWidget {
     ].join(' · ');
     return [
       if (garage.localName case final name?)
-        (Icons.signpost_outlined, 'Enseigne : $name'),
+        (Icons.signpost_outlined, 'Enseigne\u00A0: $name'),
       // « POUR ABONNES » répéterait l'encadré.
       if (summary.hours case final hours? when !garage.isSubscribersOnly)
         (Icons.schedule, hours),
@@ -336,7 +336,7 @@ class ParkGarageSheet extends StatelessWidget {
       if (garage.ratesDate case final date?
           when rates.isNotEmpty && !garage.isSubscribersOnly)
         'Tarifs au ${_date(date)}',
-      'Source : ${switch (garage.source) {
+      'Source\u00A0: ${switch (garage.source) {
         GarageSource.parisData => 'Ville de Paris',
         GarageSource.openStreetMap => 'OpenStreetMap',
         GarageSource.liveFeed => garage.live?.provider ?? 'exploitant',

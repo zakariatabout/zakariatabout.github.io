@@ -281,14 +281,14 @@ class _ParkDestinationPanelState extends State<ParkDestinationPanel> {
 
   String _streetSource(List<StreetOption> streets) {
     if (_view.advice == StreetAdvice.exploring) {
-      return 'L’app ne sait pas si l’on peut se garer dans ces rues : seul le '
+      return 'L’app ne sait pas si l’on peut se garer dans ces rues\u00A0: seul le '
           'panneau sur place le dit. Rues privées, ponts et tunnels sont '
           'écartés.';
     }
     final isOfficial = _state.hasVerifiedLegalCoverage;
     if (_state.isParis) {
       return [
-        'Places relevées par la Ville de Paris${_surveyYears()} : le panneau '
+        'Places relevées par la Ville de Paris${_surveyYears()}\u00A0: le panneau '
             'sur place fait foi.',
         if (_state.loop?.difficulty != null)
           'Le temps de recherche est une estimation, pas encore vérifiée sur '
@@ -300,10 +300,10 @@ class _ParkDestinationPanelState extends State<ParkDestinationPanel> {
         'Parcmètres et capteurs de la ville de Los Angeles (LADOT). Une '
             'place libre peut être prise avant votre arrivée.'
       else
-        'Règles relevées par les contributeurs d’OpenStreetMap : le panneau '
+        'Règles relevées par les contributeurs d’OpenStreetMap\u00A0: le panneau '
             'sur place fait foi.',
       if (streets.any((street) => street.arePlacesEstimated))
-        '≈ : nombre estimé d’après la longueur du trottoir.',
+        '≈\u00A0: nombre estimé d’après la longueur du trottoir.',
     ].join(' ');
   }
 
@@ -375,21 +375,21 @@ class _ParkDestinationPanelState extends State<ParkDestinationPanel> {
             'Parkings de la Ville de Paris, complétés par OpenStreetMap.',
           (true, _) =>
             'Les parkings de la Ville de Paris n’ont pas pu être chargés '
-                'cette fois : la liste est incomplète.',
+                'cette fois\u00A0: la liste est incomplète.',
           (_, true) =>
             'Les parkings privés d’OpenStreetMap n’ont pas pu être chargés '
-                'cette fois : la liste est incomplète.',
+                'cette fois\u00A0: la liste est incomplète.',
         }
       else ...[
         if (isOsmMissing)
           'Les parkings d’OpenStreetMap n’ont pas pu être chargés cette '
-              'fois : la liste est incomplète.'
+              'fois\u00A0: la liste est incomplète.'
         else
           'Parkings relevés dans OpenStreetMap.',
         if (_isMissing(CityDataSource.liveOccupancy))
           'Les places libres n’ont pas pu être chargées.',
         if (insights.attributions.isNotEmpty)
-          'Places libres : ${insights.attributions.join(', ')}.',
+          'Places libres\u00A0: ${insights.attributions.join(', ')}.',
       ],
       'Tarifs et horaires publiés, qui peuvent avoir changé.',
     ].join(' ');

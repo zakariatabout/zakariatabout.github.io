@@ -56,7 +56,7 @@ void main() {
     await pump(tester);
     expect(selected(tester), '');
     expect(
-      find.text('La plus naturelle de l’appareil : Audrey'),
+      find.text('La plus naturelle de l’appareil\u00A0: Audrey'),
       findsOneWidget,
     );
     expect(find.text('France · très naturelle'), findsOneWidget);

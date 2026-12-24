@@ -380,7 +380,7 @@ void main() {
       );
       expect(
         find.text(
-          'À votre arrivée, 22 h : gratuit jusqu’à demain\u00A09\u00A0h.',
+          'À votre arrivée, 22 h\u00A0: gratuit jusqu’à demain\u00A09\u00A0h.',
         ),
         findsOneWidget,
       );
@@ -411,7 +411,7 @@ void main() {
       );
       expect(
         find.text(
-          'À votre arrivée, minuit : gratuit jusqu’à demain\u00A09\u00A0h.',
+          'À votre arrivée, minuit\u00A0: gratuit jusqu’à demain\u00A09\u00A0h.',
         ),
         findsOneWidget,
       );

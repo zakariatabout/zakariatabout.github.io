@@ -154,7 +154,7 @@ void main() {
     // Aucun parking chargé : la rue reste devant, et le dit.
     expect(view.lens, PlaceLens.street);
     final share = RegExp(
-      r'^Règles publiées à (\d+) % :',
+      '^Règles publiées à (\\d+) %\u00A0:',
     ).firstMatch(view.subtitle)!;
     expect(int.parse(share.group(1)!), inInclusiveRange(1, 34));
   });
