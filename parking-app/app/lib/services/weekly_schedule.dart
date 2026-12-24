@@ -1,4 +1,5 @@
 import '../l10n/l10n.dart';
+import 'french_holidays.dart';
 
 /// L'heure affichée par une horloge du lieu, sans fuseau : deux heures murales
 /// ne se comparent qu'ainsi, quel que soit celui du téléphone.
@@ -15,9 +16,9 @@ class WeeklySchedule {
   WeeklySchedule._(this._rules, {required this.mentionsHolidays})
     : _week = _rules.any((rule) => rule.isDated)
           ? null
-          // Du lundi 1er au dimanche 7 janvier 2024.
+          // Du lundi 8 au dimanche 14 janvier 2024 : aucun jour férié.
           : [
-              for (var day = 1; day <= 7; day++)
+              for (var day = 8; day <= 14; day++)
                 _read(_rules, DateTime.utc(2024, 1, day)),
             ];
 
@@ -37,8 +38,18 @@ class WeeklySchedule {
   /// Vrai si toutes les semaines se ressemblent.
   bool get isWeekly => _week != null;
 
+  /// Vrai si la règle dit autre chose pour les jours fériés de France, que
+  /// l'app sait calculer. Elle s'écrit alors « PH[FR] ».
+  late final bool _knowsHolidays = _rules.any((rule) => rule.isFrench);
+
   List<(int, int)> _rangesOn(DateTime day) =>
-      _week?[day.weekday - 1] ?? _read(_rules, day);
+      _week == null || _knowsHolidays && FrenchHolidays.contains(day)
+      ? _read(_rules, day)
+      : _week[day.weekday - 1];
+
+  /// [text], si ses jours fériés sont ceux de la France.
+  static String inFrance(String text) =>
+      text.replaceAll(RegExp(r'\bPH\b(?!\[)'), 'PH[FR]');
 
   /// Une règle séparée par « ; » remplace les précédentes pour ses jours ; une
   /// règle séparée par « , » s'y ajoute.
@@ -55,12 +66,12 @@ class WeeklySchedule {
     return ranges;
   }
 
-  /// Vrai si la règle dit autre chose pour les jours fériés : l'app ne
-  /// connaît pas les jours fériés de chaque pays, il faut le signaler.
+  /// Vrai si la règle dit autre chose pour des jours fériés que l'app ne
+  /// connaît pas : il faut le signaler.
   final bool mentionsHolidays;
 
   static final RegExp _token = RegExp(
-    r'\s*(?:(24/7)|(Mo|Tu|We|Th|Fr|Sa|Su|PH)(?![A-Za-z])'
+    r'\s*(?:(24/7)|(Mo|Tu|We|Th|Fr|Sa|Su|PH(?:\[FR\])?)(?![A-Za-z])'
     r'|(\d{1,2}):(\d{2})|(off|closed)(?![A-Za-z])|(open)(?![A-Za-z])|([-,])'
     r'|\[([-\d,\s]+)\]'
     r'|(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)(?![A-Za-z])'
@@ -87,7 +98,7 @@ class WeeklySchedule {
       if (parsed == null) return null;
       for (final rule in parsed) {
         mentionsHolidays = mentionsHolidays || rule.holidays;
-        if (rule.days.isNotEmpty) rules.add(rule);
+        if (rule.days.isNotEmpty || rule.isFrench) rules.add(rule);
       }
     }
     if (rules.isEmpty) return null;
@@ -104,11 +115,11 @@ class WeeklySchedule {
       if (match.group(1) != null) {
         tokens.add(const _Token(_TokenKind.always));
       } else if (match.group(2) case final day?) {
-        tokens.add(
-          day == 'PH'
-              ? const _Token(_TokenKind.holiday)
-              : _Token(_TokenKind.day, _dayNames.indexOf(day)),
-        );
+        tokens.add(switch (day) {
+          'PH' => const _Token(_TokenKind.holiday),
+          'PH[FR]' => const _Token(_TokenKind.holiday, _french),
+          _ => _Token(_TokenKind.day, _dayNames.indexOf(day)),
+        });
       } else if (match.group(3) case final hours?) {
         final minutes = int.parse(match.group(4)!);
         final value = int.parse(hours) * 60 + minutes;
@@ -184,6 +195,7 @@ class WeeklySchedule {
       final days = <int>{};
       final ranks = <int, Set<int>>{};
       var holidays = false;
+      var isFrench = false;
       var hasSelector = false;
       final ranges = <(int, int)>[];
       var isOff = false;
@@ -205,7 +217,11 @@ class WeeklySchedule {
       while (atDay()) {
         hasSelector = true;
         if (at(_TokenKind.holiday)) {
-          holidays = true;
+          if (tokens[i].value == _french) {
+            isFrench = true;
+          } else {
+            holidays = true;
+          }
           i++;
         } else {
           final first = tokens[i].value;
@@ -269,6 +285,7 @@ class WeeklySchedule {
           isOff: isOff,
           isAddition: rules.isNotEmpty,
           holidays: holidays,
+          isFrench: isFrench,
         ),
       );
 
@@ -307,7 +324,13 @@ class WeeklySchedule {
   DateTime? nextChange(DateTime wall) {
     final now = wallClock(wall);
     final active = isActiveAt(now);
-    final horizon = isWeekly ? 8 : 370;
+    // Les samedis 1er et 8 mai 2027 sont fériés : le jour où la règle change
+    // peut manquer deux semaines de suite.
+    final horizon = !isWeekly
+        ? 370
+        : _knowsHolidays
+        ? 22
+        : 8;
     for (var offset = -1; offset <= horizon; offset++) {
       final day = DateTime.utc(now.year, now.month, now.day + offset);
       final ranges = _rangesOn(day);
@@ -398,6 +421,9 @@ enum _TokenKind {
 
 const _everyDay = {0, 1, 2, 3, 4, 5, 6};
 
+/// Valeur d'un [_TokenKind.holiday] dont l'app connaît le calendrier.
+const _french = 1;
+
 class _Token {
   const _Token(this.kind, [this.value = 0, this.ranks = const {}]);
 
@@ -415,6 +441,7 @@ class _Rule {
     this.isOff = false,
     this.isAddition = false,
     this.holidays = false,
+    this.isFrench = false,
   });
 
   static const always = _Rule(days: _everyDay, ranges: [(0, 24 * 60)]);
@@ -430,12 +457,18 @@ class _Rule {
   final List<(int, int)> seasons;
   final bool isOff;
   final bool isAddition;
+
+  /// Vaut aussi pour des jours fériés que l'app ne connaît pas.
   final bool holidays;
+
+  /// Vaut aussi pour les jours fériés de France.
+  final bool isFrench;
 
   bool get isDated => ranks.isNotEmpty || seasons.isNotEmpty;
 
   bool appliesOn(DateTime day) {
-    if (!days.contains(day.weekday - 1)) return false;
+    final isNamed = days.contains(day.weekday - 1);
+    if (!isNamed && !(isFrench && FrenchHolidays.contains(day))) return false;
     if (seasons.isNotEmpty) {
       final date = day.month * 100 + day.day;
       final isIn = seasons.any(
@@ -446,7 +479,7 @@ class _Rule {
       );
       if (!isIn) return false;
     }
-    final ranks = this.ranks[day.weekday - 1];
+    final ranks = isNamed ? this.ranks[day.weekday - 1] : null;
     if (ranks == null) return true;
     final last = DateTime.utc(day.year, day.month + 1, 0).day;
     return ranks.contains((day.day - 1) ~/ 7 + 1) ||

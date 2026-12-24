@@ -44,6 +44,56 @@ void main() {
     expect(_spots([_street(const {})]), isEmpty);
   });
 
+  test('les jours fériés se savent en France, pas en Alsace ni ailleurs', () {
+    bool isPaidAtChristmas(LatLng place, String timeZoneId) {
+      final street = OsmFeature(
+        type: 'way',
+        id: 1,
+        tags: const {
+          'highway': 'residential',
+          'parking:left': 'lane',
+          'parking:left:fee': 'no',
+          'parking:left:fee:conditional': 'yes @ (Mo-Sa 09:00-19:00; PH off)',
+        },
+        lines: [
+          [place, LatLng(place.latitude, place.longitude + 0.002)],
+        ],
+      );
+      final rules = OsmCurbParser(
+        timeZoneId: timeZoneId,
+      ).spots(OsmArea(center: place, features: [street])).first.rules!;
+      expect(
+        rules.at(DateTime.utc(2026, 12, 24, 10)).permission,
+        CurbPermission.paid,
+      );
+      final isPaid =
+          rules.at(DateTime.utc(2026, 12, 25, 10)).permission ==
+          CurbPermission.paid;
+      // L'app avoue ne pas savoir là où elle ne sait pas, et là seulement.
+      expect(rules.mentionsHolidays, isPaid);
+      return isPaid;
+    }
+
+    expect(
+      isPaidAtChristmas(const LatLng(44.84, -0.58), 'Europe/Paris'),
+      isFalse,
+      reason: 'Bordeaux',
+    );
+    expect(
+      isPaidAtChristmas(const LatLng(43.70, 7.27), 'Europe/Paris'),
+      isFalse,
+      reason: 'Nice',
+    );
+    for (final (name, place, zone) in const [
+      ('Strasbourg', LatLng(48.58, 7.75), 'Europe/Paris'),
+      ('Metz', LatLng(49.12, 6.18), 'Europe/Paris'),
+      ('Monaco', LatLng(43.74, 7.42), 'Europe/Paris'),
+      ('Bruxelles', LatLng(50.85, 4.35), 'Europe/Brussels'),
+    ]) {
+      expect(isPaidAtChristmas(place, zone), isTrue, reason: name);
+    }
+  });
+
   test('chaque côté a sa rangée, décalée du bon côté', () {
     final spots = _spots([
       _street(const {

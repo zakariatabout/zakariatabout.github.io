@@ -98,6 +98,25 @@ class TimedValue {
   final String? base;
   final List<ConditionalClause> clauses;
 
+  /// La même valeur, là où les jours fériés sont ceux de la France.
+  TimedValue inFrance() {
+    if (!clauses.any((clause) => clause.rawCondition.contains('PH'))) {
+      return this;
+    }
+    return TimedValue(
+      base: base,
+      clauses: [
+        for (final clause in clauses)
+          if (WeeklySchedule.inFrance(clause.rawCondition) case final condition)
+            ConditionalClause(
+              value: clause.value,
+              rawCondition: condition,
+              schedule: WeeklySchedule.tryParse(condition),
+            ),
+      ],
+    );
+  }
+
   Map<String, dynamic> toJson() => {
     'base': ?base,
     if (clauses.isNotEmpty)
@@ -487,6 +506,21 @@ class CurbRules {
 
   /// Conditions telles qu'écrites dans la source.
   final List<String> rawRules;
+
+  /// Les mêmes règles, là où les jours fériés sont ceux de la France.
+  CurbRules inFrance() => CurbRules(
+    fee: fee.inFrance(),
+    maxStay: maxStay.inFrance(),
+    restriction: restriction.inFrance(),
+    access: access.inFrance(),
+    disabled: disabled.inFrance(),
+    reservedDetail: reservedDetail,
+    charge: charge,
+    charges: charges.inFrance(),
+    zone: zone,
+    isPriceOnly: isPriceOnly,
+    rawRules: rawRules,
+  );
 
   /// Vrai si la source dit quelque chose du prix.
   bool get statesFee =>

@@ -136,7 +136,8 @@ void main() {
             final price,
             final stay,
           )) {
-            return minute >= from * 60 && minute < to * 60
+            // Le vendredi de cette semaine-là est Noël.
+            return day != 4 && minute >= from * 60 && minute < to * 60
                 ? (CurbPermission.paid, price, stay)
                 : free;
           }
@@ -145,11 +146,15 @@ void main() {
               minute >= 540 && minute < 720 || minute >= 840 && minute < 1140;
           return isDisc ? (CurbPermission.free, null, 90) : free;
         }, curb.id);
-        expect(
-          curb.rules.mentionsHolidays,
-          _official.containsKey(code),
-          reason: curb.id,
-        );
+        // La ville dit « sauf jours fériés », et l'app connaît ceux de France.
+        expect(curb.rules.mentionsHolidays, isFalse, reason: curb.id);
+        if (_official.containsKey(code)) {
+          expect(
+            curb.rules.fee.clauses.map((clause) => clause.rawCondition),
+            everyElement(endsWith('; PH[FR] off')),
+            reason: curb.id,
+          );
+        }
       }
     }
     expect(codes, {'0', '612', '2a', '2b', '3b'});

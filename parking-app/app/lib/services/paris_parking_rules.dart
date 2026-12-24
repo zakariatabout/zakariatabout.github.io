@@ -1,5 +1,6 @@
 import '../l10n/l10n.dart';
 import 'paris_time.dart';
+import 'french_holidays.dart';
 
 /// Règles horaires du stationnement payant de surface à Paris (visiteurs).
 ///
@@ -126,48 +127,7 @@ abstract final class ParisStreetParkingRules {
   }
 
   /// Jours fériés légaux en France métropolitaine.
-  static bool isPublicHoliday(DateTime day) {
-    final month = day.month;
-    final dayOfMonth = day.day;
-    const fixed = <(int, int)>[
-      (1, 1), // Jour de l'an
-      (5, 1), // Fête du Travail
-      (5, 8), // Victoire 1945
-      (7, 14), // Fête nationale
-      (8, 15), // Assomption
-      (11, 1), // Toussaint
-      (11, 11), // Armistice 1918
-      (12, 25), // Noël
-    ];
-    for (final (m, d) in fixed) {
-      if (m == month && d == dayOfMonth) return true;
-    }
-    final easter = easterSunday(day.year);
-    final date = DateTime(day.year, month, dayOfMonth);
-    for (final offset in const [1, 39, 50]) {
-      // Lundi de Pâques, Ascension, lundi de Pentecôte.
-      final holiday = DateTime(easter.year, easter.month, easter.day + offset);
-      if (holiday == date) return true;
-    }
-    return false;
-  }
+  static bool isPublicHoliday(DateTime day) => FrenchHolidays.contains(day);
 
-  /// Dimanche de Pâques (algorithme grégorien de Meeus/Jones/Butcher).
-  static DateTime easterSunday(int year) {
-    final a = year % 19;
-    final b = year ~/ 100;
-    final c = year % 100;
-    final d = b ~/ 4;
-    final e = b % 4;
-    final f = (b + 8) ~/ 25;
-    final g = (b - f + 1) ~/ 3;
-    final h = (19 * a + b - d - g + 15) % 30;
-    final i = c ~/ 4;
-    final k = c % 4;
-    final l = (32 + 2 * e + 2 * i - h - k) % 7;
-    final m = (a + 11 * h + 22 * l) ~/ 451;
-    final month = (h + l - 7 * m + 114) ~/ 31;
-    final day = (h + l - 7 * m + 114) % 31 + 1;
-    return DateTime(year, month, day);
-  }
+  static DateTime easterSunday(int year) => FrenchHolidays.easterSunday(year);
 }

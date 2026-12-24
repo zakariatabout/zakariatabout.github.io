@@ -6,6 +6,7 @@ import '../models/osm_area.dart';
 import '../models/parking_spot.dart';
 import '../models/street_segment.dart';
 import 'curb_rules.dart';
+import 'french_holidays.dart';
 import 'local_plane.dart';
 
 /// Part des rues dont le stationnement est renseigné autour d'un point.
@@ -512,7 +513,9 @@ class OsmCurbParser {
         ? ParkingCapacitySource.actual
         : ParkingCapacitySource.calculated,
     residentialZone: rules.zone,
-    rules: rules,
+    rules: FrenchHolidays.apply(points.first, timeZoneId)
+        ? rules.inFrance()
+        : rules,
     timeZoneId: timeZoneId,
     sourceId: sourceId,
     block: block,

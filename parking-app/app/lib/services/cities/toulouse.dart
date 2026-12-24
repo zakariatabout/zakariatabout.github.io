@@ -267,7 +267,7 @@ class Toulouse extends CityFeed {
       stay: _stayOf(textOf(meter['duree_max_sta'])),
     ).during(
       'Mo-Sa ${hours[1]!.padLeft(2, '0')}:00-${hours[2]!.padLeft(2, '0')}:00'
-      '; PH off',
+      '; PH[FR] off',
     );
   }
 
@@ -332,7 +332,7 @@ class Toulouse extends CityFeed {
     ].join(',');
     return CurbTerm.free(
       stay: stay,
-    ).during('$days $hours${match[2] == null ? '' : '; PH off'}');
+    ).during('$days $hours${match[2] == null ? '' : '; PH[FR] off'}');
   }
 
   /// « 8h30 » → « 08:30 ».

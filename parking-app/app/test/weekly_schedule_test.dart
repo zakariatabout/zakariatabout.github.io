@@ -143,6 +143,53 @@ void main() {
     );
   });
 
+  group('jours fériés de France', () {
+    final christmas = DateTime.utc(2026, 12, 25, 10);
+
+    test('« PH[FR] off » : Noël est libre, et la veille le sait', () {
+      const rule = 'Mo-Sa 09:00-19:00; PH off';
+      final french = WeeklySchedule.tryParse(WeeklySchedule.inFrance(rule))!;
+      final elsewhere = WeeklySchedule.tryParse(rule)!;
+      final eve = DateTime.utc(2026, 12, 24, 22, 30);
+
+      expect(french.isActiveAt(christmas), isFalse);
+      expect(french.nextChange(eve), DateTime.utc(2026, 12, 26, 9));
+      expect(french.mentionsHolidays, isFalse);
+      expect(elsewhere.isActiveAt(christmas), isTrue);
+      expect(elsewhere.nextChange(eve), DateTime.utc(2026, 12, 25, 9));
+      expect(elsewhere.mentionsHolidays, isTrue);
+    });
+
+    test('les autres semaines n’en gardent rien', () {
+      final schedule = WeeklySchedule.tryParse(
+        'Mo-Sa 09:00-19:00; PH[FR] off',
+      )!;
+
+      expect(schedule.isActiveAt(DateTime.utc(2027, 1, 4, 10)), isTrue);
+      expect(schedule.describe(), 'lun.–sam. 9\u00A0h–19\u00A0h');
+    });
+
+    test('une règle peut ne valoir que ces jours-là', () {
+      final schedule = WeeklySchedule.tryParse('Su,PH[FR] 08:00-20:00')!;
+      final only = WeeklySchedule.tryParse('PH[FR]')!;
+
+      expect(schedule.isActiveAt(christmas), isTrue);
+      expect(schedule.isActiveAt(DateTime.utc(2026, 12, 24, 10)), isFalse);
+      expect(only.isActiveAt(christmas), isTrue);
+      expect(only.isActiveAt(DateTime.utc(2026, 12, 24, 10)), isFalse);
+    });
+
+    test('un férié peut effacer le seul jour de la semaine', () {
+      // Les samedis 1er et 8 mai 2027 sont fériés tous les deux.
+      final market = WeeklySchedule.tryParse('Sa 08:00-12:00; PH[FR] off')!;
+
+      expect(
+        market.nextChange(DateTime.utc(2027, 4, 26)),
+        DateTime.utc(2027, 5, 15, 8),
+      );
+    });
+  });
+
   test('tout ce qui sort du sous-ensemble compris est refusé', () {
     for (final text in [
       '',
