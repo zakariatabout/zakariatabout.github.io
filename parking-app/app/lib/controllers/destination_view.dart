@@ -7,6 +7,7 @@ import '../models/city_insights.dart';
 import '../services/curb_spot_rules.dart';
 import '../services/garage_summary.dart';
 import 'parking_map_controller.dart';
+import 'stay_options.dart';
 import 'street_options.dart';
 
 /// Ce que l'on regarde autour de la destination : une seule famille à la
@@ -56,16 +57,19 @@ class DestinationView {
     required this.subtitle,
     required this.arePlacesLoading,
     required this.isGarageCountKnown,
+    this.stay,
   });
 
   /// [chosenLens] est le choix de l'utilisateur ; sans lui, la rue passe
   /// devant quand l'app sait y conseiller quelque chose, sinon les parkings.
+  /// [stay] est le temps qu'on compte rester.
   factory DestinationView.of(
     ParkingMapState state, {
     required DateTime now,
     TariffVehicle vehicle = TariffVehicle.car,
     bool hasDisabledPermit = false,
     PlaceLens? chosenLens,
+    Duration stay = StayOptions.usual,
   }) {
     final destination = state.destination;
     final insights = state.insights;
@@ -133,11 +137,18 @@ class DestinationView {
       isGarageCountKnown:
           garages.isNotEmpty ||
           !(arePlacesLoading || _areGaragesMissing(state)),
+      // Un prix qui change sous les yeux inquiète : tout, ou rien.
+      stay: arePlacesLoading || advice == StreetAdvice.loading
+          ? null
+          : StayOptions.of(state, garages, visit, stay),
     );
   }
 
   final PlaceLens lens;
   final StreetAdvice advice;
+
+  /// Où rester au meilleur prix ; null tant que tout n'est pas chargé.
+  final StayOptions? stay;
 
   /// Rues du tour conseillé, dans l'ordre du trajet ; sans tour, celles que
   /// la source connaît, de la plus proche à la plus éloignée.

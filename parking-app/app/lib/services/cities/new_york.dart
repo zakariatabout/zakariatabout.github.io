@@ -154,6 +154,11 @@ class _Pole {
   (double, double)? position;
   final before = <NewYorkRule>{};
   final after = <NewYorkRule>{};
+
+  /// Comment se garer, de chaque côté : en épi, en bataille, le long du
+  /// trottoir.
+  String? layoutBefore;
+  String? layoutAfter;
   final zones = <String>{};
 
   bool get isBlank => before.isEmpty && after.isEmpty;
@@ -205,6 +210,7 @@ class _BlockFace {
     if (facing == null) return null;
     final byFeet = <double, _Pole>{};
     final rules = <(_Pole, NewYorkRule, String?)>[];
+    final layouts = <(_Pole, String, String?)>[];
     for (final sign in signs) {
       final feet = numberOf(sign['distance_from_intersection']);
       if (feet == null) return null;
@@ -223,6 +229,9 @@ class _BlockFace {
       for (final rule in _read[text] ??= readNewYorkSign(text)) {
         rules.add((pole, rule, arrow));
       }
+      if (newYorkLayout(text) case final layout?) {
+        layouts.add((pole, layout, arrow));
+      }
     }
     final poles = byFeet.values.toList()
       ..sort((a, b) => a.feet.compareTo(b.feet));
@@ -230,16 +239,24 @@ class _BlockFace {
     final heading = _heading(poles);
     // La ville les a tous mis au même endroit : on ne saurait les ranger.
     if (heading == null && poles.length > 1) return null;
-    for (final (pole, rule, arrow) in rules) {
+    // Vers où pointe une flèche : au-delà du poteau, ou en deçà.
+    double forwardOf(String? arrow) {
       final (east, north) = _arrows[arrow] ?? (0.0, 0.0);
+      return heading == null ? 0 : east * heading.$1 + north * heading.$2;
+    }
+
+    for (final (pole, rule, arrow) in rules) {
       // Seul poteau de la rue, et une flèche : on ne sait pas de quel côté.
       if (heading == null && arrow != null) return null;
-      final forward = heading == null
-          ? 0
-          : east * heading.$1 + north * heading.$2;
+      final forward = forwardOf(arrow);
       // Une flèche en travers de la rue vaut des deux côtés.
       if (forward < 0.3) pole.before.add(rule);
       if (forward > -0.3) pole.after.add(rule);
+    }
+    for (final (pole, layout, arrow) in layouts) {
+      final forward = forwardOf(arrow);
+      if (forward < 0.3) pole.layoutBefore = layout;
+      if (forward > -0.3) pole.layoutAfter = layout;
     }
     if (heading != null) _placeOthers(poles, heading);
     poles.removeWhere((pole) => pole.isBlank);
@@ -358,6 +375,7 @@ class _BlockFace {
         [first.position!],
         feet: 0,
         extent: CurbExtent.wholeBlock,
+        layout: first.layoutAfter,
       );
       return;
     }
@@ -367,6 +385,7 @@ class _BlockFace {
       rates,
       [_step(first, 0, heading), first.position!],
       feet: 0,
+      layout: first.layoutBefore,
     );
     for (var i = 1; i < poles.length; i++) {
       final (a, b) = (poles[i - 1], poles[i]);
@@ -383,6 +402,7 @@ class _BlockFace {
           rates,
           [_between(a, b, feet), _between(a, b, feet + width)],
           feet: feet,
+          layout: a.layoutAfter ?? b.layoutBefore,
         );
       }
     }
@@ -393,6 +413,7 @@ class _BlockFace {
       [last.position!, _step(last, last.feet + _stepFeet, heading)],
       feet: last.feet,
       extent: CurbExtent.toBlockEnd,
+      layout: last.layoutAfter,
     );
   }
 
@@ -402,6 +423,7 @@ class _BlockFace {
     Map<String, String> rates,
     List<(double, double)> line, {
     required double feet,
+    required String? layout,
     CurbExtent extent = CurbExtent.asDrawn,
   }) sync* {
     if (posted.isEmpty) return;
@@ -430,6 +452,7 @@ class _BlockFace {
       extent: extent,
       streetName: _streetName(street),
       stretch: order,
+      layout: layout,
       rawRules: week.unread,
     );
   }

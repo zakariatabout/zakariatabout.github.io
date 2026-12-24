@@ -126,6 +126,27 @@ void main() {
       expect(newYorkLayout('BACK IN 90 DEGREE PARKING ONLY'), 'Bataille');
       expect(newYorkLayout('BACK IN ANGLE PARKING ONLY'), 'Epi');
       expect(newYorkLayout(_meter), isNull);
+
+      // Il vaut du côté où pointe sa flèche, comme les règles : ici, de 100 à
+      // 200 pieds, en deux morceaux.
+      final curbs = NewYork.curbsOf(
+        _side([
+          (50, null, _meter),
+          (100, null, _meter),
+          (100, 'West', 'BACK IN ANGLE PARKING ONLY -->'),
+          (200, null, _meter),
+        ]),
+      );
+      expect(
+        [for (final curb in curbs) (curb.id, curb.layout)],
+        [
+          ('P-1:0', null),
+          ('P-1:50', null),
+          ('P-1:100', 'Epi'),
+          ('P-1:150', 'Epi'),
+          ('P-1:200', null),
+        ],
+      );
     });
   });
 

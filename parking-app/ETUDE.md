@@ -5,15 +5,19 @@
 > optimisé** qui maximise sa probabilité de trouver une place de stationnement libre dans la rue,
 > en tenant compte du trafic et de l'heure — comme Waze le fait pour les itinéraires.
 
-Date : juillet 2026 — Version 1.0
+Date : juillet 2026 — Version 1.0 (ampleur du problème corrigée le 24/12/2026)
 
 ---
 
 ## 1. Résumé exécutif
 
-L'idée est solide et le problème est réel : selon les études urbaines classiques (Donald Shoup),
-**jusqu'à 30 % du trafic en centre-ville est constitué de conducteurs qui cherchent une place**
-(« cruising »). Le besoin est massif, quotidien et douloureux.
+L'idée est solide et le problème est réel, mais son ampleur est souvent exagérée. Le chiffre
+célèbre de 30 % du trafic en centre-ville n'est pas défendable tel quel : une étude universitaire
+par traces GPS ([Weinberger, Millard-Ball et Hampshire, 2020][cruising]) trouve que la recherche
+d'une place touche **moins de 5 à 6 % des trajets** à San Francisco et à Ann Arbor. La douleur la
+mieux prouvée est ailleurs : ce sont les **amendes**, prises parce qu'on n'a pas compris la règle.
+
+[cruising]: https://millardball.its.ucla.edu/wp-content/uploads/sites/22/2022/06/Weinberger_Millard-Ball_Hampshire_2020_Parking_search_caused_congestion_fuss_preprint.pdf
 
 **Verdict de l'étude :**
 
@@ -31,12 +35,16 @@ L'idée est solide et le problème est réel : selon les études urbaines classi
 
 ## 2. Le problème
 
-- Chercher une place en ville prend en moyenne **8 à 15 minutes** dans les grandes agglomérations.
+- Le temps perdu à chercher varie beaucoup d'une source à l'autre. [INRIX][inrix], qui vend ces
+  données, l'estimait en 2017 à 107 heures par an à New York et 17 heures en moyenne aux États-Unis ;
+  l'étude universitaire citée plus haut trouve bien moins.
 - Ce « cruising » génère du trafic parasite, de la pollution, du stress et des retards.
 - Les GPS actuels (Waze, Google Maps) guident vers **l'adresse**, pas vers **une place** : le
   guidage s'arrête précisément au moment où le problème du conducteur commence.
 - Les solutions existantes couvrent surtout les **parkings en ouvrage** (payants, réservables),
   mais la majorité des conducteurs veulent une place **dans la rue** (moins chère ou gratuite).
+
+[inrix]: https://inrix.com/press-releases/parking-pain-us/
 
 **L'opportunité** : personne ne possède le « dernier kilomètre » du trajet en voiture.
 

@@ -563,6 +563,20 @@ class CurbRules {
         ({Grammar language, DateTime from, DateTime? to, CurbAnswer answer})
       >();
 
+  /// Ce que la rue permet de [from] à [to], période par période, avec son
+  /// tarif.
+  Iterable<({DateTime from, DateTime to, CurbAnswer answer, String? charge})>
+  periods(DateTime from, DateTime to) sync* {
+    var cursor = wallClock(from);
+    final end = wallClock(to);
+    while (cursor.isBefore(end)) {
+      final (answer, change) = _answerAt(cursor);
+      final next = change == null || change.isAfter(end) ? end : change;
+      yield (from: cursor, to: next, answer: answer, charge: chargeAt(cursor));
+      cursor = next;
+    }
+  }
+
   /// La réponse à [wall], et l'instant où elle cessera de valoir.
   (CurbAnswer, DateTime?) _answerAt(DateTime wall) {
     final now = _permission(wall);

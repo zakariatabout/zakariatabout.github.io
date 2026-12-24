@@ -12,6 +12,7 @@ import 'package:parking_app/models/parking_spot.dart';
 import 'package:parking_app/services/garage_summary.dart';
 import 'package:parking_app/widgets/park_destination_panel.dart';
 import 'package:parking_app/widgets/park_place_rows.dart';
+import 'package:parking_app/widgets/park_stay_sheet.dart';
 
 import '../support/osm.dart';
 import '../support/world.dart';
@@ -21,12 +22,14 @@ ParkingGarage _garage(
   LatLng around, {
   double meters = 200,
   String? hours,
+  String? charge,
 }) => ParkingGarage(
   id: name,
   name: name,
   position: LatLng(around.latitude + meters / 111195, around.longitude),
   isPublic: true,
   hoursLabel: hours,
+  chargeLabel: charge,
   source: GarageSource.openStreetMap,
 );
 
@@ -93,6 +96,7 @@ Future<void> _pump(
             onClosePreview: () => _taps.add('fermer'),
             onRetry: () => _taps.add('réessayer'),
             onPickArrival: canPlan ? () => _taps.add('heure') : null,
+            onPickStay: () => _taps.add('durée'),
             onDemo: () => _taps.add('démo'),
           ),
         ),
@@ -171,6 +175,27 @@ void main() {
       'démo',
       'tour',
     ]);
+  });
+
+  testWidgets('le prix d’un séjour, dans la rue et au parking', (tester) async {
+    final priced = await _state(
+      tester,
+      'berlin',
+      berlin,
+      insights: CityInsights(
+        garages: [_garage('Parkhaus Hof', berlin, charge: '2.50 EUR/hour')],
+      ),
+    );
+    await _pump(tester, priced);
+    final line = find.textContaining('parking 5\u00A0€');
+    expect(line, findsOneWidget);
+    await tester.tap(line);
+    expect(_taps, ['durée']);
+
+    // Sans aucun prix, pas de ligne vide.
+    final silent = await _state(tester, 'tokyo', tokyo);
+    await _pump(tester, silent);
+    expect(find.byType(ParkStayLine), findsNothing);
   });
 
   testWidgets('une longue liste se déplie d’un geste', (tester) async {

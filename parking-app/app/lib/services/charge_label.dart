@@ -45,6 +45,34 @@ String chargeLabel(String raw) {
       .replaceAllMapped(_amount, (m) => '${m[1]}\u00A0');
 }
 
+/// « $1.50 /h », « 0.85 EUR/15 min » : un prix au temps passé, sa monnaie
+/// écrite par son symbole quand il ne désigne qu'elle. Null pour tout ce qui
+/// ne se calcule pas sûrement : un intervalle, plusieurs paliers, un forfait à
+/// la journée.
+({double amount, String currency, int minutes})? timedRate(String raw) {
+  final match = _timedRate.firstMatch(raw.replaceAll(r'US$', r'$'));
+  if (match == null) return null;
+  final [before, amount, after, count, unit] = match.groups([1, 2, 3, 4, 5]);
+  final currency = before ?? after;
+  if (currency == null || before != null && after != null) return null;
+  final value = double.parse(amount!.replaceAll(',', '.'));
+  final minutes =
+      int.parse(count ?? '1') * (unit!.toLowerCase().startsWith('m') ? 1 : 60);
+  return value <= 0 || minutes == 0
+      ? null
+      : (
+          amount: value,
+          currency: _symbols[currency] ?? currency,
+          minutes: minutes,
+        );
+}
+
+final _timedRate = RegExp(
+  '^\\s*($_sign|[A-Z]{3})?\\s*(\\d+(?:[.,]\\d{1,2})?)\\s*($_sign|[A-Z]{3})?'
+  r'\s*(?:/|\bper\b)\s*(\d+)?\s*'
+  r'(hours?|hrs?|h|minutes?|mins?)\s*$',
+);
+
 final _per = RegExp(
   r'\s*(?:/|\bper\b)\s*(\d+)?\s*'
   r'(hours?|hrs?|h|minutes?|mins?|days?|d|weeks?|months?)\b',

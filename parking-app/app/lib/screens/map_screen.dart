@@ -16,6 +16,7 @@ import '../models/parking_spot.dart';
 import '../config.dart';
 import '../controllers/destination_view.dart';
 import '../controllers/parking_map_controller.dart';
+import '../controllers/stay_options.dart';
 import '../controllers/street_options.dart';
 import '../controllers/walk_controller.dart';
 import '../design_system/design_system.dart';
@@ -106,6 +107,7 @@ import '../widgets/nav_countdown.dart';
 import '../widgets/park_voice_sheet.dart';
 import '../widgets/park_speedometer.dart';
 import '../widgets/park_station_sheet.dart';
+import '../widgets/park_stay_sheet.dart';
 import '../widgets/park_street_photo.dart';
 import '../widgets/park_trip_details.dart';
 import '../widgets/park_vehicle_arrow.dart';
@@ -230,6 +232,9 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   /// Famille de lieux choisie par l'utilisateur ; null tant que l'app choisit
   /// pour lui. Repart de zéro à chaque destination.
   PlaceLens? _lens;
+
+  /// Temps qu'on compte rester, pour comparer la rue et les parkings.
+  Duration _stayDuration = StayOptions.usual;
 
   /// Place laissée à la fiche, sur un téléphone.
   ParkSheetExtent _sheetExtent = ParkSheetExtent.half;
@@ -1846,6 +1851,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       state.isTourPending,
       state.plannedArrival,
       _lens,
+      _stayDuration,
       _tariffVehicle,
       _settings.hasPmrPermit,
       now.millisecondsSinceEpoch ~/ 60000,
@@ -1857,6 +1863,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         vehicle: _tariffVehicle,
         hasDisabledPermit: _settings.hasPmrPermit,
         chosenLens: _lens,
+        stay: _stayDuration,
       );
       _memoViewKey = key;
     }
@@ -4430,6 +4437,37 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     );
   }
 
+  /// Durée du séjour : ce que coûtent la rue et le parking.
+  Future<void> _pickStay() async {
+    final state = _controller.state;
+    final options = _viewFor(state).stay;
+    final now = _now();
+    final arrival = state.plannedArrival ?? state.place?.localTime(now);
+    if (options == null || arrival == null) return;
+    Haptics.selection();
+    await showParkSheet<void>(
+      context,
+      builder: (sheetContext) => ParkStaySheet(
+        options: options,
+        arrival: arrival,
+        optionsFor: (stay) => StayOptions.of(state, _viewFor(state).garages, (
+          now: now,
+          vehicle: _tariffVehicle,
+          hasDisabledPermit: _settings.hasPmrPermit,
+        ), stay),
+        onChanged: (stay) => setState(() => _stayDuration = stay),
+        onOpenStreet: (spot) => unawaited(_openSpot(spot)),
+        onOpenGarage: (summary) => unawaited(_openGarage(summary)),
+        onGoToGarage: (summary) {
+          Navigator.pop(sheetContext);
+          unawaited(
+            _startDirectGuidance(summary.garage.position, summary.garage.name),
+          );
+        },
+      ),
+    );
+  }
+
   void _onTileError() {
     if (_tileUnavailable || !mounted) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -6597,6 +6635,9 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
               state.place?.localTime(DateTime.now()) == null
           ? null
           : () => unawaited(_pickArrivalHour()),
+      onPickStay: state.phase == ParkingMapPhase.preview || _isLeaving
+          ? null
+          : () => unawaited(_pickStay()),
       onDemo: AppConfig.simulationEnabled
           ? () => unawaited(_startDemo())
           : null,

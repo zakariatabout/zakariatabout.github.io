@@ -819,6 +819,75 @@ void main() {
     map.dispose();
   });
 
+  group('à l’arrêt, loin de toute rue', () {
+    // Une cour, un parking, le milieu d'une grande place : l'itinéraire
+    // commence dans la rue, à 45 m.
+    const parked = LatLng(48.8532, 2.3692);
+    const distance = Distance(roundResult: false);
+    late DateTime now;
+    late List<LatLng> askedFrom;
+    late ParkingMapController map;
+
+    setUp(() async {
+      now = DateTime(2026, 7, 15, 12);
+      askedFrom = [];
+      map = controller(
+        segments: (_) async => const [],
+        route: (waypoints, {course}) async {
+          askedFrom.add(waypoints.first);
+          final street = distance.offset(waypoints.first, 45, 0);
+          return DrivingRoute(
+            points: [street, distance.offset(street, 400, 90)],
+            durationSeconds: 60,
+            distanceMeters: 400,
+          );
+        },
+        clock: () => now,
+      );
+      expect(
+        await map.startDirectGuidance(
+          parked,
+          distance.offset(parked, 500, 80),
+          label: 'Parking',
+        ),
+        isTrue,
+      );
+    });
+
+    tearDown(() => map.dispose());
+
+    /// Une minute sans bouger, au bruit du GPS près.
+    Future<void> waitAt(LatLng place) async {
+      for (var second = 0; second < 60; second++) {
+        now = now.add(const Duration(seconds: 1));
+        map.updateUserPosition(
+          distance.offset(place, second % 4 * 2.0, second * 77 % 360),
+          accuracyMeters: 8,
+        );
+        await Future<void>.delayed(Duration.zero);
+      }
+    }
+
+    test('l’itinéraire part déjà d’ici : on n’en redemande pas', () async {
+      await waitAt(parked);
+      expect(askedFrom, [parked]);
+      expect(map.isLeavingRoute, isFalse);
+      expect(map.state.routing, isFalse);
+    });
+
+    test('plus loin, on en redemande un, une seule fois', () async {
+      final exit = distance.offset(parked, 70, 180);
+      await waitAt(exit);
+      expect(askedFrom, hasLength(2));
+      expect(distance(askedFrom.last, exit), lessThan(10));
+      expect(map.isLeavingRoute, isFalse);
+      expect(
+        map.state.route!.points.first,
+        isNot(distance.offset(parked, 45, 0)),
+      );
+    });
+  });
+
   group('virage manqué', () {
     // L'itinéraire va vers l'est puis tourne au nord ; la voiture, elle, file
     // tout droit, une mesure par seconde.

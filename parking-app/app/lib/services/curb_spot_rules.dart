@@ -544,8 +544,7 @@ CurbSpotStatus _ruledStatus(
       ? null
       : tr('{stay} au plus', {'stay': answer.maxStay});
   // « Gratuit jusqu'à mardi » tromperait là où l'on ne reste que deux heures.
-  final stay =
-      isTimely && !rules.isPriceOnly && answer.permission == CurbPermission.free
+  final stay = isTimely && answer.permission == CurbPermission.free
       ? limit
       : null;
 
@@ -554,7 +553,9 @@ CurbSpotStatus _ruledStatus(
       !isTimely
           ? tr('Gratuit, sauf horaires affichés')
           : rules.isPriceOnly
-          ? until == null
+          ? stay != null
+                ? tr('Gratuit · {stay}, sauf panneau contraire', {'stay': stay})
+                : until == null
                 ? tr('Gratuit, sauf panneau contraire')
                 : tr('Gratuit {until}, sauf panneau contraire', {
                     'until': until,

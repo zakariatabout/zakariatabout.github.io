@@ -12,9 +12,14 @@ class HongKongGarages extends LiveFeed {
         source: const LiveSource(
           id: 'hk',
           place: 'Hong Kong',
-          provider: 'Transport Department, Hong Kong',
-          license: 'data.gov.hk',
-          url: 'https://data.gov.hk/',
+          provider: 'Transport Department',
+          license: 'DATA.GOV.HK Terms of Use',
+          url: 'https://data.gov.hk/en/terms-and-conditions',
+          notice:
+              'Data source: Transport Department, Government of the Hong Kong '
+              'Special Administrative Region, via DATA.GOV.HK. The Government '
+              'and the relevant organisations own the intellectual property '
+              'rights in the data.',
         ),
         area: const GeoBox(
           south: 22.13,

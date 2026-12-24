@@ -14,6 +14,7 @@ import 'park_lens_bar.dart';
 import 'park_motion.dart';
 import 'park_place_rows.dart';
 import 'park_responsive_map_panel.dart';
+import 'park_stay_sheet.dart';
 
 /// Couleur du numéro d'une rue, la même dans la liste et sur la carte.
 typedef StreetColor = Color Function(StreetOption street);
@@ -43,6 +44,7 @@ class ParkDestinationPanel extends StatefulWidget {
     required this.onClosePreview,
     required this.onRetry,
     this.onPickArrival,
+    this.onPickStay,
     this.onDemo,
     this.isLeaving = false,
     this.onStay,
@@ -80,6 +82,9 @@ class ParkDestinationPanel extends StatefulWidget {
   /// Null si l'heure du lieu est inconnue : on ne planifie pas une arrivée à
   /// une heure qu'on ne sait pas lire.
   final VoidCallback? onPickArrival;
+
+  /// Changer le temps qu'on compte rester.
+  final VoidCallback? onPickStay;
   final VoidCallback? onDemo;
 
   /// Départ demandé : on attend les rues, la position ou l'itinéraire.
@@ -146,6 +151,14 @@ class _ParkDestinationPanelState extends State<ParkDestinationPanel> {
               vehicle: widget.vehicle,
               hasDisabledPermit: widget.hasDisabledPermit,
               onOpen: widget.onOpenSection,
+            ),
+          if ((_view.stay, widget.onPickStay) case (
+            final stay?,
+            final onPickStay?,
+          ) when stay.hasPrice)
+            Padding(
+              padding: const EdgeInsets.only(bottom: ParkRadarSpacing.xs),
+              child: ParkStayLine(options: stay, onTap: onPickStay),
             ),
           ParkLensBar(
             selected: _view.lens,

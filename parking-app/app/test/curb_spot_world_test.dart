@@ -198,6 +198,14 @@ void main() {
           'Gratuit, sauf panneau contraire',
           null,
         ));
+        // « Gratuit jusqu'à lundi » tromperait là où l'on ne reste que 3 h.
+        expect(
+          at(
+            city(const [CurbTerm.free(stay: '3 hours')], isPriceOnly: true),
+            7,
+          ),
+          ('Gratuit · 3\u00A0h au plus, sauf panneau contraire', null),
+        );
       });
     });
 

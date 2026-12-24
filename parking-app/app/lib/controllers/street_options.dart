@@ -192,13 +192,14 @@ List<StreetOption> knownStreets(ParkingMapState state, StreetVisit visit) {
         visit,
         group,
         name: group.first.streetName ?? StreetSegment.unnamed,
-        distanceMeters: _distanceTo(group.first, destination),
+        distanceMeters: streetDistance(group.first, destination),
       ),
   ]..retainWhere((street) => street.status?.access.isOpen ?? false);
   return streets..sort((a, b) => a.distanceMeters.compareTo(b.distanceMeters));
 }
 
-double _distanceTo(ParkingSpot spot, LatLng destination) => StreetSegment(
+/// Distance à vol d'oiseau de la rue de [spot] à [destination].
+double streetDistance(ParkingSpot spot, LatLng destination) => StreetSegment(
   id: 0,
   name: '',
   highwayType: '',

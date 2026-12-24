@@ -344,6 +344,74 @@ class ParkGarageRow extends StatelessWidget {
   }
 }
 
+/// Ce que coûte un séjour : dans une rue, ou dans un parking.
+class ParkStayRow extends StatelessWidget {
+  const ParkStayRow.street({
+    super.key,
+    required String this.title,
+    required Color this.color,
+    required this.price,
+    required this.distanceMeters,
+    this.isCheapest = false,
+    this.onTap,
+  }) : garage = null,
+       onGo = null;
+
+  ParkStayRow.garage({
+    super.key,
+    required GarageSummary summary,
+    required this.price,
+    this.isCheapest = false,
+    this.onTap,
+    this.onGo,
+  }) : garage = summary.garage,
+       distanceMeters = summary.distanceMeters,
+       title = null,
+       color = null;
+
+  /// La rue, et son côté.
+  final String? title;
+
+  /// Couleur de la rue sur la carte.
+  final Color? color;
+  final ParkingGarage? garage;
+
+  /// « 12 € », « Gratuit ».
+  final String price;
+  final double distanceMeters;
+  final bool isCheapest;
+  final VoidCallback? onTap;
+  final VoidCallback? onGo;
+
+  @override
+  Widget build(BuildContext context) {
+    final garage = this.garage;
+    final primary = isCheapest
+        ? tr('{price} · le moins cher', {'price': price})
+        : price;
+    final secondary = walkLabel(distanceMeters);
+    return _PlaceRow(
+      leading: garage == null
+          ? _StreetDot(color: color!)
+          : const ParkGarageBadge(isUsable: true),
+      title: garage?.name ?? title!,
+      primary: primary,
+      primaryColor: isCheapest
+          ? context.parkRadarColors.success.foreground
+          : null,
+      secondary: secondary,
+      semanticLabel: [
+        if (garage == null) title! else spokenGarageName(garage),
+        primary,
+        secondary,
+      ].join(', '),
+      onTap: onTap,
+      onGo: onGo,
+      goTooltip: garage == null ? null : goToGarageLabel(garage),
+    );
+  }
+}
+
 /// Le « P » d'un parking : bleu s'il est utilisable, gris sinon.
 class ParkGarageBadge extends StatelessWidget {
   const ParkGarageBadge({super.key, required this.isUsable, this.size = 32});

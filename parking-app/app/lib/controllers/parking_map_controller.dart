@@ -1109,9 +1109,7 @@ class ParkingMapController extends ChangeNotifier {
     _emit(_state.copyWith(userPosition: position));
     if (_state.phase != ParkingMapPhase.guiding) return;
     if (isOnFoot) {
-      _detour = null;
-      _deviation = Deviation.none;
-      _deviations.reset();
+      _forgetDeviation();
     } else {
       _watchRoute(position, accuracyMeters: accuracyMeters, course: course);
     }
@@ -1298,7 +1296,7 @@ class ParkingMapController extends ChangeNotifier {
       );
       return false;
     }
-    _startWatching();
+    _startWatching(from: origin);
     _emit(
       _state.copyWith(
         phase: ParkingMapPhase.guiding,
@@ -1386,7 +1384,7 @@ class ParkingMapController extends ChangeNotifier {
       );
       return false;
     }
-    _startWatching();
+    _startWatching(from: origin);
     _emit(
       _state.copyWith(
         phase: targetPhase,
@@ -1450,19 +1448,36 @@ class ParkingMapController extends ChangeNotifier {
   /// s'en écarte.
   ({LatLng position, Course? course, double along, double gap})? _lastFix;
 
-  void _startWatching() {
+  /// D'où l'on a demandé l'itinéraire suivi.
+  LatLng? _askedFrom;
+
+  /// Vrai si la voiture attend là d'où part l'itinéraire : une cour, un
+  /// parking, le milieu d'une place. Elle n'a rien quitté, elle doit encore le
+  /// rejoindre ; un autre commencerait dans la même rue.
+  bool _isWaiting(LatLng? from, LatLng position, double accuracyMeters) =>
+      from != null &&
+      const Distance()(from, position) <= math.max(20, accuracyMeters);
+
+  void _startWatching({LatLng? from}) {
     _lastRouteAt = _clock();
     _reroutes = 0;
-    _startOver();
+    _startOver(from: from);
   }
 
-  void _startOver() {
+  void _startOver({LatLng? from}) {
+    _askedFrom = from;
     _detour = null;
     _lastFix = null;
     _samplesOnRoute = 0;
     _deviation = Deviation.none;
     _deviations.reset();
     _endChoicesSearch();
+  }
+
+  void _forgetDeviation() {
+    _detour = null;
+    _deviation = Deviation.none;
+    _deviations.reset();
   }
 
   void _watchRoute(LatLng position, {double? accuracyMeters, Course? course}) {
@@ -1482,6 +1497,11 @@ class ParkingMapController extends ChangeNotifier {
     _dropPassedChoices();
     if (_state.routing || _lastRouteAt == null) return;
     unawaited(_readRoadAhead(progress.alongRouteMeters));
+    if (course == null &&
+        _isWaiting(_askedFrom, position, accuracyMeters ?? 0)) {
+      _forgetDeviation();
+      return;
+    }
     _deviation = _deviations.read(
       progress,
       accuracyMeters: accuracyMeters,
@@ -1505,11 +1525,15 @@ class ParkingMapController extends ChangeNotifier {
   }
 
   /// Vrai si [detour] passe par ici, ou au moins plus près que l'itinéraire
-  /// quitté : le temps qu'il arrive, on a pu tourner encore.
+  /// quitté : le temps qu'il arrive, on a pu tourner encore. À l'arrêt là où on
+  /// l'a demandé, rien ne vaut mieux.
   bool _helps(_Detour detour) {
     final route = detour.route;
     final fix = _lastFix;
     if (route == null || fix == null) return false;
+    if (fix.course == null && _isWaiting(detour.from, fix.position, 0)) {
+      return true;
+    }
     final start = RouteProgressTracker().update(
       route,
       fix.position,
@@ -1533,6 +1557,7 @@ class ParkingMapController extends ChangeNotifier {
     if (target != null) {
       _detour = _Detour(
         _capture(() => _fetchRoute([position, target], course: course)),
+        from: position,
       );
     } else if (loop != null && destination != null) {
       final firstStop = _nextStop(loop, position);
@@ -1546,6 +1571,7 @@ class ParkingMapController extends ChangeNotifier {
             firstStop: firstStop,
           ),
         ),
+        from: position,
         firstStop: firstStop,
       );
     }
@@ -1580,7 +1606,7 @@ class ParkingMapController extends ChangeNotifier {
         return;
       }
     }
-    _startOver();
+    _startOver(from: detour.from);
     _emit(
       _state.copyWith(
         route: detour.route,
@@ -2053,7 +2079,11 @@ class ParkingMapController extends ChangeNotifier {
 
 /// Itinéraire demandé avant d'en avoir besoin.
 class _Detour {
-  _Detour(Future<_Captured<DrivingRoute?>> request, {this.firstStop = 0}) {
+  _Detour(
+    Future<_Captured<DrivingRoute?>> request, {
+    required this.from,
+    this.firstStop = 0,
+  }) {
     done = request.then((result) {
       route = result.value;
       isDone = true;
@@ -2063,6 +2093,9 @@ class _Detour {
   late final Future<void> done;
   bool isDone = false;
   DrivingRoute? route;
+
+  /// D'où on l'a demandé.
+  final LatLng from;
 
   /// Rang de la première rue du tour où il passe.
   final int firstStop;
