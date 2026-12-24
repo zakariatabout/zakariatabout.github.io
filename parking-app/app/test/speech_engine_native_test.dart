@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parking_app/services/speech_engine.dart';
+import 'package:parking_app/services/speech_engine_native.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -33,7 +34,7 @@ void main() {
   tearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
   test('parle français, et rend la main à la fin de la phrase', () async {
-    final engine = SpeechEngine.device();
+    final engine = NativeSpeechEngine();
     var silent = false;
     engine.speak('Tournez à droite').then((_) => silent = true);
     await pumpEventQueue();
@@ -46,7 +47,7 @@ void main() {
   });
 
   test('l’arrêt de la phrase coupée ne termine pas la suivante', () async {
-    final engine = SpeechEngine.device();
+    final engine = NativeSpeechEngine();
     var firstSilent = false;
     var secondSilent = false;
     engine.speak('Dans 100 mètres…').then((_) => firstSilent = true);
@@ -67,7 +68,7 @@ void main() {
   });
 
   test('une phrase remplacée avant d’être dite n’est pas prononcée', () async {
-    final engine = SpeechEngine.device();
+    final engine = NativeSpeechEngine();
     engine.speak('Dans 100 mètres…');
     engine.speak('Tournez à droite');
     await pumpEventQueue();
@@ -112,7 +113,7 @@ void main() {
 
     test('parle avec la meilleure voix française téléchargée', () async {
       installed = [jacques, thomas, samantha, audrey];
-      final engine = SpeechEngine.device();
+      final engine = NativeSpeechEngine();
       engine.speak('Tournez à droite');
       await pumpEventQueue();
 
@@ -125,7 +126,7 @@ void main() {
 
     test('garde la voix choisie, et s’en passe si elle disparaît', () async {
       installed = [thomas, audrey];
-      final engine = SpeechEngine.device()
+      final engine = NativeSpeechEngine()
         ..configure(voiceId: thomas['identifier'], pace: SpeechPace.calm)
         ..prepare();
       await pumpEventQueue();
@@ -140,7 +141,7 @@ void main() {
     });
 
     test('ouvrir l’app ne touche pas à la musique', () async {
-      final engine = SpeechEngine.device()
+      final engine = NativeSpeechEngine()
         ..configure(voiceId: 'x', pace: SpeechPace.quick);
       await engine.stop();
       await pumpEventQueue();
@@ -153,7 +154,7 @@ void main() {
     });
 
     test('une phrase coupée rend son volume à la musique', () async {
-      final engine = SpeechEngine.device();
+      final engine = NativeSpeechEngine();
       engine.speak('Tournez à droite');
       await pumpEventQueue();
       expect(calls, isNot(contains('setSharedInstance')));
@@ -188,7 +189,7 @@ void main() {
           'features': 'notInstalled',
         },
       ];
-      final engine = SpeechEngine.device();
+      final engine = NativeSpeechEngine();
       final voices = await engine.voices();
       expect(voices.map((voice) => voice.id), ['fr-fr-x-frd-local']);
       expect(voices.single.name, 'Voix 1');
@@ -215,7 +216,7 @@ void main() {
       channel,
       (_) async => throw PlatformException(code: 'absent'),
     );
-    final engine = SpeechEngine.device();
+    final engine = NativeSpeechEngine();
 
     await engine.speak('Tournez à droite');
     await engine.stop();
@@ -223,7 +224,7 @@ void main() {
   });
 
   test('se taire libère la voix', () async {
-    final engine = SpeechEngine.device();
+    final engine = NativeSpeechEngine();
     var silent = false;
     engine.speak('Tournez à droite').then((_) => silent = true);
     await pumpEventQueue();

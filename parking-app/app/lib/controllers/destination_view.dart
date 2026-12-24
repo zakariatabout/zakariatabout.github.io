@@ -312,7 +312,7 @@ class DestinationView {
       count,
       share < 1
           ? 'Règles non publiées ici : lisez les panneaux'
-          : 'Règles publiées à $share % seulement : lisez les panneaux',
+          : 'Règles publiées à $share % : lisez les panneaux',
     );
   }
 

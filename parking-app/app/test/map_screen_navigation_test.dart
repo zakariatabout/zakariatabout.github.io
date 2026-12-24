@@ -1240,6 +1240,12 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(engine.spoken, hasLength(said + 1));
 
+    // Rallumée, la voix dit la manœuvre en cours sans attendre.
+    await tester.tap(find.byTooltip('Réactiver le guidage vocal'));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(engine.spoken, hasLength(said + 2));
+    expect(engine.spoken.last, engine.spoken[said]);
+
     await _dispose(tester, controller);
   });
 

@@ -1,22 +1,25 @@
+import 'recorded_speech_engine.dart';
 import 'speech_engine_native.dart'
     if (dart.library.js_interop) 'speech_engine_web.dart'
     as device;
 import 'speech_voice.dart';
+import 'voice_player.dart';
 
 export 'speech_voice.dart';
 
 /// Voix du guidage. La logique d'annonce ne connaît que ce contrat : elle se
 /// teste sans appareil.
 abstract class SpeechEngine {
-  /// Voix de l'appareil, ou du navigateur.
-  factory SpeechEngine.device() => device.createSpeechEngine();
+  /// Voix de l'appareil ou du navigateur, et celle que l'app apporte.
+  factory SpeechEngine.device() =>
+      RecordedSpeechEngine(device.createSpeechEngine(), VoicePlayer.device());
 
   /// À appeler pendant l'appui qui lance le guidage : Safari ne laisse parler
   /// une page que si sa première phrase part d'un geste.
   void prepare();
 
-  /// Voix françaises de l'appareil, la plus naturelle d'abord ; vide quand il
-  /// ne les dit pas.
+  /// Voix françaises à proposer, la plus naturelle d'abord ; vide quand
+  /// l'appareil ne les dit pas.
   Future<List<SpeechVoice>> voices();
 
   /// Voix et débit des phrases à venir. Sans [voiceId], ou si cette voix n'est

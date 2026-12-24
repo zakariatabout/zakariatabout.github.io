@@ -1,3 +1,4 @@
+import AVFoundation
 import Flutter
 import UIKit
 import UserNotifications
@@ -17,6 +18,7 @@ import UserNotifications
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     ParkingReminders.register(with: engineBridge.applicationRegistrar.messenger())
+    RecordedVoice.register(with: engineBridge.applicationRegistrar.messenger())
   }
 
   override func userNotificationCenter(
@@ -116,5 +118,115 @@ enum ParkingReminders {
         result(FlutterMethodNotImplemented)
       }
     }
+  }
+}
+
+/// Joue les phrases enregistrées du guidage (`lib/services/voice_player.dart`).
+///
+/// Canal `parkradar/voice` :
+///  - `play` { wav: octets, rate: vitesse } → Bool, quand le son se tait ; faux
+///    s'il n'a pas pu être joué ;
+///  - `stop` → coupe le son en cours.
+///
+/// Même comportement que la voix du téléphone : elle passe en mode silencieux,
+/// baisse la musique le temps de la phrase, et la rend ensuite.
+final class RecordedVoice: NSObject, AVAudioPlayerDelegate {
+  private static var shared: RecordedVoice?
+
+  private var player: AVAudioPlayer?
+  private var onSilence: FlutterResult?
+
+  static func register(with messenger: FlutterBinaryMessenger) {
+    let voice = RecordedVoice()
+    shared = voice
+    // Un appel coupe la phrase sans prévenir le lecteur.
+    NotificationCenter.default.addObserver(
+      voice, selector: #selector(sessionWasInterrupted),
+      name: AVAudioSession.interruptionNotification, object: nil)
+    FlutterMethodChannel(name: "parkradar/voice", binaryMessenger: messenger)
+      .setMethodCallHandler { call, result in
+        switch call.method {
+        case "play":
+          guard
+            let arguments = call.arguments as? [String: Any],
+            let wav = arguments["wav"] as? FlutterStandardTypedData
+          else {
+            result(FlutterError(code: "bad_arguments", message: "wav manquant", details: nil))
+            return
+          }
+          voice.play(
+            wav.data, rate: (arguments["rate"] as? NSNumber)?.floatValue ?? 1, result: result)
+        case "stop":
+          voice.finish(played: true)
+          result(nil)
+        default:
+          result(FlutterMethodNotImplemented)
+        }
+      }
+  }
+
+  private func play(_ wav: Data, rate: Float, result: @escaping FlutterResult) {
+    // La phrase précédente s'arrête sans rendre la musique : elle remonterait
+    // le temps d'un souffle.
+    silence(played: true)
+    onSilence = result
+    do {
+      let session = AVAudioSession.sharedInstance()
+      try session.setCategory(
+        .playback, mode: .voicePrompt,
+        options: [.duckOthers, .interruptSpokenAudioAndMixWithOthers])
+      try session.setActive(true)
+      let player = try AVAudioPlayer(data: wav, fileTypeHint: AVFileType.wav.rawValue)
+      player.delegate = self
+      player.enableRate = true
+      player.rate = rate
+      self.player = player
+      if !player.play() { finish(played: false) }
+    } catch {
+      finish(played: false)
+    }
+  }
+
+  private func silence(played: Bool) {
+    player?.delegate = nil
+    player?.stop()
+    player = nil
+    onSilence?(played)
+    onSilence = nil
+  }
+
+  private func finish(played: Bool) {
+    guard player != nil || onSilence != nil else { return }
+    silence(played: played)
+    giveSoundBack()
+  }
+
+  /// Rend la musique à son volume. iOS refuse tant qu'il croit encore le son
+  /// en cours : un second essai suit, sauf si une autre phrase a commencé.
+  private func giveSoundBack(isRetry: Bool = false) {
+    do {
+      try AVAudioSession.sharedInstance().setActive(
+        false, options: .notifyOthersOnDeactivation)
+    } catch {
+      guard !isRetry else { return }
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+        guard let self, self.player == nil else { return }
+        self.giveSoundBack(isRetry: true)
+      }
+    }
+  }
+
+  @objc private func sessionWasInterrupted(_ notification: Notification) {
+    let type = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+    guard type == AVAudioSession.InterruptionType.began.rawValue else { return }
+    DispatchQueue.main.async { self.finish(played: true) }
+  }
+
+  func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+    finish(played: true)
+  }
+
+  func audioPlayerDecodeErrorDidOccur(_ player: AVAudioPlayer, error: Error?) {
+    finish(played: false)
   }
 }

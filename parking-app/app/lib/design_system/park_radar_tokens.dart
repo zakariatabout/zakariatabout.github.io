@@ -503,6 +503,7 @@ abstract final class ParkRadarNav {
   static const Color thenTab = Color(0xFF174BB8); // onglet « Puis »
   static const Color zoneTab = Color(0xFF0B1220); // onglet de zone
   static const Color onZoneTab = Color(0xFF86EFAC);
+  static const Color onUnknownZoneTab = Color(0xFFCBD5E1); // règle inconnue
   static const BorderRadius bannerRadius = BorderRadius.all(
     Radius.circular(22),
   );

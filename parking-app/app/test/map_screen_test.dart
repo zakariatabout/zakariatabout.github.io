@@ -601,7 +601,7 @@ void main() {
       await tester.pump();
     }
 
-    final rough = find.text('GPS imprécis : le trajet se corrige en roulant');
+    final rough = find.text('GPS imprécis, le trajet s’ajuste');
 
     testWidgets('on attend mieux, puis on part en le disant', (tester) async {
       final (controller, _) = await pumpWith(tester, [within(90)]);

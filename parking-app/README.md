@@ -138,8 +138,8 @@ stratégique et technique 2026 est dans
   de la marche, trois secondes devant la voiture.
 - **Départ sans GPS précis** : si la première position est vague, l'app attend
   au plus cinq secondes une mesure à 45 m près, puis part de la meilleure
-  qu'elle ait, jusqu'à 1 km près, et l'écrit (« GPS imprécis : le trajet se
-  corrige en roulant »). Au-delà, elle ne part pas et dit pourquoi.
+  qu'elle ait, jusqu'à 1 km près, et l'écrit (« GPS imprécis, le trajet
+  s’ajuste »). Au-delà, elle ne part pas et dit pourquoi.
 - **Guidage façon GPS de voiture** : bandeau bleu (flèche de manœuvre
   dessinée, distance, voie, onglet « Puis »), voiture suivie par la caméra dans
   la ville en 3D, flèche peinte sur la chaussée avant chaque virage (en deux
@@ -230,7 +230,11 @@ stratégique et technique 2026 est dans
   téléphone, la plus naturelle qui y soit installée ; une voix calculée en
   ligne n'est jamais proposée, elle recevrait le nom des rues où l'on passe.
   Sur iOS, elle passe en mode silencieux et baisse la musique le temps d'une
-  annonce.
+  annonce. Sur iPhone, l'app peut aussi apporter la sienne, à choisir dans la
+  même liste : 128 phrases enregistrées, mises bout à bout. Elle ne dit pas les
+  noms de rue, qui restent à l'écran ; une phrase qu'elle n'a pas revient
+  entière à la voix du téléphone. Une construction faite sans les
+  enregistrements (§ Voix enregistrée) ne la propose pas.
 - **Carte** : fournisseur de tuiles et attribution configurables. L'attribution
   doit rester visible et conforme à la licence du fournisseur choisi.
 
@@ -453,6 +457,23 @@ signé en CI et ne devient distribuable qu'avec un `android/key.properties` et
 un keystore de production conservés hors dépôt. Le job iOS valide un build
 `--no-codesign`; l'archive App Store exige les certificats et profils réels.
 
+## Voix enregistrée
+
+`app/tool/voix/phrases.txt` liste les phrases, une par ligne, avec leur code.
+Pour en changer la voix : un fichier `code.wav` par phrase (24 kHz, mono,
+16 bits), puis
+
+```bash
+python3 tool/voix/assemble.py <dossier des .wav> assets/voix/femme
+```
+
+depuis `app/`. L'outil coupe les silences, égalise le volume et vérifie qu'il
+ne manque rien. Il écrit `femme.json`, l'index, qui est dans le dépôt, et
+`femme.wav`, le son, qui n'y est pas : git l'ignore, et `pubspec.yaml` ne
+l'embarque que sur iPhone, s'il est là. Les enregistrements actuels sont une
+voix de synthèse, fabriquée le 23 décembre 2026 avec Muse (Meta) ; le droit de
+la diffuser dans une app publique reste à confirmer (voir ci-dessous).
+
 ## Portes externes avant publication publique
 
 - déployer le schéma Supabase v4, le cron, l'Edge Function et ses secrets, puis
@@ -462,6 +483,8 @@ un keystore de production conservés hors dépôt. Le job iOS valide un build
   Les adresses publiques par défaut conviennent aux essais et à un usage
   personnel ; leurs exploitants excluent ou déconseillent une app très
   diffusée (`docs/FLUX_DE_DONNEES.md`, § 0.4) ;
+- confirmer par écrit le droit de diffuser la voix enregistrée, ou refaire les
+  mêmes phrases avec un comédien ou un outil dont la licence le permet ;
 - faire traduire l'interface et la voix avant de proposer l'app à des
   conducteurs qui ne lisent pas le français ;
 - publier une politique de confidentialité et des mentions légales avec le
