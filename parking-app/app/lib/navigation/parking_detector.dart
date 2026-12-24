@@ -99,9 +99,15 @@ class ParkingDetector {
     }
     if (!_hasDriven) return _guess;
 
-    if (gap >= _underground && _walkSeconds == 0) {
-      _rest = last;
-      _restSeconds = gap;
+    // Un téléphone immobile peut se taire : retrouvé presque au même endroit,
+    // il s'est reposé tout ce temps-là.
+    final hasStayed =
+        gap >= _shortestRest &&
+        _distance(last.position, sample.position) <
+            math.max(last.accuracyMeters, _still * gap);
+    if (_walkSeconds == 0 && (hasStayed || gap >= _underground)) {
+      _rest ??= last;
+      _restSeconds += gap;
     }
     // Une seule mesure peut mentir.
     _fast = speed > _brisk ? _fast + 1 : 0;

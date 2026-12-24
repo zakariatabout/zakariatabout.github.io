@@ -91,6 +91,28 @@ void main() {
     expect(phone.gapTo(car), lessThan(12));
   });
 
+  test('un téléphone qui se tait à l’arrêt : compris aussi', () {
+    for (final slowestSaid in [0.0, 2.0]) {
+      final phone = _Phone(slowestSaid: slowestSaid)..go(9, 60);
+      final car = phone.here;
+      phone
+        ..silence(const Duration(seconds: 25))
+        ..go(1.3, 45, heading: 130);
+      expect(phone.detector.guess, ParkingGuess.likely);
+      expect(phone.gapTo(car), lessThan(5));
+    }
+  });
+
+  test('un silence en roulant n’est pas un arrêt', () {
+    final phone = _Phone()..go(9, 60);
+    phone.here = _Phone._distance.offset(phone.here, 180, 40);
+    phone
+      ..silence(const Duration(seconds: 20))
+      ..go(0, 5)
+      ..go(1.3, 60, heading: 130);
+    expect(phone.detector.guess, ParkingGuess.none);
+  });
+
   test('un saut du GPS en marchant ne fait pas perdre la voiture', () {
     final phone = _Phone(slowestSaid: 2)
       ..go(9, 60)
