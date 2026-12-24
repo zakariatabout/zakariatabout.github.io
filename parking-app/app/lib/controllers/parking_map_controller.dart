@@ -1462,20 +1462,19 @@ class ParkingMapController extends ChangeNotifier {
     }
   }
 
-  /// La plus proche des rues du tour qui restent : en dévier, c'est souvent en
-  /// avoir sauté une.
+  /// À cette distance d'une rue du tour, en mètres, on y est presque.
+  static const _besideStop = 150.0;
+
+  /// Rue du tour par où reprendre : celle qui venait ou, si l'on est déjà au
+  /// bord de la suivante, celle-ci. On n'en saute jamais plus d'une à la fois,
+  /// et aucune tant qu'on roule encore vers le quartier.
   int _nextStop(SearchLoop loop, LatLng position) {
     final stops = loop.orderedSegments;
-    var next = searchedStops.clamp(0, stops.length);
-    var nearest = double.infinity;
-    for (var index = next; index < stops.length; index++) {
-      final distance = stops[index].segment.distanceTo(position);
-      if (distance < nearest) {
-        nearest = distance;
-        next = index;
-      }
-    }
-    return next;
+    final next = searchedStops.clamp(0, stops.length);
+    if (next + 1 >= stops.length) return next;
+    double gapTo(int index) => stops[index].segment.distanceTo(position);
+    final gap = gapTo(next + 1);
+    return gap < _besideStop && gap < gapTo(next) ? next + 1 : next;
   }
 
   /// Passe sur [detour] dès qu'il est là.

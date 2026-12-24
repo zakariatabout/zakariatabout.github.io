@@ -1075,6 +1075,39 @@ void main() {
       expect(routed.last.last, firstPoint);
     });
 
+    test('loin du quartier, dévier ne fait sauter aucune rue', () async {
+      await startTour();
+      final stops = map.state.loop!.orderedSegments;
+      // Deux kilomètres au-delà du tour, plus près de sa dernière rue.
+      final last = stops.last.segment.midpoint;
+      final first = stops.first.segment.midpoint;
+      final far = LatLng(
+        last.latitude + (last.latitude - first.latitude).sign * 0.02,
+        last.longitude,
+      );
+      await strayTo(far);
+
+      expect(map.state.routeFirstStop, 0);
+      expect(
+        routed.last,
+        containsAllInOrder([for (final stop in stops) stop.segment.midpoint]),
+      );
+    });
+
+    test('au bord de la rue suivante, une seule est sautée', () async {
+      await startTour();
+      final stops = map.state.loop!.orderedSegments;
+      final second = stops[1].segment.midpoint;
+      await strayTo(LatLng(second.latitude, second.longitude + 0.0015));
+
+      expect(map.state.routeFirstStop, 1);
+
+      // Et près de la dernière, on ne saute pas celles d'entre-deux.
+      final last = stops.last.segment.midpoint;
+      await strayTo(LatLng(last.latitude, last.longitude + 0.0015));
+      expect(map.state.routeFirstStop, 0, reason: 'aucune rue encore faite');
+    });
+
     test('à contresens, on repart dans le sens où l’on roule', () async {
       await startTour();
       // Sur l'itinéraire, qui part vers l'est.
