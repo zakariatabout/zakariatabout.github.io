@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:parking_app/services/parking_timer_store.dart';
 import 'package:parking_app/services/trip_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -24,6 +25,22 @@ void main() {
     expect(found.name, trip.name);
     expect(found.isTour, isTrue);
     expect(found.startedAt, start);
+    expect(found.garage, isNull);
+  });
+
+  test('un parking garde son prix', () async {
+    await after(Duration.zero).save(
+      OngoingTrip(
+        target: trip.target,
+        name: 'Parking Bastille',
+        isTour: false,
+        startedAt: start,
+        garage: const ParkedGarage(name: 'Parking Bastille', price: '4,40 €/h'),
+      ),
+    );
+    final garage = (await after(Duration.zero).load())!.garage!;
+    expect(garage.name, 'Parking Bastille');
+    expect(garage.price, '4,40 €/h');
   });
 
   test('deux heures plus tard, il n’en reste rien', () async {

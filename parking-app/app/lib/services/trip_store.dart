@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'parking_timer_store.dart';
+
 /// Trajet qu'on suit, le temps de le suivre.
 @immutable
 class OngoingTrip {
@@ -12,6 +14,7 @@ class OngoingTrip {
     required this.name,
     required this.isTour,
     required this.startedAt,
+    this.garage,
   });
 
   final LatLng target;
@@ -23,12 +26,16 @@ class OngoingTrip {
   final bool isTour;
   final DateTime startedAt;
 
+  /// Parking où il mène, avec son prix ; null s'il mène ailleurs.
+  final ParkedGarage? garage;
+
   Map<String, dynamic> toJson() => {
     'latitude': target.latitude,
     'longitude': target.longitude,
     'name': name,
     'isTour': isTour,
     'startedAt': startedAt.toIso8601String(),
+    'garage': ?garage?.toJson(),
   };
 
   /// `null` si la donnée est malformée.
@@ -47,6 +54,7 @@ class OngoingTrip {
         name: name,
         isTour: isTour,
         startedAt: date,
+        garage: ParkedGarage.fromJson(raw['garage']),
       );
     }
     return null;

@@ -25,6 +25,7 @@ import 'package:parking_app/services/parking_session_store.dart';
 import 'package:parking_app/services/parking_timer_store.dart';
 import 'package:parking_app/services/routing_service.dart';
 import 'package:parking_app/services/saved_places_store.dart';
+import 'package:parking_app/services/trip_store.dart';
 import 'package:parking_app/services/voice_guidance_service.dart';
 import 'package:parking_app/widgets/park_curb_spots.dart';
 import 'package:parking_app/widgets/park_lens_bar.dart';
@@ -74,6 +75,17 @@ class _ScriptedLocation extends _FixedLocation {
     listens++;
     return controller.stream;
   }
+}
+
+class _Trips implements TripStore {
+  OngoingTrip? trip;
+
+  @override
+  Future<OngoingTrip?> load() async => trip;
+  @override
+  Future<void> save(OngoingTrip trip) async => this.trip = trip;
+  @override
+  Future<void> clear() async => trip = null;
 }
 
 /// Avis dicté par le test : le vrai demande des minutes de trajet.
@@ -307,6 +319,7 @@ Future<void> _pump(
   ParkingReminderScheduler? reminders,
   AppSettingsStore? settingsStore,
   SavedPlacesStore? savedPlacesStore,
+  TripStore? tripStore,
   ParkingDetector Function(DateTime) detectParking = ParkingDetector.new,
 }) async {
   const size = Size(390, 844);
@@ -330,6 +343,7 @@ Future<void> _pump(
             settingsStore ??
             InMemoryAppSettingsStore(const AppSettings(onboardingSeen: true)),
         savedPlacesStore: savedPlacesStore ?? InMemorySavedPlacesStore(),
+        tripStore: tripStore ?? _Trips(),
         detectParking: detectParking,
       ),
     ),
@@ -1390,36 +1404,43 @@ void main() {
       ),
       route: _routeThrough,
     );
-    final location = _ScriptedLocation();
-    final store = _MemoryStore();
-    final timerStore = InMemoryParkingTimerStore();
+    var location = _ScriptedLocation();
+    var store = _MemoryStore();
+    var timerStore = InMemoryParkingTimerStore();
+    final trips = _Trips();
     await _pump(
       tester,
       controller: controller,
       store: store,
       location: location,
       timerStore: timerStore,
+      tripStore: trips,
     );
     await tester.pump();
     await _openBastille(tester);
     await tester.tap(find.text('Y aller').last);
     await tester.pumpAndSettle();
     final asked = location.currentCalls;
+    final interrupted = trips.trip;
 
     // Dernière mesure à l'entrée, puis plus rien : la rampe descend.
-    location.controller.add(
-      LocationSample(
-        position: LatLng(
-          _garagePosition.latitude - 0.0001,
-          _garagePosition.longitude,
+    Future<void> arrive() async {
+      location.controller.add(
+        LocationSample(
+          position: LatLng(
+            _garagePosition.latitude - 0.0001,
+            _garagePosition.longitude,
+          ),
+          timestamp: DateTime.now(),
+          accuracyMeters: 8,
+          speedMetersPerSecond: 2,
         ),
-        timestamp: DateTime.now(),
-        accuracyMeters: 8,
-        speedMetersPerSecond: 2,
-      ),
-    );
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+
+    await arrive();
     expect(find.text('Vous êtes arrivé'), findsOneWidget);
     expect(find.text('Arrivé'), findsOneWidget);
 
@@ -1444,6 +1465,36 @@ void main() {
 
     unawaited(location.controller.close());
     await _dispose(tester, controller);
+
+    // Le téléphone a fermé l'app en route : le quartier n'est plus chargé.
+    trips.trip = interrupted;
+    final reopened = await _readyController(
+      selectDestination: false,
+      route: _routeThrough,
+    );
+    location = _ScriptedLocation();
+    store = _MemoryStore();
+    timerStore = InMemoryParkingTimerStore();
+    await _pump(
+      tester,
+      controller: reopened,
+      store: store,
+      location: location,
+      timerStore: timerStore,
+      tripStore: trips,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Reprendre le trajet'));
+    await tester.pumpAndSettle();
+    await arrive();
+    await tester.tap(find.text('Je suis garé'));
+    await _settleAsync(tester);
+    expect(store.session!.position, _garagePosition);
+    expect(find.text('Parking Bastille · 4,40 €/h'), findsOneWidget);
+    expect(find.text('Payer'), findsNothing);
+
+    unawaited(location.controller.close());
+    await _dispose(tester, reopened);
   });
 
   testWidgets('« Voir les places autour de moi » : la position devient la '

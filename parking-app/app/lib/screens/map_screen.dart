@@ -289,6 +289,9 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   /// Trajet que la fermeture de l'app a interrompu.
   OngoingTrip? _interruptedTrip;
 
+  /// Trajet qu'on suit, ou qu'on reprend.
+  OngoingTrip? _trip;
+
   /// Vrai quand une destination a été choisie APRÈS s'être garé : sa fiche
   /// prime alors sur la fiche « voiture garée » (on prépare le trajet
   /// suivant).
@@ -953,7 +956,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final target = state.directTarget ?? state.destination;
     setState(() => _interruptedTrip = null);
     if (_simulating || target == null) return;
-    final trip = OngoingTrip(
+    final trip = _trip = OngoingTrip(
       target: target,
       name:
           (state.isDirectGuidance ? state.directTargetLabel : null) ??
@@ -961,6 +964,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
           'Destination',
       isTour: !state.isDirectGuidance,
       startedAt: DateTime.now(),
+      garage: _targetGarage,
     );
     unawaited(_tripStore.save(trip).catchError((Object _) {}));
   }
@@ -998,6 +1002,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   Future<void> _resumeTrip(OngoingTrip trip) {
     Haptics.selection();
     _voiceGuidance.engine.prepare();
+    _trip = trip;
     if (!trip.isTour) {
       return _startDirectGuidance(trip.target, addressLines(trip.name).title);
     }
@@ -3202,15 +3207,33 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         : null;
   }
 
+  /// Parking où mène le trajet ; null s'il mène ailleurs.
+  ParkedGarage? get _targetGarage {
+    final garage = _controller.state.targetGarage;
+    if (garage != null) {
+      return ParkedGarage(
+        name: garage.name,
+        price: garagePriceLabel(
+          garage,
+          moto: _tariffVehicle == TariffVehicle.motorbike,
+        ),
+      );
+    }
+    // Repris après une fermeture de l'app : le quartier n'est plus chargé.
+    final trip = _trip;
+    return trip?.target == _controller.state.directTarget ? trip?.garage : null;
+  }
+
   /// Parking où l'on vient d'entrer ; null si l'on s'arrête dans la rue. Sous
   /// terre, le GPS se tait : son silence près du but dit qu'on y est.
-  ParkingGarage? get _garageEntered {
-    final garage = _controller.state.targetGarage;
-    if (garage == null || _arrived) return garage;
+  ParkedGarage? get _garageEntered {
+    final garage = _targetGarage;
+    final entrance = _controller.state.directTarget;
+    if (garage == null || entrance == null || _arrived) return garage;
     final (last, reach) = _isCarLeft
         ? (_parkingDetector.car, 120)
         : (_freshSample == null ? _lastSample : null, 250);
-    return last != null && _distance(last.position, garage.position) < reach
+    return last != null && _distance(last.position, entrance) < reach
         ? garage
         : null;
   }
@@ -3271,7 +3294,9 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final measured = garage == null
         ? left ?? _freshSample ?? await _locateCar()
         : null;
-    final position = garage?.position ?? measured?.position;
+    final position = garage == null
+        ? measured?.position
+        : _controller.state.directTarget;
     if (position == null ||
         !mounted ||
         _controller.state.phase != ParkingMapPhase.guiding) {
@@ -3324,7 +3349,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   Future<int> _keepCar(
     LatLng position, {
     required DateTime parkedAt,
-    ParkingGarage? garage,
+    ParkedGarage? garage,
   }) async {
     final session = ++_parkingSessionGeneration;
     // `sharedWithCommunity` décrit un fait confirmé par le backend, pas une
@@ -3333,15 +3358,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     _parkedSharedWithCommunity = false;
     _timer = garage == null
         ? _streetTimerAt(position)
-        : ParkingTimer(
-            garage: ParkedGarage(
-              name: garage.name,
-              price: garagePriceLabel(
-                garage,
-                moto: _tariffVehicle == TariffVehicle.motorbike,
-              ),
-            ),
-          );
+        : ParkingTimer(garage: garage);
     unawaited(_timerStore.save(_timer).catchError((Object _) {}));
     unawaited(_reminders.cancel().catchError((Object _) {}));
     unawaited(_reminders.cancelMarketAlert().catchError((Object _) {}));
