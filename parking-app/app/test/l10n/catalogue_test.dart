@@ -60,7 +60,13 @@ void main() {
             reason: text,
           );
           expect(text, isNot(endsWith(' ')));
-          expect(text.endsWith('.'), french.endsWith('.'), reason: text);
+          // En allemand, « Min. » s'écrit avec son point.
+          final isAbbreviation = text.endsWith('\u00A0Min.');
+          expect(
+            text.endsWith('.') && !isAbbreviation,
+            french.endsWith('.'),
+            reason: text,
+          );
         }
       });
 

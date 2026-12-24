@@ -354,7 +354,7 @@ const germanTexts = <String, String>{
   'Autres itinéraires': 'Andere Routen',
   'Démo\u00A0: trajet simulé, rien n’est enregistré':
       'Demo: simulierte Fahrt, nichts wird gespeichert',
-  '{minutes}\u00A0min à pied': '{minutes}\u00A0min zu Fuß',
+  '{minutes}\u00A0min à pied': '{minutes}\u00A0Min. zu Fuß',
   'Arrivé': 'Angekommen',
   'Place trouvée': 'Platz gefunden',
   'Refaire un tour': 'Neue Runde',
@@ -481,7 +481,7 @@ const germanTexts = <String, String>{
   'les heures payantes': 'kostenpflichtige Zeiten',
   'parkings du quartier': 'Parkhäuser der Umgebung',
   'à l’instant': 'gerade eben',
-  'il y a {minutes}\u00A0min': 'vor {minutes}\u00A0min',
+  'il y a {minutes}\u00A0min': 'vor {minutes}\u00A0Min.',
   'Fermé à cette heure': 'Um diese Zeit geschlossen',
   'Fermé': 'Geschlossen',
   'Abonnés uniquement': 'Nur für Dauerparker',
@@ -522,27 +522,27 @@ const germanTexts = <String, String>{
       'Mit Ihrem französischen Behindertenparkausweis („stationnement“) ist das Parken an der Straße kostenlos. Ziehen Sie auf einem kostenpflichtigen Platz ein HANDI-Ticket (kostenlos) oder registrieren Sie Ihr Fahrzeug bei Handi’Stat.',
   ' Repère\u00A0: {note}.': ' Notiz: {note}.',
   'Stationnement\u00A0: plus que {minutes}\u00A0min':
-      'Parken: noch {minutes}\u00A0min',
+      'Parken: noch {minutes}\u00A0Min.',
   'Votre ticket se termine bientôt.': 'Ihr Parkschein läuft bald ab.',
   'Stationnement terminé': 'Parkzeit beendet',
   'L’heure de fin de votre ticket est atteinte.':
       'Ihr Parkschein ist abgelaufen.',
   'Stationnement payant dans {minutes}\u00A0min':
-      'In {minutes}\u00A0min kostenpflichtig',
+      'In {minutes}\u00A0Min. kostenpflichtig',
   'Déplacez la voiture ou prenez un ticket.':
       'Fahren Sie das Auto weg oder ziehen Sie einen Parkschein.',
   'Stationnement payant': 'Parken kostenpflichtig',
   'La rue est de nouveau payante.': 'Die Straße ist wieder kostenpflichtig.',
   'Déplacez la voiture dans les {minutes}\u00A0min':
-      'Fahren Sie das Auto in den nächsten {minutes}\u00A0min weg',
+      'Fahren Sie das Auto in den nächsten {minutes}\u00A0Min. weg',
   'Le stationnement va être interdit dans cette rue.':
       'In dieser Straße gilt bald Parkverbot.',
   'Votre voiture n’a plus le droit de rester dans cette rue.':
       'Ihr Auto darf nicht mehr in dieser Straße stehen.',
-  'Moins de 5\u00A0min': 'Unter 5\u00A0min',
-  '5 à 10\u00A0min': '5 bis 10\u00A0min',
-  '10 à 20\u00A0min': '10 bis 20\u00A0min',
-  'Plus de 20\u00A0min': 'Über 20\u00A0min',
+  'Moins de 5\u00A0min': 'Unter 5\u00A0Min.',
+  '5 à 10\u00A0min': '5 bis 10\u00A0Min.',
+  '10 à 20\u00A0min': '10 bis 20\u00A0Min.',
+  'Plus de 20\u00A0min': 'Über 20\u00A0Min.',
   'robotique': 'roboterhaft',
   'voix de base': 'einfache Stimme',
   'naturelle': 'natürlich',
@@ -715,7 +715,7 @@ const germanTexts = <String, String>{
   'Voir les {count} rues': 'Alle {count} Straßen anzeigen',
   'Tour à explorer': 'Runde zum Erkunden',
   'Tour conseillé': 'Empfohlene Runde',
-  '{minutes}\u00A0min environ': 'etwa {minutes}\u00A0min',
+  '{minutes}\u00A0min environ': 'etwa {minutes}\u00A0Min.',
   'L’app ne sait pas si l’on peut se garer dans ces rues\u00A0: seul le panneau sur place le dit. Rues privées, ponts et tunnels sont écartés.':
       'Die App weiß nicht, ob man in diesen Straßen parken darf: Das sagt nur das Schild vor Ort. Privatstraßen, Brücken und Tunnel sind ausgeschlossen.',
   'Places relevées par la Ville de Paris{years}\u00A0: le panneau sur place fait foi.':
@@ -950,7 +950,7 @@ const germanTexts = <String, String>{
   'ParkRadar ne paie pas à votre place. La durée maximale est celle du panneau.':
       'ParkRadar bezahlt nicht für Sie. Es gilt die Höchstdauer auf dem Schild.',
   '{distance} · {minutes}\u00A0min à pied':
-      '{distance} · {minutes}\u00A0min zu Fuß',
+      '{distance} · {minutes}\u00A0Min. zu Fuß',
   'aucune vue libre': 'keiner als frei erkannt',
   'Étapes {step} à {last}': 'Abschnitte {step} bis {last}',
   'Étape {step}': 'Abschnitt {step}',
@@ -1055,7 +1055,7 @@ const germanTexts = <String, String>{
   'Arrêter': 'Beenden',
   'Voiture retrouvée': 'Auto gefunden',
   'Terminer': 'Fertig',
-  '{minutes}\u00A0min': '{minutes}\u00A0min',
+  '{minutes}\u00A0min': '{minutes}\u00A0Min.',
   'Un instant': 'Einen Moment',
   'Recherche de votre position': 'Ihr Standort wird gesucht',
   'Vous y êtes': 'Sie sind da',
