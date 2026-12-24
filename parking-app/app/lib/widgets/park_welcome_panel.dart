@@ -123,16 +123,8 @@ class _Actions extends StatelessWidget {
     final textStyle =
         theme.filledButtonTheme.style?.textStyle?.resolve({}) ??
         theme.textTheme.labelLarge;
-    double widthFor(String text) {
-      final painter = TextPainter(
-        text: TextSpan(text: text, style: textStyle),
-        textScaler: MediaQuery.textScalerOf(context),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      final width = painter.width.ceil() + _besideLabel;
-      painter.dispose();
-      return width;
-    }
+    double widthFor(String text) =>
+        textWidth(context, text, textStyle).ceil() + _besideLabel;
 
     // La place se partage selon la longueur des mots, d'une langue à l'autre.
     final searchWidth = widthFor(aroundMe);

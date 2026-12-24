@@ -1095,4 +1095,6 @@ const portugueseTexts = <String, String>{
   'Reprendre le trajet': 'Retomar o trajeto',
   'vers {place}': 'para {place}',
   'Oublier ce trajet': 'Esquecer este trajeto',
+  'Aller au parking': 'Ir para o estacionamento',
+  'Aller au parking, {street}': 'Ir para o estacionamento, {street}',
 };

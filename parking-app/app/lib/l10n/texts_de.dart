@@ -1109,4 +1109,6 @@ const germanTexts = <String, String>{
   'Reprendre le trajet': 'Fahrt fortsetzen',
   'vers {place}': 'Ziel: {place}',
   'Oublier ce trajet': 'Diese Fahrt vergessen',
+  'Aller au parking': 'Zum Parkhaus',
+  'Aller au parking, {street}': 'Zum Parkhaus, {street}',
 };

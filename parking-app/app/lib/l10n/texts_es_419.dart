@@ -362,4 +362,6 @@ const latinAmericanTexts = <String, String>{
   'Où voulez-vous vous garer\u00A0?': '¿Dónde quiere estacionar?',
   'Cherchez une adresse, dans n’importe quelle ville\u00A0: rues, parkings et bornes autour d’elle.':
       'Busque una dirección en cualquier ciudad: calles, estacionamientos y cargadores a su alrededor.',
+  'Aller au parking': 'Ir al estacionamiento',
+  'Aller au parking, {street}': 'Ir al estacionamiento de {street}',
 };

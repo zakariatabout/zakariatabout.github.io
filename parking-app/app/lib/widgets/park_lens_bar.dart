@@ -37,16 +37,22 @@ class ParkLensBar extends StatelessWidget {
       if (stationCount > 0)
         (PlaceLens.charging, Icons.ev_station, tr('Bornes'), stationCount),
     ];
+    // Chaque onglet a la place que demandent ses mots : ils s'écrivent tous à
+    // la même taille, dans toutes les langues.
+    final parts = {
+      for (final (lens, _, label, count) in lenses)
+        lens: _Segment.widthFor(context, label, count).round(),
+    };
     // Place de l'onglet choisi, en parts de la largeur.
     var before = 0.0;
     var own = 0.0;
     var total = 0.0;
-    for (final (lens, _, _, _) in lenses) {
+    for (final MapEntry(key: lens, value: part) in parts.entries) {
       if (lens == selected) {
         before = total;
-        own = _flexOf(lens).toDouble();
+        own = part.toDouble();
       }
-      total += _flexOf(lens);
+      total += part;
     }
     return Container(
       key: const Key('lens-bar'),
@@ -89,7 +95,7 @@ class ParkLensBar extends StatelessWidget {
             children: [
               for (final (lens, icon, label, count) in lenses)
                 Expanded(
-                  flex: _flexOf(lens),
+                  flex: parts[lens]!,
                   child: _Segment(
                     key: Key('lens-${lens.name}'),
                     icon: icon,
@@ -105,9 +111,6 @@ class ParkLensBar extends StatelessWidget {
       ),
     );
   }
-
-  /// « Dans la rue » est plus long que « Bornes ».
-  static int _flexOf(PlaceLens lens) => lens == PlaceLens.street ? 6 : 5;
 }
 
 class _Segment extends StatelessWidget {
@@ -121,6 +124,30 @@ class _Segment extends StatelessWidget {
   });
 
   static const radius = BorderRadius.all(Radius.circular(13));
+  static const double _padding = 6;
+  static const double _iconSize = 17;
+  static const double _gap = 5;
+  static const _style = TextStyle(
+    fontSize: 13.5,
+    height: 1.2,
+    letterSpacing: -0.1,
+    fontWeight: FontWeight.w700,
+  );
+  static const _countStyle = TextStyle(
+    fontSize: 12.5,
+    height: 1.2,
+    letterSpacing: -0.1,
+    fontWeight: FontWeight.w600,
+    fontFeatures: [FontFeature.tabularFigures()],
+  );
+
+  /// Place que demandent les mots d'un onglet, écrits en entier.
+  static double widthFor(BuildContext context, String label, int? count) =>
+      2 * _padding +
+      _iconSize +
+      _gap +
+      textWidth(context, label, _style) +
+      (count == null ? 0 : _gap + textWidth(context, '$count', _countStyle));
 
   final IconData icon;
   final String label;
@@ -135,10 +162,7 @@ class _Segment extends StatelessWidget {
     final foreground = isSelected
         ? colors.brand
         : theme.colorScheme.onSurfaceVariant;
-    final style = TextStyle(
-      fontSize: 13.5,
-      height: 1.2,
-      letterSpacing: -0.1,
+    final style = _style.copyWith(
       fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
       color: foreground,
     );
@@ -154,7 +178,7 @@ class _Segment extends StatelessWidget {
             onTap: onTap,
             borderRadius: radius,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
+              padding: const EdgeInsets.symmetric(horizontal: _padding),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 44),
                 // Le contenu se réduit plutôt que d'être coupé (texte
@@ -164,18 +188,15 @@ class _Segment extends StatelessWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(icon, size: 17, color: foreground),
-                      const SizedBox(width: 5),
+                      Icon(icon, size: _iconSize, color: foreground),
+                      const SizedBox(width: _gap),
                       Text(label, style: style),
                       if (count case final count?) ...[
-                        const SizedBox(width: 5),
+                        const SizedBox(width: _gap),
                         Text(
                           '$count',
-                          style: style.copyWith(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
+                          style: _countStyle.copyWith(
                             color: foreground.withValues(alpha: 0.75),
-                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
                       ],

@@ -1083,4 +1083,6 @@ const englishTexts = <String, String>{
   'Reprendre le trajet': 'Resume the trip',
   'vers {place}': 'to {place}',
   'Oublier ce trajet': 'Forget this trip',
+  'Aller au parking': 'Go to the garage',
+  'Aller au parking, {street}': 'Go to the garage on {street}',
 };

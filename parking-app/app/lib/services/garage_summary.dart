@@ -236,6 +236,15 @@ String spokenGarageName(ParkingGarage garage) => withParkingWord(garage.name);
 /// « Aller à Star Ferry », « Aller au parking Hector Malot », « Aller au
 /// parking, Cat Street ».
 String goToGarageLabel(ParkingGarage garage) {
+  // Sans nom à lui, c'est « le parking », et sa rue le situe.
+  if (garage.description case GarageDescription(
+    operator: null,
+    :final street,
+  ) when !garage.hasOwnName) {
+    return street == null
+        ? tr('Aller au parking')
+        : tr('Aller au parking, {street}', {'street': street});
+  }
   final name = garage.name.replaceAll(' · ', ', ');
   // « Aller au parking Hector Malot » : seul le français accorde.
   final isCommonNoun =

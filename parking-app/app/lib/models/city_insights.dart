@@ -249,6 +249,9 @@ class ParkingGarage {
   /// Ce qui tient lieu de nom ; null si la source en donne un lisible.
   final GarageDescription? description;
 
+  /// Vrai si la source publie un nom.
+  bool get hasOwnName => _name != null;
+
   /// Nom publié ou, à défaut, une description dans la langue en cours.
   String get name => _name ?? description!.label;
 

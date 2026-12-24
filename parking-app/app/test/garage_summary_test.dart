@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:parking_app/l10n/l10n.dart';
 import 'package:parking_app/models/city_insights.dart';
 import 'package:parking_app/services/garage_summary.dart';
 
@@ -256,6 +257,33 @@ void main() {
     // « Parkhaus » n'est pas « parking ».
     expect(go('Parkhaus Mitte'), 'Aller à Parkhaus Mitte');
     expect(go('Parking · Cat Street'), 'Aller au parking, Cat Street');
+  });
+
+  test('sans nom publié, on va « au parking », et sa rue le situe', () {
+    String go({String? operator, String? street, GarageKind? kind}) =>
+        goToGarageLabel(
+          ParkingGarage(
+            id: 'x',
+            name: null,
+            description: GarageDescription(
+              operator: operator,
+              street: street,
+              kind: kind,
+            ),
+            position: const LatLng(45.46, 9.18),
+          ),
+        );
+    expect(go(kind: GarageKind.surface), 'Aller au parking');
+    expect(go(street: 'Via Arena'), 'Aller au parking, Via Arena');
+    expect(go(operator: 'Indigo'), 'Aller au parking Indigo');
+    useLanguage(AppLanguage.italian);
+    expect(go(kind: GarageKind.surface), 'Vai al parcheggio');
+    expect(go(street: 'Via Arena'), 'Vai al parcheggio, Via Arena');
+    useLanguage(AppLanguage.english);
+    expect(
+      go(street: 'East 11th Street'),
+      'Go to the garage on East 11th Street',
+    );
   });
 
   test(

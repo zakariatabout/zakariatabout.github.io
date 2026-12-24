@@ -1105,4 +1105,6 @@ const italianTexts = <String, String>{
   'Reprendre le trajet': 'Riprendi il tragitto',
   'vers {place}': 'verso {place}',
   'Oublier ce trajet': 'Dimentica questo tragitto',
+  'Aller au parking': 'Vai al parcheggio',
+  'Aller au parking, {street}': 'Vai al parcheggio, {street}',
 };

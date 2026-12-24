@@ -1106,4 +1106,6 @@ const spanishTexts = <String, String>{
   'Reprendre le trajet': 'Reanudar el trayecto',
   'vers {place}': 'hacia {place}',
   'Oublier ce trajet': 'Olvidar este trayecto',
+  'Aller au parking': 'Ir al aparcamiento',
+  'Aller au parking, {street}': 'Ir al aparcamiento de {street}',
 };

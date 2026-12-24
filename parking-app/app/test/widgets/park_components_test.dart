@@ -1,6 +1,11 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:parking_app/controllers/destination_view.dart';
 import 'package:parking_app/design_system/design_system.dart';
+import 'package:parking_app/l10n/l10n.dart';
+import 'package:parking_app/widgets/park_lens_bar.dart';
 import 'package:parking_app/widgets/widgets.dart';
 
 void main() {
@@ -81,6 +86,40 @@ void main() {
     );
     expect(find.byKey(const ValueKey('park-map-panel-side')), findsOneWidget);
     expect(find.byKey(const ValueKey('park-map-panel-bottom')), findsNothing);
+  });
+
+  testWidgets('les onglets s’écrivent à la même taille dans chaque langue', (
+    tester,
+  ) async {
+    for (final language in AppLanguage.values) {
+      useLanguage(language);
+      for (final width in [300.0, 420.0, 640.0]) {
+        await _pumpAtSize(
+          tester,
+          size: Size(width, 400),
+          child: ParkLensBar(
+            key: ValueKey((language, width)),
+            selected: PlaceLens.garages,
+            onSelected: (_) {},
+            garageCount: 67,
+            stationCount: 2,
+          ),
+        );
+        final scales = [
+          for (final text in ['Dans la rue', 'Parkings', 'Bornes'])
+            // Taille à l'écran rapportée à la taille demandée.
+            tester
+                .renderObject<RenderBox>(find.text(tr(text)))
+                .getTransformTo(null)
+                .getMaxScaleOnAxis(),
+        ];
+        expect(
+          scales.reduce(math.max) - scales.reduce(math.min),
+          lessThan(0.03),
+          reason: '$language à $width points : $scales',
+        );
+      }
+    }
   });
 }
 

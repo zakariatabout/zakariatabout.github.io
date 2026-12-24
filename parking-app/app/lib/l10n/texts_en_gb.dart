@@ -116,4 +116,6 @@ const britishTexts = <String, String>{
   'puis ascenseur': 'then lift',
   'Cherchez une adresse, dans n’importe quelle ville\u00A0: rues, parkings et bornes autour d’elle.':
       'Search for an address in any city: streets, car parks and chargers around it.',
+  'Aller au parking': 'Go to the car park',
+  'Aller au parking, {street}': 'Go to the car park on {street}',
 };
