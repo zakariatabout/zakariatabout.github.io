@@ -15,7 +15,7 @@
 6. `[À COMPLÉTER : société Supabase contractante et région d'hébergement du projet]`
 7. `[À COMPLÉTER : durée de conservation des journaux techniques chez Supabase]`
 8. `[À COMPLÉTER : pays d'hébergement et durée de conservation des journaux du serveur d'itinéraire (déclaration de confidentialité de FOSSGIS, non lue : page protégée)]`
-9. `[À COMPLÉTER : transferts hors de l'Union européenne, selon la région Supabase et le pays du serveur d'itinéraire ; pour une destination à Los Angeles ou à Hong Kong, la requête part vers le serveur public de cette ville]`
+9. `[À COMPLÉTER : transferts hors de l'Union européenne, selon la région Supabase et le pays du serveur d'itinéraire ; pour une destination hors de l'Union, la requête part vers le serveur public de cette ville (§ 5 bis)]`
 10. `[À COMPLÉTER : adresse web où cette politique sera publiée]`
 11. `[À COMPLÉTER : date d'entrée en vigueur]`
 12. `[À DÉCIDER : service communautaire activé ou non à la publication]` — les
@@ -78,7 +78,7 @@ Contact pour toute question sur vos données :
 | **Donnée** | les coordonnées de la destination choisie, **arrondies à une dizaine de mètres** |
 | **Finalité** | charger les rues voisines, les règles de stationnement, les parkings, les bornes de recharge et, à Paris, les informations du quartier (tarifs, travaux, marchés, zones à circulation restreinte) ; mesurer le temps de conduite entre ces rues |
 | **Quand** | au choix d'une destination, qu'elle vienne de la recherche ou de vos lieux enregistrés. Si l'écran montre des places libres en direct, la demande est refaite toutes les 2 minutes, pendant une heure au plus. |
-| **Destinataires** | partout : base OpenStreetMap Postpass (`postpass.geofabrik.de`) — et, quand elle est en panne ou met plus de 4 secondes à répondre, puis pendant 10 minutes, serveur Overpass de secours (`ovp.dresel.systems`, Allemagne) — et serveur d'itinéraire OSRM (`router.project-osrm.org`). Selon la ville choisie : Paris Data (`opendata.paris.fr`, hébergé par Opendatasoft), Los Angeles (`data.lacity.org`), Nantes Métropole (`data.nantesmetropole.fr`), Strasbourg (`data.strasbourg.eu`), Gand (`data.stad.gent`), Hong Kong (`api.data.gov.hk`), MobiData BW (`api.mobidata-bw.de`) |
+| **Destinataires** | partout : base OpenStreetMap Postpass (`postpass.geofabrik.de`) — et, quand elle est en panne ou met plus de 4 secondes à répondre, puis pendant 10 minutes, serveur Overpass de secours (`ovp.dresel.systems`, Allemagne) — et serveur d'itinéraire OSRM (`router.project-osrm.org`). Selon la ville choisie : Paris Data (`opendata.paris.fr`, hébergé par Opendatasoft), ou le serveur de la ville, nommé au § 5 bis |
 | **Base légale proposée** | exécution du service que vous demandez (article 6.1.b) |
 | **Conservation par ParkRadar** | aucune sur un serveur ; les réponses sont gardées en mémoire dans l'app, 24 heures au plus, et perdues à sa fermeture |
 
@@ -227,7 +227,7 @@ services qui répondent aux demandes de l'app :
 | Postpass, serveur public de Geofabrik | rues, règles, parkings et bornes d'OpenStreetMap ; recherche de secours | coordonnées arrondies de la destination, adresse IP ; en secours, texte recherché et ville citée |
 | dresel.systems (Christian Dresel, Fürth, Allemagne) | secours de Postpass : rues, règles, parkings et bornes d'OpenStreetMap | coordonnées arrondies de la destination, adresse IP ; ses mentions légales annoncent des journaux gardés 14 jours |
 | Ville de Paris — Paris Data, hébergée par Opendatasoft | règles de stationnement, informations du quartier | coordonnées arrondies de la destination, adresse IP |
-| Villes de Los Angeles, Nantes, Strasbourg, Gand et Hong Kong ; MobiData BW | règles ou places libres en direct, seulement pour une destination chez elles | coordonnées arrondies de la destination, adresse IP |
+| Serveurs des villes et des régions, nommés au § 5 bis | règles des rues ou places libres en direct, seulement pour une destination chez elles | coordonnées arrondies de la destination (à une centaine de mètres pour les rues, une dizaine pour les parkings) ou rien de localisé, adresse IP |
 | Serveur Valhalla, exploité par FOSSGIS | limitations de vitesse et tunnels le long du trajet, pendant le guidage ; autres itinéraires, à l'ouverture de la vue d'ensemble ; chemin à pied | tracé de l'itinéraire arrondi au mètre ; à pied et pour les autres itinéraires, votre position et l'endroit où vous allez, arrondis au mètre ; sens de marche en roulant ; adresse IP |
 | Serveur d'itinéraire OSRM, exploité par FOSSGIS | calcul de l'itinéraire, temps de conduite entre rues | point de départ arrondi au mètre, sens de marche en roulant, points de passage, destination, adresse IP |
 | OpenFreeMap (Hyperknot Software Kft., Hongrie), via Cloudflare | fond de carte, ville en 3D | portions de carte affichées, adresse IP |
@@ -235,6 +235,30 @@ services qui répondent aux demandes de l'app :
 | Supabase `[À COMPLÉTER]` | serveur communautaire de ParkRadar | zone élargie autour de la destination, adresse IP ; **[SI COMMUNAUTÉ ACTIVE]** en cas de partage : zone arrondie, identifiant aléatoire |
 | Application de cartes du téléphone (Apple ou Google) | itinéraire en transports vers une voiture lointaine | l'endroit où vous êtes garé, à votre demande |
 | Apple — Plans (iPhone seulement) | photo d'archive d'un parking, d'une borne ou d'une rue | coordonnées de cet endroit, adresse IP |
+
+**5 bis. Serveurs des villes.** Un seul est contacté, celui de votre destination.
+
+- Règles des rues : San Francisco (`data.sf.gov`), Los Angeles
+  (`data.lacity.org`), New York (`data.cityofnewyork.us`), Washington
+  (`maps2.dcgis.dc.gov`), Seattle (`services.arcgis.com`), Vancouver
+  (`opendata.vancouver.ca`), Calgary (`data.calgary.ca`), Londres
+  (`opendata.camden.gov.uk`, `services1.arcgis.com`), Barcelone
+  (`opendata-ajuntament.barcelona.cat`), Prague (`mp.iprpraha.cz`), Toulouse
+  (`data.toulouse-metropole.fr`), Hong Kong (`portal.csdi.gov.hk`,
+  `resource.data.one.gov.hk`), Brisbane (`data.brisbane.qld.gov.au`), Perth
+  (`services7.arcgis.com`).
+- Places libres des parkings : Nantes (`data.nantesmetropole.fr`), Strasbourg
+  (`data.strasbourg.eu`), Bordeaux (`opendata.bordeaux-metropole.fr`), Orléans
+  (`data.orleans-metropole.fr`), Lille (`data.lillemetropole.fr`), Montpellier
+  (`portail-api-data.montpellier.fr`), Grenoble (`data.mobilites-m.fr`), Lyon
+  (`download.data.grandlyon.com`, `data.grandlyon.com`), Gand
+  (`data.stad.gent`), Bâle (`data.bs.ch`), Bologne
+  (`opendata.comune.bologna.it`), Florence (`datigis.comune.fi.it`), Dortmund
+  (`open-data.dortmund.de`), Valence (`geoportal.valencia.es`), Brno
+  (`services6.arcgis.com`), Edmonton (`data.edmonton.ca`), Hong Kong
+  (`api.data.gov.hk`), Singapour (`api.data.gov.sg`, `data.gov.sg`),
+  Luxembourg (`feed.vdl.lu`), Pays-Bas (`npropendata.rdw.nl`),
+  Bade-Wurtemberg (`api.mobidata-bw.de`).
 
 Ces services ne reçoivent pas votre identité. Chacun applique sa propre
 politique de conservation ; l'éditeur ne la maîtrise pas.
@@ -245,7 +269,8 @@ votre navigateur.
 
 **Transferts hors de l'Union européenne.** `[À COMPLÉTER : selon la région
 Supabase retenue, le pays du serveur d'itinéraire et les serveurs des villes
-situées hors de l'Union (Los Angeles, Hong Kong) ; la diffusion des cartes
+situées hors de l'Union (Amérique du Nord, Royaume-Uni, Suisse, Hong Kong,
+Singapour, Australie) ; la diffusion des cartes
 passe par des réseaux mondiaux (Cloudflare, Fastly)]`
 
 ## 6. Durées de conservation

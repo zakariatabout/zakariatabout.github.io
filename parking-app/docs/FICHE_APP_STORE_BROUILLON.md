@@ -1,6 +1,6 @@
 # Fiche App Store de ParkRadar — BROUILLON
 
-> Brouillon rédigé pour la **1.3.0**, textes remis à jour pour la **1.7.0**
+> Brouillon rédigé pour la **1.3.0**, textes remis à jour pour la **1.8.0**
 > (24 décembre 2026) à partir de `FLUX_DE_DONNEES.md`. Rien n'a été saisi
 > dans App Store Connect. Les numéros de ligne cités sont ceux de la 1.3.0 ;
 > le nom du symbole prime.
@@ -11,7 +11,7 @@ Règles suivies pour les textes de fiche :
 - aucun chiffre de précision ou de réussite : l'app n'en mesure aucun
   (calibrateur « identité », zéro observation supervisée) ;
 - aucun nom de marque ou d'app tierce ;
-- chaque fonction citée existe dans le code de la 1.7.0 (tableau en fin de
+- chaque fonction citée existe dans le code de la 1.8.0 (tableau en fin de
   section 1) ;
 - ce qui ne vaut que pour certaines villes est dit comme tel.
 
@@ -58,7 +58,7 @@ Variante : « Où se garer, dans le monde » (26).
 Indiquez où vous allez, à Paris ou ailleurs dans le monde. ParkRadar montre les rues où l’on peut se garer, à quel prix, et vous y guide à la voix.
 ```
 
-### Description — 3 948 caractères sur 4 000
+### Description — 3 991 caractères sur 4 000
 
 ```
 ParkRadar vous aide à vous garer en ville, à Paris comme à l’étranger.
@@ -67,14 +67,15 @@ Indiquez votre destination. L’app montre autour d’elle les rues où le stati
 
 CE QUE FAIT PARKRADAR
 
-• Une recherche mondiale : adresses, lieux et grandes villes, avec des noms lisibles même quand l’écriture locale ne l’est pas pour vous.
-• Les règles, rue par rue : gratuit, payant, réservé, interdit, durée limitée, à l’heure locale de la ville. Elles viennent de l’inventaire officiel à Paris et à Los Angeles, et des contributeurs d’OpenStreetMap ailleurs.
-• Un tour de recherche : un parcours qui enchaîne les rues où vous pouvez vous garer, ordonné selon les vrais temps de conduite entre elles.
+• Une recherche mondiale : adresses, lieux, grandes villes, avec des noms lisibles quelle que soit l’écriture.
+• Les règles, rue par rue : gratuit, payant, réservé, interdit, durée limitée, à l’heure locale de la ville. Quinze grandes villes les publient elles-mêmes, dont Paris, Londres, New York, San Francisco, Barcelone et Hong Kong ; ailleurs, elles viennent des contributeurs d’OpenStreetMap.
+• Rue ou parking : pour le temps que vous restez, le moins cher des prix publiés.
+• Un tour de recherche : un parcours par les rues où vous pouvez vous garer, selon les vrais temps de conduite.
 • Une ville en 3D : immeubles en relief, lumière du jour ou de la nuit, votre voiture et votre trajet au milieu des rues.
-• Un guidage de type GPS : flèche de manœuvre, distance, voies à prendre, flèche peinte sur la chaussée avant chaque virage, voix en français, limitation de vitesse là où elle est connue, nouvel itinéraire dès que vous en sortez.
+• Un guidage de type GPS : flèche de manœuvre, distance, voies à prendre, flèche peinte sur la chaussée avant chaque virage, voix en six langues, limitation de vitesse là où elle est connue, nouvel itinéraire dès que vous en sortez.
 • D’autres itinéraires en vue d’ensemble, avec le temps en plus et les péages : touchez-en un pour le suivre.
-• Les parkings : adresse de l’entrée, tarif, hauteur et horaires quand ils sont publiés, et le guidage direct pour y aller. Dans les villes qu’Apple a photographiées, vous voyez l’endroit avant de partir.
-• Les places libres en direct là où la ville les publie : parkings de Nantes, Strasbourg, Gand, Hong Kong et de villes du Bade-Wurtemberg ; capteurs de rue à Los Angeles ; bornes de recharge à Paris.
+• Les parkings : entrée, tarif, hauteur et horaires quand ils sont publiés, et le guidage pour y aller. Dans les villes qu’Apple a photographiées, vous voyez l’endroit avant de partir.
+• Les places libres en direct là où la ville les publie : parkings d’une vingtaine de villes et régions, de Bordeaux à Singapour ; capteurs de rue à Los Angeles ; bornes de recharge à Paris.
 • Votre voiture en mémoire : un geste, « Je suis garé », et l’app retient où elle est, si la rue est payante et jusqu’à quand ; une flèche vous y ramène à pied. Demandez-le aussi à Siri, ou d’un appui long sur l’icône.
 • Le trajet sans ouvrir l’app : la prochaine manœuvre, la distance et l’heure d’arrivée restent sur l’écran verrouillé et dans la Dynamic Island.
 • Vos proches : envoyez votre heure d’arrivée ou l’endroit de la voiture ; le lien s’ouvre sans rien installer.
@@ -90,7 +91,7 @@ CE QUE FAIT PARKRADAR
 
 CE QUE PARKRADAR NE FAIT PAS
 
-• Il ne garantit aucune place. Hors des capteurs cités plus haut, il ne sait pas si une place précise est libre. La difficulté affichée à Paris est une estimation, pas encore vérifiée par des relevés de terrain.
+• Il ne garantit aucune place. Hors des capteurs cités plus haut, il ne sait pas si une place précise est libre. La difficulté affichée à Paris est une estimation, pas encore vérifiée sur le terrain.
 • Il ne connaît pas les règles de toutes les rues : dans certaines villes, elles sont peu renseignées. L’app le dit et propose alors les parkings.
 • Il ne connaît pas le trafic en direct et ne contourne pas les travaux : l’heure d’arrivée ne compte pas les bouchons.
 • Il ne paie pas le stationnement à votre place. Les tarifs et les horaires sont indicatifs : ce qui est affiché sur place fait foi.
@@ -103,7 +104,7 @@ VOS DONNÉES
 • Votre position n’est utilisée que lorsque l’app est à l’écran ou qu’un trajet est en cours, pour vous situer, chercher près de vous, calculer l’itinéraire et vous guider.
 • Ce que l’app mémorise reste sur votre téléphone et s’efface depuis les réglages.
 
-Les sources de données et leurs licences sont détaillées dans l’app, rubrique « À propos ».
+Les sources de données et leurs licences sont dans l’app, rubrique « À propos ».
 ```
 
 Ligne à ajouter sous « VOS DONNÉES » **seulement si le service communautaire
@@ -122,6 +123,17 @@ stationnement,parking,place,garer,rue,ville,voiture,guidage,gps,tarif,horodateur
 Treize mots, sans accent (un caractère accentué compte deux octets), sans le
 nom de l'app, sans nom d'app ou de société.
 
+### Nouveautés de la 1.8.0 — 812 caractères sur 4 000
+
+```
+• ParkRadar parle français, anglais, espagnol, allemand, italien et portugais, à l’écran comme à la voix. Miles, dollars, livres, heures : tout s’écrit comme là où vous êtes.
+• Les règles de rue publiées par quinze grandes villes : Paris, Londres, Barcelone, Prague, Toulouse, New York, Washington, San Francisco, Los Angeles, Seattle, Vancouver, Calgary, Hong Kong, Brisbane et Perth. Chaque fiche dit d’où vient la règle et ce que la ville ne publie pas.
+• Rue ou parking ? Pour le temps que vous restez, l’app compare les prix publiés et montre le moins cher.
+• Les places libres des parkings en direct dans une vingtaine de villes et régions, de Bordeaux à Singapour.
+• Le nettoyage des rues, là où la ville publie ses jours.
+• Une rue où il est interdit de se garer n’est plus jamais annoncée « autorisée ».
+```
+
 ### Nouveautés de la 1.7.0 — 1 244 caractères sur 4 000
 
 ```
@@ -139,7 +151,7 @@ nom de l'app, sans nom d'app ou de société.
 • Un accueil plus simple : vos lieux, un geste pour partir.
 ```
 
-Chaque ligne correspond à une fonction présente dans le code de la 1.7.0. Les
+Chaque ligne correspond à une fonction présente dans le code de la 1.8.0. Les
 gains de vitesse du guidage ont été mesurés au simulateur, pas sur la route.
 
 ### Nouveautés de la 1.5.0 — 1 453 caractères sur 4 000
@@ -148,7 +160,7 @@ gains de vitesse du guidage ont été mesurés au simulateur, pas sur la route.
 • La ville en 3D : immeubles en relief, lumière du jour ou de la nuit, votre voiture et votre trajet au milieu des rues. La même vue pour chercher, partir et arriver.
 • ParkRadar sort de Paris : cherchez une adresse, un lieu ou une grande ville partout dans le monde.
 • Règles de stationnement rue par rue, à l’heure locale : gratuit, payant, réservé, interdit, durée limitée, et jusqu’à quand.
-• Places libres en direct quand la ville les publie : parkings de Nantes, Strasbourg, Gand, Hong Kong et du Bade-Wurtemberg, capteurs de rue à Los Angeles.
+• Places libres en direct quand la ville les publie : parkings d’une vingtaine de villes et régions, capteurs de rue à Los Angeles.
 • Nouvelle fiche de destination : rues, parkings et bornes, un seul sujet à la fois, avec le meilleur choix en premier.
 • Tours de recherche ordonnés selon les vrais temps de conduite entre les rues.
 • Guidage plus précis : flèche peinte sur la chaussée avant chaque virage, grands ronds-points en deux temps, recalcul plus rapide et dans le sens où vous roulez.
@@ -207,22 +219,23 @@ iOS de production (`lib/config.dart`, `simulationEnabled`).
 
 ### Correspondance entre la description et le code
 
-Chemins sous `parking-app/app/`, code de la 1.7.0 ; les numéros de ligne
+Chemins sous `parking-app/app/`, code de la 1.8.0 ; les numéros de ligne
 viennent du relevé de la 1.3.0.
 
 | Affirmation | Preuve |
 |---|---|
 | recherche mondiale, noms lisibles | `lib/services/geocoding_service.dart`, `world_city_index.dart`, `readable_name.dart` |
-| règles rue par rue, à l'heure locale | `lib/services/osm_curb_parser.dart`, `curb_rules.dart`, `place_context.dart` ; Los Angeles : `los_angeles_meters_service.dart` |
+| règles rue par rue, à l'heure locale | `lib/services/osm_curb_parser.dart`, `curb_rules.dart`, `place_context.dart` ; villes : `lib/services/cities/city_feeds.dart` |
+| rue ou parking, le moins cher | `lib/services/stay_price.dart` ; `lib/controllers/stay_options.dart` ; `lib/widgets/park_stay_sheet.dart` |
 | tour ordonné selon les temps de conduite | `lib/services/search_loop_planner.dart` ; `lib/services/routing_service.dart`, `drivingTimes` ; contrôleur, `_shortenLoop` |
-| places libres en direct | `lib/services/live_parking_service.dart`, `_feeds` ; `los_angeles_meters_service.dart` ; Belib' : `paris_city_data_service.dart` |
+| places libres en direct | `lib/services/live/live_feeds.dart` ; `lib/services/cities/los_angeles.dart` ; Belib' : `paris_city_data_service.dart` |
 | règles peu renseignées dans certaines villes | `README.md` (couverture mesurée par ville) ; `StreetRulesCoverage.isUsable`, `osm_curb_parser.dart` |
 | emplacements compatibles avec le véhicule, d'après l'inventaire public | `lib/services/parking_eligibility_service.dart` ; contrôleur, `setProfile` (l. 644) |
 | ville en 3D | `lib/scene3d/` ; réglage « Ville en 3D », `lib/widgets/park_settings_sheet.dart` |
 | flèche peinte sur la chaussée, ronds-points en deux temps | `lib/scene3d/drive_trip.dart`, `DriveTurn` |
 | départ en un geste | `map_screen.dart`, `_leaveFor` |
 | « Me prévenir » avant la reprise du payant | `lib/widgets/park_parked_card.dart` ; `ParisStreetParkingRules.paidAgainAfter` |
-| guidage, voix en français, recalcul | `lib/services/voice_guidance_service.dart`, l. 29 ; contrôleur, `_maybeReroute` (l. 938) |
+| guidage, voix en six langues, recalcul | `lib/services/voice_guidance_service.dart`, l. 29 ; contrôleur, `_maybeReroute` (l. 938) |
 | limitation de vitesse, tunnels | `lib/services/road_rules_service.dart` ; `lib/widgets/park_speedometer.dart` ; `lib/navigation/dead_reckoning.dart` |
 | autres itinéraires, péages | `lib/services/route_options_service.dart` ; `lib/services/route_options_finder.dart` ; `lib/widgets/park_route_tag.dart` |
 | heure d'arrivée et voiture partagées | `lib/models/shared_place.dart` ; `map_screen.dart`, `_shareArrival`, `_shareCar` ; `lib/services/share_sheet.dart` |
@@ -360,7 +373,7 @@ complété par « Identifiants » si la communauté est active.
 | 3 | Disponibilité du nom « ParkRadar » | à vérifier dans App Store Connect ; une app « Park Radar - … » existe en Corée |
 | 4 | Service communautaire | non déployé le 13/11/2026, réservé à Paris : décider avant de figer la description (ligne facultative) et le questionnaire (« Identifiant de l'appareil ») |
 | 5 | Services tiers sans contrat | serveur d'itinéraire public (« One request per second max », « no heavy usage »), tuiles de repli, Photon et Postpass (essais et usage occasionnel seulement) : **à remplacer avant toute mise en vente**, `FLUX_DE_DONNEES.md`, § 0.4 et § 8.1 |
-| 5 bis | Langue | l'interface et la voix sont en français seulement : une vente hors des pays francophones demande une traduction |
+| 5 bis | Langue | six langues dans l'app ; cette fiche reste à traduire, et les traductions à relire par des personnes dont c'est la langue |
 | 6 | Captures d'écran | à produire ; aucune marque tierce à l'image hormis les mentions d'attribution obligatoires de la carte |
 | 7 | Classification par âge, droits sur le contenu tiers | `[À COMPLÉTER]` dans App Store Connect |
 | 8 | Message de demande de notifications | l'app demande l'autorisation au premier réglage d'une fin de ticket ; à vérifier sur appareil |

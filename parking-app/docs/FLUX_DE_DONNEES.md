@@ -129,10 +129,8 @@ gardent le relevé de la 1.3.0, complété ici.
 | Recherche de secours | si Photon ne répond pas et que la ville est connue, lecture d'OpenStreetMap par Postpass (`lib/services/osm_place_search.dart`) | les mots saisis, sans accents ni ponctuation, et **le centre public de la ville**, jamais la position |
 | Rues, règles, parkings, bornes | Postpass, `postpass.geofabrik.de/api/interpreter`, **remplace Overpass** (`lib/services/osm_area_service.dart`). Overpass ne sert plus que si `OVERPASS_URL` est renseigné. | une requête par destination : centre à 4 décimales (environ 11 m), carrés de 450 m (rues) et 1 000 m (parkings, bornes) |
 | Secours de Postpass (23/12/2026) | si la source est en panne, n'a pas répondu en 4 s, ou a manqué depuis moins de 10 min : serveur Overpass du continent de la destination, `ovp.dresel.systems/api…/interpreter` (`OsmRegion`, `lib/services/osm_region.dart`) | une requête : le même centre à 4 décimales, rayons de 450 et 1 000 m |
-| Los Angeles | parcmètres et capteurs du LADOT, `data.lacity.org` (`lib/services/los_angeles_meters_service.dart`) | centre à 4 décimales, rayon 450 m ; puis les numéros des parcmètres reçus |
-| Nantes, Strasbourg, Gand | `data.nantesmetropole.fr`, `data.strasbourg.eu`, `data.stad.gent` (`lib/services/live_parking_service.dart`) | centre à 4 décimales, rayon 1 500 m |
-| Hong Kong | `api.data.gov.hk` | un rectangle de 1 500 m autour du centre, à 4 décimales |
-| Zone couverte par MobiData BW (Bade-Wurtemberg et villes voisines) | `api.mobidata-bw.de` | centre à 4 décimales, rayon 1 500 m |
+| Villes qui publient leurs règles de rue (1.8.0) | `lib/services/cities/`, liste au § 0.1 bis | un rectangle de 400 m de part et d'autre du centre, **arrondi au millième de degré, environ 110 m** : deux adresses du même quartier font la même demande. Los Angeles et Hong Kong reçoivent ensuite les numéros des places qu'elles ont rendues. |
+| Places libres des parkings en direct (1.8.0) | `lib/services/live/`, liste au § 0.1 bis | centre à 4 décimales et rayon de 1 500 m, ou le fichier entier de la ville, sans rien de localisé |
 | Temps de conduite entre rues | service `table` du même serveur OSRM (`drivingTimes`, `lib/services/routing_service.dart`) | la **destination** et 16 points de rue au plus, à 5 décimales. **La position de l'utilisateur n'y figure pas.** Réponse gardée 1 h en mémoire. |
 | Nom officiel des rues de Paris | jeu `denominations-emprises-voies-actuelles` de Paris Data (`lib/services/paris_parking_service.dart`) | centre à 4 décimales |
 | Tarifs des deux zones de Paris | jeu des zones tarifaires, lu en entier (`fetchTariffs`) | rien de localisé |
@@ -140,9 +138,38 @@ gardent le relevé de la 1.3.0, complété ici.
 | Itinéraire demandé en roulant | même serveur OSRM (`Course`, `lib/models/course.dart` ; `routeOrThrow`) | en plus du reste, le **sens de marche** (degré entier). Le point de départ est alors pris jusqu'à 3 s devant la voiture, calculé sur l'appareil. Si aucune rue ne va dans ce sens, la demande repart une fois sans lui. |
 | Recalcul pendant le guidage | après trois mesures hors de l'itinéraire ou à contresens (`_maybeReroute`) | la position du moment, au plus une fois toutes les 10 s (30 s en 1.3.0), de moins en moins souvent si l'écart dure |
 
-Chaque ville en direct n'est contactée **que pour une destination située dans
-sa zone**. Tant que l'écran montre un état en direct, il est relu toutes les
-2 minutes, 30 fois au plus (`_maxLiveRefreshes`), avec les mêmes paramètres.
+Chaque ville n'est contactée **que pour une destination située dans sa zone**.
+Tant que l'écran montre un état en direct, il est relu toutes les 2 minutes,
+30 fois au plus (`_maxLiveRefreshes`), avec les mêmes paramètres.
+
+### 0.1 bis Serveurs des villes (1.8.0) [V]
+
+`test/data_flow_docs_test.dart` échoue si l'app contacte un serveur de ville
+absent de ce tableau ou de la politique de confidentialité.
+
+| Ville | Serveur | Ce qui est lu |
+|---|---|---|
+| San Francisco | `data.sf.gov` | parcmètres, horaires, tarifs, nettoyage |
+| Los Angeles | `data.lacity.org` | parcmètres, capteurs |
+| New York | `data.cityofnewyork.us` | panneaux, parcmètres, tarifs |
+| Washington | `maps2.dcgis.dc.gov` | règles par trottoir |
+| Seattle | `services.arcgis.com` | règles par trottoir |
+| Vancouver | `opendata.vancouver.ca` | parcmètres |
+| Calgary | `data.calgary.ca` | zones et tarifs |
+| Londres | `opendata.camden.gov.uk`, `services1.arcgis.com` | places de Camden ; axes rouges de Transport for London |
+| Barcelone | `opendata-ajuntament.barcelona.cat` | tronçons de stationnement réglementé |
+| Prague | `mp.iprpraha.cz` | zones payantes |
+| Toulouse | `data.toulouse-metropole.fr` | places, horodateurs, zones de tarif |
+| Hong Kong | `portal.csdi.gov.hk`, `resource.data.one.gov.hk`, `api.data.gov.hk` | places de rue et leurs capteurs ; parkings en direct |
+| Brisbane | `data.brisbane.qld.gov.au` | parcmètres |
+| Perth | `services7.arcgis.com` | places et panneaux |
+| Nantes, Strasbourg, Bordeaux, Orléans | `data.nantesmetropole.fr`, `data.strasbourg.eu`, `opendata.bordeaux-metropole.fr`, `data.orleans-metropole.fr` | parkings en direct |
+| Lille, Montpellier, Grenoble, Lyon | `data.lillemetropole.fr`, `portail-api-data.montpellier.fr`, `data.mobilites-m.fr`, `download.data.grandlyon.com`, `data.grandlyon.com` | parkings en direct |
+| Gand, Bâle, Bologne, Dortmund | `data.stad.gent`, `data.bs.ch`, `opendata.comune.bologna.it`, `open-data.dortmund.de` | parkings en direct |
+| Florence, Valence, Brno, Edmonton | `datigis.comune.fi.it`, `geoportal.valencia.es`, `services6.arcgis.com`, `data.edmonton.ca` | parkings en direct |
+| Singapour | `api.data.gov.sg`, `data.gov.sg` | parkings en direct, leurs positions |
+| Luxembourg, Pays-Bas (téléphones seulement) | `feed.vdl.lu`, `npropendata.rdw.nl` | parkings en direct |
+| Bade-Wurtemberg et villes voisines | `api.mobidata-bw.de` | parkings en direct |
 
 ### 0.2 Autres changements [V]
 
@@ -171,9 +198,11 @@ sa zone**. Tant que l'écran montre un état en direct, il est relu toutes les
   devient une destination, donc arrondi comme elle avant tout envoi, pour lire
   les règles et les prix de la rue. Il n'entre pas dans les lieux récents.
 - **Réglages** : le choix « Ville en 3D » s'ajoute à `app_settings_v1`.
-- **Règles rappelées dans l'app** : elles viennent de l'inventaire officiel à
-  Paris et à Los Angeles, des contributeurs d'OpenStreetMap ailleurs. L'app le
-  dit dans chaque fiche.
+- **Règles rappelées dans l'app** : elles viennent de la ville quand elle les
+  publie, des contributeurs d'OpenStreetMap ailleurs. L'app le dit dans chaque
+  fiche.
+- **Langue** : la recherche mondiale reçoit la langue de l'app quand Photon la
+  connaît (français, anglais, allemand).
 
 ### 0.3 Vérifié et non vérifié
 
@@ -184,8 +213,9 @@ sa zone**. Tant que l'écran montre un état en direct, il est relu toutes les
   `tile.openstreetmap.org`. Aucun autre hôte, aucune police chargée chez un
   tiers. Depuis, `tiles.openfreemap.org` s'y ajoute.
 - **[V]** `test/data_minimization_test.dart` verrouille ces arrondis pour la
-  recherche, Postpass, Los Angeles, Paris Data, l'itinéraire, les temps de
-  conduite et la communauté. Il ne couvre pas les flux des villes en direct.
+  recherche, Postpass, les villes qui publient leurs trottoirs, Paris Data,
+  l'itinéraire, les temps de conduite et la communauté ;
+  `test/live_cities_test.dart` le fait pour les villes en direct.
 - Non vérifié : aucune capture du trafic réseau d'un iPhone ou d'un Android ;
   la durée de conservation des journaux chez Komoot (Photon), Geofabrik
   (Postpass), le LADOT, les villes en direct et MobiData BW.

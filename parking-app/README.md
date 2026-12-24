@@ -10,8 +10,9 @@ Ce que l'app sait dépend de la ville :
 | Ville | Règles de rue | Places libres en direct | Difficulté et durée de recherche |
 |---|---|---|---|
 | Paris | inventaire officiel de la Ville, place par place | bornes Belib' | estimation, non calibrée |
-| Los Angeles | parcmètres officiels du LADOT, place par place ; ailleurs OpenStreetMap | capteurs de rue | — |
-| Nantes, Strasbourg, Gand, Hong Kong, zone MobiData BW (Bade-Wurtemberg) | OpenStreetMap | parkings | — |
+| Los Angeles | parcmètres officiels du LADOT, place par place | capteurs de rue | — |
+| San Francisco, New York, Washington, Seattle, Vancouver, Calgary, Londres (Camden et axes rouges), Barcelone, Prague, Toulouse, Hong Kong, Brisbane, Perth | publiées par la ville ; OpenStreetMap là où elle se tait | Hong Kong : capteurs de rue et parkings | — |
+| Bordeaux, Nantes, Orléans, Lille, Lyon, Grenoble, Montpellier, Strasbourg, Gand, Bâle, Luxembourg, Bologne, Florence, Valence, Brno, Dortmund, Edmonton, Singapour, Pays-Bas, zone MobiData BW (Bade-Wurtemberg) | OpenStreetMap | parkings | — |
 | Partout ailleurs | OpenStreetMap, quand les contributeurs les ont relevées | — | — |
 
 La couverture d'OpenStreetMap varie beaucoup. Part des bordures de trottoir dont
@@ -22,7 +23,11 @@ Mumbai 0 %. Un autre quartier peut donner un autre chiffre. Un tour de rues
 n'est proposé qu'à partir de 35 % (ou avec un inventaire officiel) ; en
 dessous, l'app dit ce qui manque et montre d'abord les parkings.
 
-L'interface et la voix sont en français uniquement.
+L'interface, la voix, les rappels, Siri et la page web existent en français,
+anglais (américain et britannique), espagnol (d'Espagne et d'Amérique latine),
+allemand, italien et portugais du Brésil. Distances, devises, heures et jours
+s'écrivent à la manière du lieu et de la langue. Les traductions n'ont pas
+encore été relues par des personnes dont c'est la langue.
 
 Le produit manipule des **estimations**, pas des places garanties : à Paris, le
 moteur est un prior heuristique non calibré sur une vérité terrain
@@ -52,7 +57,16 @@ stratégique et technique 2026 est dans
   jamais une écriture étrangère.
 - **Une seule lecture d'OpenStreetMap par destination** (Postpass, en SQL) :
   rues et leurs règles, places dessinées, parkings et entrées, bornes.
-- **Règles de rue hors de Paris** (`services/osm_curb_parser.dart`) : gratuit,
+- **Villes qui publient leurs trottoirs** (`services/cities/`) : chaque source
+  est ramenée à la même forme, rattachée à la rue et au côté qu'OpenStreetMap
+  dessine, puis lue par le même moteur de règles. Quand deux lignes se
+  contredisent, la plus stricte l'emporte ; ce qui ne se lit pas est montré tel
+  quel. La fiche nomme l'éditeur et ce qu'il ne publie pas.
+- **Rue ou parking** (`services/stay_price.dart`) : pour 1, 2, 4 ou 8 heures,
+  le prix de la rue et celui du parking public le moins cher, paliers, plafond
+  et minutes gratuites compris. Un tarif ou une durée qui ne se lit pas
+  entièrement ne donne aucun total.
+- **Règles relevées par OpenStreetMap** (`services/osm_curb_parser.dart`) : gratuit,
   payant, résident, interdit, limité dans le temps, par côté de rue, avec
   horaires et tarif quand ils sont écrits. Les conditions que l'app ne sait pas
   interpréter sont montrées telles quelles, « à vérifier sur place ». Une règle
@@ -134,7 +148,7 @@ stratégique et technique 2026 est dans
   posent au-dessus d'elle et ne cachent aucun bouton.
 - **Repères** : quand leurs zones sensibles se chevauchent, celui qu'on vise
   répond, pas celui du dessus. Un lecteur d'écran les trouve là où ils se
-  voient. Menus, dialogues et libellés du système sont en français.
+  voient. Menus, dialogues et libellés du système suivent la langue de l'app.
 - **Animations** : courtes, finies, et supprimées si le système demande de
   réduire les animations. À l'arrêt, plus rien ne se redessine.
 - **Itinéraire** : route OSRM, étapes de manœuvre structurées. Le suivi retient
@@ -320,7 +334,8 @@ parking-app/
 | GeoNames, Wikidata | Annuaire embarqué des villes, noms français, fuseaux | Relevé figé dans l'app ; 15 villes de plus de 200 000 habitants sans heure locale sûre |
 | OpenStreetMap / Postpass | Rues, sens uniques, règles, places dessinées, parkings, bornes | Données contributives et non exhaustives ; serveur public réservé aux essais et au faible volume |
 | LADOT (Los Angeles) | Parcmètres, tarifs, durée maximale, capteurs de rue | Un capteur peut être muet : état daté, écarté s'il est trop vieux |
-| Nantes Métropole, Strasbourg, Gand, Hong Kong, MobiData BW | Places libres des parkings | Relevés datés ; au-delà de 15 minutes, l'état n'est plus montré |
+| SFMTA, NYC DOT, DDOT, SDOT, City of Vancouver, City of Calgary, London Borough of Camden, Transport for London, Ajuntament de Barcelona, IPR Praha, Toulouse Métropole, Transport Department (Hong Kong), Brisbane City Council, City of Perth | Règles et tarifs des rues | Chaque jeu a ses oublis, nommés dans la fiche ; certains sont mis à jour une fois par an ; le panneau fait foi |
+| Vingt et une sources en direct (`services/live/live_feeds.dart`) | Places libres des parkings | Relevés datés ; au-delà de 15 minutes, l'état n'est plus montré ; Luxembourg et les Pays-Bas ne répondent pas aux pages web |
 | Paris Data — inventaire | Inventaire de régimes et capacités déclarées | Garde-fou incomplet et évolutif ; absence de donnée ≠ stationnement autorisé |
 | Paris Data — dénominations des voies | Orthographe officielle des rues de Paris | Confort de lecture : une panne laisse le nom de l'inventaire |
 | OSRM | Itinéraire, manœuvres, temps de conduite entre rues | Le serveur public n'est pas un SLA de production ; il ne fournit pas les limitations de vitesse |
@@ -528,8 +543,7 @@ la diffuser dans une app publique reste à confirmer (voir ci-dessous).
   diffusée (`docs/FLUX_DE_DONNEES.md`, § 0.4) ;
 - confirmer par écrit le droit de diffuser la voix enregistrée, ou refaire les
   mêmes phrases avec un comédien ou un outil dont la licence le permet ;
-- faire traduire l'interface et la voix avant de proposer l'app à des
-  conducteurs qui ne lisent pas le français ;
+- faire relire les cinq traductions par des personnes dont c'est la langue ;
 - publier une politique de confidentialité et des mentions légales avec le
   responsable, les finalités, destinataires, durées, droits et un contact réel,
   puis les rendre accessibles avant le partage et depuis l'application ;
