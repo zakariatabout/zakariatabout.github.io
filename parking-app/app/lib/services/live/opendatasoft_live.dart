@@ -49,6 +49,20 @@ final List<LiveFeed> opendatasoftFeeds = [
   ),
   _city(
     const LiveSource(
+      id: 'toulouse',
+      place: 'Toulouse',
+      provider: 'Toulouse Métropole',
+      license: 'Licence Ouverte',
+      url: 'https://data.toulouse-metropole.fr/',
+    ),
+    const GeoBox(south: 43.50, north: 43.72, west: 1.28, east: 1.58),
+    host: 'data.toulouse-metropole.fr',
+    dataset: 'parcs-de-stationnement',
+    position: 'geo_point_2d',
+    read: _toulouse,
+  ),
+  _city(
+    const LiveSource(
       id: 'orleans',
       place: 'Orléans',
       provider: 'Orléans Métropole',
@@ -248,6 +262,42 @@ ParkingGarage? _bordeaux(Json row, LiveSource source) {
             isClosed: row['etat'] == 'FERME',
             isFull: row['etat'] == 'COMPLET',
           ),
+  );
+}
+
+/// Toulouse ne compte pas les places libres de ses parkings, mais publie ce
+/// que chacun coûte pour 1, 2, 3, 4 et 24 heures : de quoi le comparer à la
+/// rue, dont elle publie aussi le prix.
+ParkingGarage? _toulouse(Json row, LiveSource source) {
+  final name = textOf(row['nom']);
+  final position = spotOf(row['geo_point_2d']);
+  if (name == null || position == null) return null;
+  final users = textOf(row['type_usager']) ?? '';
+  return ParkingGarage(
+    id: 'toulouse:${row['id']}',
+    name: calmName(name),
+    position: position,
+    address: textOf(row['adresse']),
+    isPublic: row['public'] == 'T' && users.split(', ').contains('tous'),
+    isFree: row['gratuit'] == 'T',
+    totalSpaces: capacityOf(row['nb_places']),
+    pmrSpaces: capacityOf(row['nb_pmr']),
+    evSpaces: capacityOf(row['nb_voitures_electriques']),
+    heightLimitCm: heightOf(row['hauteur_max']),
+    operatorName: textOf(row['gestionnaire']),
+    source: GarageSource.liveFeed,
+    kind: switch (row['type_ouvrage']) {
+      'Enterré' => GarageKind.underground,
+      'Aérien' => GarageKind.multiStorey,
+      _ => null,
+    },
+    carRates: ratesOf(row, const {
+      'tarif_1h': Duration(hours: 1),
+      'tarif_2h': Duration(hours: 2),
+      'tarif_3h': Duration(hours: 3),
+      'tarif_4h': Duration(hours: 4),
+      'tarif_24h': Duration(hours: 24),
+    }),
   );
 }
 

@@ -19,6 +19,7 @@ import 'support/live.dart';
 final christmasEve = DateTime.utc(2026, 12, 24, 20, 20, 46);
 
 const bordeaux = LatLng(44.8378, -0.5792);
+const toulouse = LatLng(43.6045, 1.4442);
 const lyon = LatLng(45.7578, 4.8320);
 const singapore = LatLng(1.2840, 103.8430);
 const rotterdam = LatLng(51.9200, 4.4750);
@@ -41,6 +42,7 @@ http.Response recordedAnswer(http.Request request) {
   return ok(
     recorded(switch (url.host) {
       'opendata.bordeaux-metropole.fr' => 'bordeaux',
+      'data.toulouse-metropole.fr' => 'toulouse',
       'data.orleans-metropole.fr' => 'orleans',
       'data.bs.ch' => 'basel',
       'opendata.comune.bologna.it' => 'bologna',
@@ -104,6 +106,7 @@ void main() {
   group('chaque ville, d’après sa vraie réponse', () {
     for (final (name, place, garages, live, credit) in const [
       ('Bordeaux', bordeaux, 20, 13, 'Bordeaux Métropole (Licence Ouverte)'),
+      ('Toulouse', toulouse, 15, 0, 'Toulouse Métropole (Licence Ouverte)'),
       ('Orléans', LatLng(47.9025, 1.9090), 13, 12, 'Orléans Métropole'),
       ('Bâle', LatLng(47.5576, 7.5880), 15, 14, 'Kanton Basel-Stadt'),
       ('Bologne', LatLng(44.4949, 11.3426), 3, 3, 'Comune di Bologna'),
@@ -181,6 +184,25 @@ void main() {
         parkings.garages.where((garage) => garage.name.contains('Tourisme')),
         isEmpty,
       );
+    });
+  });
+
+  group('Toulouse', () {
+    test('des prix par durée, sans places libres inventées', () async {
+      final parkings = await fake().service.fetch(toulouse);
+
+      final carmes = named(parkings, 'Carmes');
+      expect(said(carmes), 'rien sur 488');
+      expect(carmes.heightLimitCm, 180);
+      expect(carmes.kind, GarageKind.multiStorey);
+      expect(garagePriceLabel(carmes), '3,50\u00A0€/h');
+      expect(
+        [for (final rate in carmes.carRates) rate.price],
+        [3.5, 6.5, 9.1, 11.6, 33.3],
+      );
+      expect(named(parkings, 'Capitole').kind, GarageKind.underground);
+      // La ville écrit « JEANNE D'ARC ».
+      named(parkings, "Jeanne d'Arc");
     });
   });
 

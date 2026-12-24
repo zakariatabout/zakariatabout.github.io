@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:http/http.dart' as http;
 // N'exporte ni TileLayer ni Theme : zéro collision avec flutter_map ; le
@@ -10,8 +11,16 @@ import '../config.dart';
 import '../services/map_style_repository.dart';
 import 'tilejson.dart';
 
-/// Plateformes natives : moteur vectoriel GPU compilé.
-const bool vectorRendererCompiled = true;
+/// Vrai là où le moteur vectoriel GPU peut dessiner : iPhone et iPad.
+///
+/// Pas Android. Sur un téléphone sans Vulkan utilisable (Huawei, MediaTek
+/// d'avant Android 12, pilotes écartés par Flutter), le premier trait dessiné
+/// ferme l'app : « Float uniform should have a float type » (Flutter 3.44.6,
+/// `lib/gpu/shader_library.cc` ne dit jamais au moteur OpenGL la forme des
+/// nombres qu'il lui passe). Android garde donc le fond en images, celui du
+/// site.
+bool get vectorRendererAvailable =>
+    defaultTargetPlatform != TargetPlatform.android;
 
 Future<void>? _loading;
 TileProviders? _tileProviders;
@@ -21,6 +30,7 @@ TileProviders? _tileProviders;
 /// [vectorStylesReady] reste faux et l'app garde le fond raster ; un nouvel
 /// appel retente alors la résolution (démarrage hors ligne, par exemple).
 Future<void> ensureVectorStylesLoaded() {
+  if (!vectorRendererAvailable) return Future<void>.value();
   final pending = _loading;
   if (pending != null) return pending;
   final attempt = _load();
@@ -77,7 +87,9 @@ Future<String?> _fetchTemplate() async {
 }
 
 bool get vectorStylesReady =>
-    MapStyleRepository.instance.isReady && _tileProviders != null;
+    vectorRendererAvailable &&
+    MapStyleRepository.instance.isReady &&
+    _tileProviders != null;
 
 MapVectorStyle? _style({required bool dark}) =>
     dark ? MapStyleRepository.instance.dark : MapStyleRepository.instance.light;

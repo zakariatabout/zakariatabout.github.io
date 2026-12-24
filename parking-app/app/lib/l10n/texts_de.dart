@@ -633,8 +633,7 @@ const germanTexts = <String, String>{
       'Regeln, veröffentlicht von {publisher}: Ob ein Platz frei ist, steht nicht darin, und es gilt das Schild vor Ort. Tippen Sie auf einen Bordstein für Details.',
   'Règles publiées par {publisher}\u00A0: le panneau sur place fait foi.':
       'Regeln, veröffentlicht von {publisher}: Es gilt das Schild vor Ort.',
-  'Places libres en direct, ville par ville':
-      'Freie Plätze live, Stadt für Stadt',
+  'Parkings, ville par ville': 'Parkhäuser, Stadt für Stadt',
   'Prix publiés, qui peuvent avoir changé\u00A0: le panneau et la borne font foi. Une place dans la rue n’est jamais garantie.':
       'Veröffentlichte Preise können sich geändert haben: Es gelten das Schild und der Automat. Ein Platz auf der Straße ist nie garantiert.',
   'Aucun parking public proche ne publie un prix pour cette durée.':
@@ -749,9 +748,9 @@ const germanTexts = <String, String>{
       'Die Parkhäuser aus OpenStreetMap konnten diesmal nicht geladen werden: Die Liste ist unvollständig.',
   'Parkings relevés dans OpenStreetMap.':
       'In OpenStreetMap erfasste Parkhäuser.',
-  'Les places libres n’ont pas pu être chargées.':
-      'Die freien Plätze konnten nicht geladen werden.',
-  'Places libres\u00A0: {sources}.': 'Freie Plätze: {sources}.',
+  'Les places libres et les prix publiés n’ont pas pu être chargés.':
+      'Freie Plätze und veröffentlichte Preise konnten nicht geladen werden.',
+  'Complétés par {sources}.': 'Ergänzt mit Daten von {sources}.',
   'Tarifs et horaires publiés, qui peuvent avoir changé.':
       'Veröffentlichte Preise und Zeiten, die sich geändert haben können.',
   'Voir les {count} stations': 'Alle {count} Stationen anzeigen',

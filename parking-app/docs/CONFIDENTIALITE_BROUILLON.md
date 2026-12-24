@@ -107,7 +107,7 @@ que le service répond, et cesse après trois échecs.
 |---|---|
 | **Donnée** | la référence des portions de carte affichées, y compris à l'ouverture de l'app : autour de votre voiture garée, de votre dernière position connue ou de votre dernier lieu enregistré |
 | **Finalité** | afficher le fond de carte et la ville en 3D |
-| **Destinataires** | OpenFreeMap (`tiles.openfreemap.org`, Hyperknot Software Kft., Hongrie, diffusé par le réseau Cloudflare), sur le web aussi pour la ville en 3D ; en secours et sur le web, les serveurs de tuiles de la fondation OpenStreetMap (`tile.openstreetmap.org`) |
+| **Destinataires** | OpenFreeMap (`tiles.openfreemap.org`, Hyperknot Software Kft., Hongrie, diffusé par le réseau Cloudflare), sur le web aussi pour la ville en 3D ; en secours, sur le web et sur Android, les serveurs de tuiles de la fondation OpenStreetMap (`tile.openstreetmap.org`) |
 | **Base légale proposée** | exécution du service que vous demandez (article 6.1.b) |
 | **Conservation par ParkRadar** | aucune sur un serveur ; les portions de carte sont gardées en cache sur l'appareil (14 jours et 60 Mo au plus pour le fond principal) |
 
@@ -236,7 +236,7 @@ services qui répondent aux demandes de l'app :
 | Application de cartes du téléphone (Apple ou Google) | itinéraire en transports vers une voiture lointaine | l'endroit où vous êtes garé, à votre demande |
 | Apple — Plans (iPhone seulement) | photo d'archive d'un parking, d'une borne ou d'une rue | coordonnées de cet endroit, adresse IP |
 
-**5 bis. Serveurs des villes.** Un seul est contacté, celui de votre destination.
+**5 bis. Serveurs des villes.** Seuls ceux de votre destination sont contactés.
 
 - Règles des rues : San Francisco (`data.sf.gov`), Los Angeles
   (`data.lacity.org`), New York (`data.cityofnewyork.us`), Washington
@@ -259,6 +259,8 @@ services qui répondent aux demandes de l'app :
   (`api.data.gov.hk`), Singapour (`api.data.gov.sg`, `data.gov.sg`),
   Luxembourg (`feed.vdl.lu`), Pays-Bas (`npropendata.rdw.nl`),
   Bade-Wurtemberg (`api.mobidata-bw.de`).
+- Tarifs des parkings, sans leurs places libres : Toulouse
+  (`data.toulouse-metropole.fr`).
 
 Ces services ne reçoivent pas votre identité. Chacun applique sa propre
 politique de conservation ; l'éditeur ne la maîtrise pas.

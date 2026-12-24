@@ -432,9 +432,11 @@ class _ParkDestinationPanelState extends State<ParkDestinationPanel> {
         else
           tr('Parkings relevés dans OpenStreetMap.'),
         if (_isMissing(CityDataSource.liveOccupancy))
-          tr('Les places libres n’ont pas pu être chargées.'),
+          tr(
+            'Les places libres et les prix publiés n’ont pas pu être chargés.',
+          ),
         if (insights.attributions.isNotEmpty)
-          tr('Places libres\u00A0: {sources}.', {
+          tr('Complétés par {sources}.', {
             'sources': insights.attributions.join(', '),
           }),
       ],

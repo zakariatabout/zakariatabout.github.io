@@ -625,8 +625,7 @@ const portugueseTexts = <String, String>{
       'Regras publicadas por {publisher}: nada diz se uma vaga está livre, e vale a placa no local. Toque em um meio-fio para ver os detalhes.',
   'Règles publiées par {publisher}\u00A0: le panneau sur place fait foi.':
       'Regras publicadas por {publisher}: vale a placa no local.',
-  'Places libres en direct, ville par ville':
-      'Vagas livres ao vivo, cidade por cidade',
+  'Parkings, ville par ville': 'Estacionamentos, cidade por cidade',
   'Prix publiés, qui peuvent avoir changé\u00A0: le panneau et la borne font foi. Une place dans la rue n’est jamais garantie.':
       'Preços publicados, que podem ter mudado: valem a placa e o parquímetro. Uma vaga na rua nunca é garantida.',
   'Aucun parking public proche ne publie un prix pour cette durée.':
@@ -739,9 +738,9 @@ const portugueseTexts = <String, String>{
       'Desta vez não foi possível carregar os estacionamentos do OpenStreetMap: a lista está incompleta.',
   'Parkings relevés dans OpenStreetMap.':
       'Estacionamentos registrados no OpenStreetMap.',
-  'Les places libres n’ont pas pu être chargées.':
-      'Não foi possível carregar as vagas livres.',
-  'Places libres\u00A0: {sources}.': 'Vagas livres: {sources}.',
+  'Les places libres et les prix publiés n’ont pas pu être chargés.':
+      'Não foi possível carregar as vagas livres e os preços publicados.',
+  'Complétés par {sources}.': 'Completados com dados de {sources}.',
   'Tarifs et horaires publiés, qui peuvent avoir changé.':
       'Preços e horários publicados, que podem ter mudado.',
   'Voir les {count} stations': 'Ver as {count} estações',

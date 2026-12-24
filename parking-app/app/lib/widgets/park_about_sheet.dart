@@ -410,7 +410,7 @@ class ParkAboutSheet extends StatelessWidget {
             ),
             _SourceGroup(
               key: const Key('about-live'),
-              title: tr('Places libres en direct, ville par ville'),
+              title: tr('Parkings, ville par ville'),
               tiles: [for (final source in liveSources) tile(source)],
             ),
 

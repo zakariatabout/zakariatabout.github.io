@@ -63,6 +63,7 @@ const britishTexts = <String, String>{
       'Streets, parking rules, car parks and chargers worldwide, recorded by OpenStreetMap contributors (ODbL) and read through the Postpass service.',
   'Règles publiées par {publisher}\u00A0: rien ne dit si une place est libre, et le panneau sur place fait foi. Touchez un trottoir pour le détail.':
       'Rules published by {publisher}: nothing says whether a space is available, and the sign on site prevails. Tap a kerb for details.',
+  'Parkings, ville par ville': 'Car parks, city by city',
   'Aucun parking public proche ne publie un prix pour cette durée.':
       'No public car park nearby publishes a price for this length of stay.',
   'Les données changent d’une ville à l’autre. Là où la ville ne publie pas ses règles, elles viennent de contributeurs bénévoles et manquent dans beaucoup de quartiers\u00A0: l’app le dit alors, et propose les parkings.':

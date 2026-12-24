@@ -507,14 +507,14 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   /// Message qui attend que le clavier ait fini de se fermer.
   VoidCallback? _messageAfterTyping;
 
-  /// Vecteur actif : opt-in config, compilé pour la plateforme (jamais sur
-  /// le web, cf. map/vector_base_map.dart), jamais sous `flutter test`
+  /// Vecteur actif : opt-in config, là où il sait dessiner (ni le web ni
+  /// Android, cf. map/vector_base_map.dart), jamais sous `flutter test`
   /// (flutter_gpu indisponible + fetchs HTTP 400 => async errors non
   /// rattrapées dans MapTiles._start), et seulement une fois les styles
   /// parsés.
   bool get _vectorRendererActive =>
       AppConfig.useVectorRenderer &&
-      vectorRendererCompiled &&
+      vectorRendererAvailable &&
       !isFlutterTestEnvironment &&
       vectorStylesReady;
   bool _parkedSharedWithCommunity = false;

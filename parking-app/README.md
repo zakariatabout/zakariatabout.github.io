@@ -11,7 +11,7 @@ Ce que l'app sait dépend de la ville :
 |---|---|---|---|
 | Paris | inventaire officiel de la Ville, place par place | bornes Belib' | estimation, non calibrée |
 | Los Angeles | parcmètres officiels du LADOT, place par place | capteurs de rue | — |
-| San Francisco, New York, Washington, Seattle, Vancouver, Calgary, Londres (Camden et axes rouges), Barcelone, Prague, Toulouse, Hong Kong, Brisbane, Perth | publiées par la ville ; OpenStreetMap là où elle se tait | Hong Kong : capteurs de rue et parkings | — |
+| San Francisco, New York, Washington, Seattle, Vancouver, Calgary, Londres (Camden et axes rouges), Barcelone, Prague, Toulouse, Hong Kong, Brisbane, Perth | publiées par la ville ; OpenStreetMap là où elle se tait | Hong Kong : capteurs de rue et parkings. Toulouse : tarifs des parkings, sans places libres | — |
 | Bordeaux, Nantes, Orléans, Lille, Lyon, Grenoble, Montpellier, Strasbourg, Gand, Bâle, Luxembourg, Bologne, Florence, Valence, Brno, Dortmund, Edmonton, Singapour, Pays-Bas, zone MobiData BW (Bade-Wurtemberg) | OpenStreetMap | parkings | — |
 | Partout ailleurs | OpenStreetMap, quand les contributeurs les ont relevées | — | — |
 
@@ -346,7 +346,7 @@ parking-app/
 | OpenStreetMap — parkings | Nom, exploitant, capacité, accès, entrées ; à Paris, ceux qui sont hors concession | Données de contributeurs ; presque jamais de tarif (affiché « non publié ») ; une panne n'empêche pas les parkings de la Ville |
 | Paris Data — Belib' temps réel | Bornes de recharge libres / occupées | Une borne libre peut être prise avant l'arrivée |
 | Paris Data — chantiers perturbants, marchés, ZTL, Paris Respire, secteurs résidentiels, horodateurs | Alertes et repères autour de la destination | Jeux parfois datés (horodateurs : 2024) ; l'itinéraire ne contourne pas les chantiers |
-| OpenFreeMap | Ville en 3D (toutes plateformes), fond de carte vectoriel (iOS / Android) | Les hauteurs viennent d'OpenStreetMap : là où elles manquent, elles sont supposées. L'URL des tuiles est versionnée : elle est lue dans le TileJSON |
+| OpenFreeMap | Ville en 3D (toutes plateformes), fond de carte vectoriel (iPhone) | Les hauteurs viennent d'OpenStreetMap : là où elles manquent, elles sont supposées. L'URL des tuiles est versionnée : elle est lue dans le TileJSON |
 | Supabase | Signalements communautaires | Signal indirect et temporaire, jamais preuve qu'une place attend l'utilisateur |
 
 ## Configuration de compilation
@@ -363,7 +363,7 @@ ci-dessous sont celles de `app/lib/config.dart`.
 | `OVERPASS_URL` | vide | Une instance Overpass contractuelle ou autohébergée, à la place de Postpass pour les rues, parkings et bornes |
 | `OSRM_DRIVING_BASE_URL` | `https://router.project-osrm.org/route/v1/driving` | Routage voiture |
 | `ROUTE_OPTIONS_URL` | `https://valhalla1.openstreetmap.de/route` | Autres itinéraires de la vue d'ensemble ; vide = aucun |
-| `MAP_RENDERER` | `vector` | Carte à plat : `vector` = fond vectoriel GPU (iOS / Android) ; `raster` = tuiles image. Le web utilise toujours le raster |
+| `MAP_RENDERER` | `vector` | Carte à plat : `vector` = fond vectoriel GPU (iPhone) ; `raster` = tuiles image. Le web et Android utilisent toujours le raster |
 | `VECTOR_TILEJSON_URL` | `https://tiles.openfreemap.org/planet` | TileJSON lu pour obtenir le gabarit versionné des tuiles (ville en 3D et fond vectoriel) |
 | `VECTOR_TILE_URL_TEMPLATE` | vide | Gabarit explicite (fournisseur contractuel) ; vide = résolu depuis le TileJSON |
 | `MAP_TILE_URL_TEMPLATE` | `https://tile.openstreetmap.org/{z}/{x}/{y}.png` | Fond raster (web, repli) |
@@ -396,7 +396,8 @@ plus un défaut ; le second est évité en lisant le TileJSON.
 Le moteur de la carte à plat (`vector_map_tiles` 10, via `flutter_gpu` et
 `dart:ffi`) n'existe pas sur le web : il est isolé derrière
 `lib/map/vector_base_map.dart` (import conditionnel) pour que `flutter build
-web` compile. La ville en 3D n'en dépend pas.
+web` compile. Android ne s'en sert pas non plus : sans Vulkan, il ferme l'app
+(`vectorRendererAvailable`). La ville en 3D n'en dépend pas.
 
 Sous `flutter test`, la ville en 3D n'existe que si le test en donne une
 (`MapScreen(scene: …)`) ; `test/support/city.dart` fabrique une ville et son

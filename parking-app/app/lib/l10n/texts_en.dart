@@ -616,7 +616,7 @@ const englishTexts = <String, String>{
       'Rules published by {publisher}: nothing says whether a space is available, and the sign on site prevails. Tap a curb for details.',
   'Règles publiées par {publisher}\u00A0: le panneau sur place fait foi.':
       'Rules published by {publisher}: the sign on site prevails.',
-  'Places libres en direct, ville par ville': 'Live availability, city by city',
+  'Parkings, ville par ville': 'Garages, city by city',
   'Prix publiés, qui peuvent avoir changé\u00A0: le panneau et la borne font foi. Une place dans la rue n’est jamais garantie.':
       'Published prices may have changed: the sign and the meter prevail. A space on the street is never guaranteed.',
   'Aucun parking public proche ne publie un prix pour cette durée.':
@@ -727,9 +727,9 @@ const englishTexts = <String, String>{
   'Les parkings d’OpenStreetMap n’ont pas pu être chargés cette fois\u00A0: la liste est incomplète.':
       'OpenStreetMap’s garages couldn’t be loaded this time: the list is incomplete.',
   'Parkings relevés dans OpenStreetMap.': 'Garages recorded in OpenStreetMap.',
-  'Les places libres n’ont pas pu être chargées.':
-      'Live availability couldn’t be loaded.',
-  'Places libres\u00A0: {sources}.': 'Live availability: {sources}.',
+  'Les places libres et les prix publiés n’ont pas pu être chargés.':
+      'Available spaces and published prices couldn’t be loaded.',
+  'Complétés par {sources}.': 'Completed with data from {sources}.',
   'Tarifs et horaires publiés, qui peuvent avoir changé.':
       'Published prices and hours, which may have changed.',
   'Voir les {count} stations': 'See all {count} stations',

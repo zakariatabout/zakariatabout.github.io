@@ -129,7 +129,7 @@ gardent le relevé de la 1.3.0, complété ici.
 | Recherche de secours | si Photon ne répond pas et que la ville est connue, lecture d'OpenStreetMap par Postpass (`lib/services/osm_place_search.dart`) | les mots saisis, sans accents ni ponctuation, et **le centre public de la ville**, jamais la position |
 | Rues, règles, parkings, bornes | Postpass, `postpass.geofabrik.de/api/interpreter`, **remplace Overpass** (`lib/services/osm_area_service.dart`). Overpass ne sert plus que si `OVERPASS_URL` est renseigné. | une requête par destination : centre à 4 décimales (environ 11 m), carrés de 450 m (rues) et 1 000 m (parkings, bornes) |
 | Secours de Postpass (23/12/2026) | si la source est en panne, n'a pas répondu en 4 s, ou a manqué depuis moins de 10 min : serveur Overpass du continent de la destination, `ovp.dresel.systems/api…/interpreter` (`OsmRegion`, `lib/services/osm_region.dart`) | une requête : le même centre à 4 décimales, rayons de 450 et 1 000 m |
-| Villes qui publient leurs règles de rue (1.8.0) | `lib/services/cities/`, liste au § 0.1 bis | un rectangle de 400 m de part et d'autre du centre, **arrondi au millième de degré, environ 110 m** : deux adresses du même quartier font la même demande. Los Angeles et Hong Kong reçoivent ensuite les numéros des places qu'elles ont rendues. |
+| Villes qui publient leurs règles de rue (1.8.0) | `lib/services/cities/`, liste au § 0.1 bis | un rectangle de 400 m de part et d'autre du centre, **arrondi au millième de degré, environ 110 m** : deux adresses du même quartier font la même demande. Los Angeles reçoit ensuite les numéros des places qu'elle a rendues ; Hong Kong envoie l'état de toutes ses places, sans qu'on en désigne une. |
 | Places libres des parkings en direct (1.8.0) | `lib/services/live/`, liste au § 0.1 bis | centre à 4 décimales et rayon de 1 500 m, ou le fichier entier de la ville, sans rien de localisé |
 | Temps de conduite entre rues | service `table` du même serveur OSRM (`drivingTimes`, `lib/services/routing_service.dart`) | la **destination** et 16 points de rue au plus, à 5 décimales. **La position de l'utilisateur n'y figure pas.** Réponse gardée 1 h en mémoire. |
 | Nom officiel des rues de Paris | jeu `denominations-emprises-voies-actuelles` de Paris Data (`lib/services/paris_parking_service.dart`) | centre à 4 décimales |
@@ -159,7 +159,7 @@ absent de ce tableau ou de la politique de confidentialité.
 | Londres | `opendata.camden.gov.uk`, `services1.arcgis.com` | places de Camden ; axes rouges de Transport for London |
 | Barcelone | `opendata-ajuntament.barcelona.cat` | tronçons de stationnement réglementé |
 | Prague | `mp.iprpraha.cz` | zones payantes |
-| Toulouse | `data.toulouse-metropole.fr` | places, horodateurs, zones de tarif |
+| Toulouse | `data.toulouse-metropole.fr` | places, horodateurs, zones de tarif ; tarifs des parkings |
 | Hong Kong | `portal.csdi.gov.hk`, `resource.data.one.gov.hk`, `api.data.gov.hk` | places de rue et leurs capteurs ; parkings en direct |
 | Brisbane | `data.brisbane.qld.gov.au` | parcmètres |
 | Perth | `services7.arcgis.com` | places et panneaux |
@@ -471,9 +471,11 @@ communautaire : `test/data_minimization_test.dart`, tous les tests verts le
   **non lue à la source** (la déclaration de confidentialité de FOSSGIS est
   derrière un contrôle anti-robot).
 
-### 2.6 Fond de carte vectoriel — OpenFreeMap (iOS, Android)
+### 2.6 Fond de carte vectoriel — OpenFreeMap (iPhone)
 
 > En 1.5.0, la ville en 3D lit les mêmes tuiles, sur le web aussi. Voir § 0.1.
+> Depuis la 1.8.0, Android ne dessine plus ce fond-ci (il fermait l'app sur les
+> téléphones sans Vulkan) : il garde la ville en 3D et le fond du § 2.7.
 
 - **Hôtes** : `https://tiles.openfreemap.org/planet` (description du jeu de
   tuiles) [V] `lib/config.dart`, `vectorTileJsonUrl` (l. 101-104), puis
@@ -497,8 +499,9 @@ communautaire : `test/data_minimization_test.dart`, tous les tests verts le
   `lib/config.dart`, `osmStandardTileTemplate` (l. 64-77). Servi par le réseau
   Fastly [O].
 - **Quand** [V] `map_screen.dart`, `_vectorRendererActive` (l. 241-245) et
-  construction du fond (l. 1594-1625) : sur le web (toujours), et sur iOS et
-  Android tant que le fond vectoriel n'est pas prêt (premier affichage,
+  construction du fond (l. 1594-1625) : sur le web et sur Android (toujours,
+  Android depuis la 1.8.0), et sur iPhone tant que le fond vectoriel n'est
+  pas prêt (premier affichage,
   démarrage hors ligne, descriptif indisponible) ou avec `MAP_RENDERER=raster`.
 - **Envoyé** : tuiles `z/x/y` des zones affichées, zoom 19 au plus (l. 1612).
   Une tuile de zoom 19 couvre environ 50 m à Paris [C] : la zone regardée est

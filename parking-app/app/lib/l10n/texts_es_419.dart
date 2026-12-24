@@ -231,8 +231,7 @@ const latinAmericanTexts = <String, String>{
       'Fotos de las calles, en el iPhone. Son fotos de archivo, de la fecha escrita debajo: muestran el lugar, no los lugares libres.',
   'Règles publiées par {publisher}\u00A0: rien ne dit si une place est libre, et le panneau sur place fait foi. Touchez un trottoir pour le détail.':
       'Reglas publicadas por {publisher}: nada indica si un lugar está libre, y la señal de la calle es la que vale. Toque el borde de la acera para ver los detalles.',
-  'Places libres en direct, ville par ville':
-      'Lugares libres en vivo, ciudad por ciudad',
+  'Parkings, ville par ville': 'Estacionamientos, ciudad por ciudad',
   'Prix publiés, qui peuvent avoir changé\u00A0: le panneau et la borne font foi. Une place dans la rue n’est jamais garantie.':
       'Precios publicados, que pueden haber cambiado: valen la señal y el parquímetro. Un lugar en la calle nunca está garantizado.',
   'Aucun parking public proche ne publie un prix pour cette durée.':
@@ -283,9 +282,8 @@ const latinAmericanTexts = <String, String>{
       'Esta vez no se pudieron cargar los estacionamientos de OpenStreetMap: la lista está incompleta.',
   'Parkings relevés dans OpenStreetMap.':
       'Estacionamientos registrados en OpenStreetMap.',
-  'Les places libres n’ont pas pu être chargées.':
-      'No se pudieron cargar los lugares libres.',
-  'Places libres\u00A0: {sources}.': 'Lugares libres: {sources}.',
+  'Les places libres et les prix publiés n’ont pas pu être chargés.':
+      'No se pudieron cargar los lugares libres ni los precios publicados.',
   'Bornes Belib’, état publié en direct par la Ville de Paris. Une borne libre peut être prise avant votre arrivée.':
       'Cargadores Belib’, estado publicado en vivo por la Ciudad de París. Un cargador libre puede ocuparse antes de que llegue.',
   'Bornes relevées dans OpenStreetMap, sans état en direct.':

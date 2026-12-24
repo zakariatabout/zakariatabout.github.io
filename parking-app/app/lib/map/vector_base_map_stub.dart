@@ -1,7 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 /// Web : pas de moteur vectoriel GPU. L'app garde le fond raster.
-const bool vectorRendererCompiled = false;
+bool get vectorRendererAvailable => false;
 
 Future<void> ensureVectorStylesLoaded() => Future<void>.value();
 

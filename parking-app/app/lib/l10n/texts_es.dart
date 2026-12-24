@@ -635,8 +635,7 @@ const spanishTexts = <String, String>{
       'Reglas publicadas por {publisher}: nada indica si una plaza está libre, y la señal de la calle es la que vale. Toque un bordillo para ver los detalles.',
   'Règles publiées par {publisher}\u00A0: le panneau sur place fait foi.':
       'Reglas publicadas por {publisher}: vale la señal del lugar.',
-  'Places libres en direct, ville par ville':
-      'Plazas libres en directo, ciudad por ciudad',
+  'Parkings, ville par ville': 'Aparcamientos, ciudad por ciudad',
   'Prix publiés, qui peuvent avoir changé\u00A0: le panneau et la borne font foi. Une place dans la rue n’est jamais garantie.':
       'Precios publicados, que pueden haber cambiado: valen la señal y el parquímetro. Una plaza en la calle nunca está garantizada.',
   'Aucun parking public proche ne publie un prix pour cette durée.':
@@ -750,9 +749,9 @@ const spanishTexts = <String, String>{
       'Esta vez no se han podido cargar los aparcamientos de OpenStreetMap: la lista está incompleta.',
   'Parkings relevés dans OpenStreetMap.':
       'Aparcamientos registrados en OpenStreetMap.',
-  'Les places libres n’ont pas pu être chargées.':
-      'No se han podido cargar las plazas libres.',
-  'Places libres\u00A0: {sources}.': 'Plazas libres: {sources}.',
+  'Les places libres et les prix publiés n’ont pas pu être chargés.':
+      'No se han podido cargar las plazas libres ni los precios publicados.',
+  'Complétés par {sources}.': 'Completados con datos de {sources}.',
   'Tarifs et horaires publiés, qui peuvent avoir changé.':
       'Precios y horarios publicados, que pueden haber cambiado.',
   'Voir les {count} stations': 'Ver las {count} estaciones',
