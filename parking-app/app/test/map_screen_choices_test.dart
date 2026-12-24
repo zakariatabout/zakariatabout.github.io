@@ -266,7 +266,8 @@ void main() {
       map.stopGuidance();
       expect(map.state.choices, isNull);
       pending!.complete();
-      await Future<void>.delayed(const Duration(milliseconds: 20));
+      // Le temps qu'elle finisse : son échec n'intéresse plus personne.
+      await Future<void>.delayed(const Duration(milliseconds: 1500));
       expect(map.state.choices, isNull);
       expect(routed, isEmpty, reason: 'plus personne n’attend la réponse');
     });

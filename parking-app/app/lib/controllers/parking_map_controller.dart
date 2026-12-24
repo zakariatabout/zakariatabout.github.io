@@ -1450,8 +1450,7 @@ class ParkingMapController extends ChangeNotifier {
     _samplesOnRoute = 0;
     _deviation = Deviation.none;
     _deviations.reset();
-    unawaited(_choicesSearch?.cancel());
-    _choicesSearch = null;
+    _endChoicesSearch();
   }
 
   void _watchRoute(LatLng position, {double? accuracyMeters, Course? course}) {
@@ -1664,6 +1663,13 @@ class ParkingMapController extends ChangeNotifier {
           onError: (Object _) => update((choices) => choices.failed),
           onDone: () => update((choices) => choices.complete),
         );
+  }
+
+  /// Une recherche qu'on abandonne peut encore échouer : on n'en veut rien
+  /// savoir.
+  void _endChoicesSearch() {
+    _choicesSearch?.cancel().ignore();
+    _choicesSearch = null;
   }
 
   /// Un itinéraire dont on a passé l'embranchement ne se prend plus.
@@ -2028,7 +2034,7 @@ class ParkingMapController extends ChangeNotifier {
     _communityTimer?.cancel();
     _insightsRetryTimer?.cancel();
     _liveTimer?.cancel();
-    unawaited(_choicesSearch?.cancel());
+    _endChoicesSearch();
     super.dispose();
   }
 }
