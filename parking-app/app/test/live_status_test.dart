@@ -165,6 +165,21 @@ void main() {
     await pumpEventQueue();
   });
 
+  test(
+    'Android : le GPS n’est relancé que si l’accord vient d’être donné',
+    () async {
+      var restarts = 0;
+      for (final (answer, expected) in [(false, 0), (null, 0), (true, 1)]) {
+        messenger.setMockMethodCallHandler(channel, (_) async => answer);
+        AndroidLiveStatus(onAllowed: () => restarts++)
+          ..showTrip(turn)
+          ..showTrip(turn);
+        await pumpEventQueue();
+        expect(restarts, expected, reason: '$answer');
+      }
+    },
+  );
+
   test('à chaque téléphone son écran', () {
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;

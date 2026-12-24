@@ -120,12 +120,14 @@ class TicketStatus {
 /// Island des iPhone, et de là Apple Watch et CarPlay. Rien ne passe par un
 /// serveur.
 abstract interface class LiveStatus {
-  factory LiveStatus.device() => switch (defaultTargetPlatform) {
-    _ when kIsWeb => const NoLiveStatus(),
-    TargetPlatform.iOS => NativeLiveStatus(),
-    TargetPlatform.android => AndroidLiveStatus(),
-    _ => const NoLiveStatus(),
-  };
+  /// [onAllowed] : voir [AndroidLiveStatus.onAllowed].
+  factory LiveStatus.device({void Function()? onAllowed}) =>
+      switch (defaultTargetPlatform) {
+        _ when kIsWeb => const NoLiveStatus(),
+        TargetPlatform.iOS => NativeLiveStatus(),
+        TargetPlatform.android => AndroidLiveStatus(onAllowed: onAllowed),
+        _ => const NoLiveStatus(),
+      };
 
   /// Montre [status], ou retire le trajet s'il est `null`.
   void showTrip(TripStatus? status);
@@ -148,7 +150,14 @@ class NoLiveStatus implements LiveStatus {
 /// Android montre lui-même la notification du trajet, tant que le GPS est lu ;
 /// encore faut-il qu'on l'ait permise (`MainActivity.kt`).
 class AndroidLiveStatus extends NoLiveStatus {
+  AndroidLiveStatus({this.onAllowed});
+
   static const _channel = MethodChannel('parkradar/live');
+
+  /// Appelé quand on vient de la permettre. Le GPS est déjà lu, et Android ne
+  /// montrera jamais la notification d'une lecture commencée avant l'accord :
+  /// il faut la recommencer.
+  final void Function()? onAllowed;
 
   bool _hasAsked = false;
 
@@ -156,7 +165,9 @@ class AndroidLiveStatus extends NoLiveStatus {
   void showTrip(TripStatus? status) {
     if (status == null || _hasAsked) return;
     _hasAsked = true;
-    _channel.invokeMethod<void>('allow').ignore();
+    _channel.invokeMethod<bool>('allow').then((isNew) {
+      if (isNew ?? false) onAllowed?.call();
+    }, onError: (Object _) {});
   }
 }
 

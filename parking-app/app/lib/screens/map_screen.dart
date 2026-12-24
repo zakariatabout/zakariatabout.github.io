@@ -619,7 +619,9 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     unawaited(_loadInterruptedTrip());
     _live =
         widget.liveStatus ??
-        (isFlutterTestEnvironment ? const NoLiveStatus() : LiveStatus.device());
+        (isFlutterTestEnvironment
+            ? const NoLiveStatus()
+            : LiveStatus.device(onAllowed: _startPositionTracking));
     _launches =
         widget.launchRequests ??
         (isFlutterTestEnvironment

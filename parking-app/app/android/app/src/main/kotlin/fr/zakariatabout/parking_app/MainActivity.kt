@@ -64,10 +64,7 @@ class MainActivity : FlutterActivity() {
         // `lib/services/live_status.dart` : `allow`, au premier trajet.
         MethodChannel(messenger, "parkradar/live").setMethodCallHandler { call, result ->
             when (call.method) {
-                "allow" -> {
-                    askToNotify()
-                    result.success(null)
-                }
+                "allow" -> askToNotify(result)
                 else -> result.notImplemented()
             }
         }
@@ -105,13 +102,36 @@ class MainActivity : FlutterActivity() {
         return request
     }
 
-    /** Android 13 cache sans cela la notification du trajet. Un refus suffit. */
-    private fun askToNotify() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+    /** Qui attend la réponse à [askToNotify]. */
+    private var notifier: MethodChannel.Result? = null
+
+    /**
+     * Android 13 cache sans cela la notification du trajet. Un refus suffit.
+     * Répond vrai si l'accord vient d'être donné.
+     */
+    private fun askToNotify(result: MethodChannel.Result) {
         val permission = Manifest.permission.POST_NOTIFICATIONS
-        if (checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) return
-        if (shouldShowRequestPermissionRationale(permission)) return
+        if (notifier != null ||
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED ||
+            shouldShowRequestPermissionRationale(permission)
+        ) {
+            result.success(false)
+            return
+        }
+        notifier = result
         requestPermissions(arrayOf(permission), NOTIFICATIONS)
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != NOTIFICATIONS) return
+        notifier?.success(grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)
+        notifier = null
     }
 
     private fun share(text: String?, title: String?): Boolean {
