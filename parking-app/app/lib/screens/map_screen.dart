@@ -142,6 +142,7 @@ class MapScreen extends StatefulWidget {
     this.streetPhotos,
     this.tripStore,
     this.liveStatus,
+    this.onSettings,
   });
 
   final ParkingMapController? controller;
@@ -156,6 +157,9 @@ class MapScreen extends StatefulWidget {
 
   /// Réglages (défaut : stockage local de l'appareil).
   final AppSettingsStore? settingsStore;
+
+  /// Appelé à chaque réglage : l'app en suit la langue et les distances.
+  final ValueChanged<AppSettings>? onSettings;
 
   /// Lieux enregistrés (défaut : stockage local de l'appareil).
   final SavedPlacesStore? savedPlacesStore;
@@ -4179,14 +4183,29 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       _voiceMuted = settings.voiceMuted;
     });
     _syncMute();
-    _voiceGuidance.engine.configure(
-      voiceId: settings.voiceId,
-      pace: settings.voicePace,
-    );
+    widget.onSettings?.call(settings);
+    _configureVoice();
     _controller.setProfile(settings.parkingProfile);
     if (persist) {
       unawaited(_settingsStore.save(settings).catchError((Object _) {}));
     }
+  }
+
+  void _configureVoice() => _voiceGuidance.engine.configure(
+    voiceId: _settings.voiceId,
+    pace: _settings.voicePace,
+  );
+
+  /// Langue des raccourcis de l'icône et de la voix.
+  AppLanguage _language = appLanguage;
+
+  @override
+  void didUpdateWidget(MapScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_language == appLanguage) return;
+    _language = appLanguage;
+    _configureVoice();
+    _offerShortcuts();
   }
 
   /// Choix de la voix, par-dessus les réglages.
@@ -4645,7 +4664,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
           ? AppConfig.mapTileUrlTemplateDark
           : AppConfig.mapTileUrlTemplate,
       // Identifie l'app auprès du serveur de tuiles (règle d'usage OSM).
-      userAgentPackageName: tr('fr.zakariatabout.parkingApp'),
+      userAgentPackageName: 'fr.zakariatabout.parkingApp',
       tileProvider: isFlutterTestEnvironment ? SilentTiles() : null,
       maxNativeZoom: 19,
       evictErrorTileStrategy: EvictErrorTileStrategy.notVisible,
@@ -6432,7 +6451,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         _buildParkedPanel(state),
       ),
       _ when state.destinationKind == GeocodingKind.car => (
-        tr('shared car'),
+        'shared car',
         _buildSharedCarPanel(state),
       ),
       // Une fiche neuve par destination : rien de l'ancienne ne reste déplié.
@@ -6443,7 +6462,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       _ => ('welcome', _buildWelcomePanel()),
     };
     // Voiture garée : tout doit rester sous les yeux.
-    final canLower = !{'parked', 'walk', tr('shared car')}.contains(panelKey);
+    final canLower = !{'parked', 'walk', 'shared car'}.contains(panelKey);
     final isFixed =
         _walk != null || (!canLower && _sheetExtent == ParkSheetExtent.low);
     final hasTrip = guiding && _hasTripDetails;

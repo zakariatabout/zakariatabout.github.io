@@ -158,6 +158,31 @@ class _ParkSettingsSheetState extends State<ParkSettingsSheet> {
                 onChanged: (value) =>
                     _update(_settings.copyWith(prefersFlatMap: !value)),
               ),
+              _ChoiceRow(
+                icon: Icons.translate,
+                title: tr('Langue'),
+                chosen: _settings.language,
+                choices: {
+                  null: tr('Celle du téléphone'),
+                  for (final language in AppLanguage.values)
+                    language: language.label,
+                },
+                onChosen: (language) =>
+                    _update(_settings.copyWith(language: () => language)),
+              ),
+              _ChoiceRow(
+                icon: Icons.straighten,
+                title: tr('Distances'),
+                chosen: _settings.units,
+                choices: {
+                  null: tr('Celles du téléphone'),
+                  DistanceUnits.metric: tr('Mètres et kilomètres'),
+                  DistanceUnits.feet: tr('Pieds et miles'),
+                  DistanceUnits.yards: tr('Yards et miles'),
+                },
+                onChosen: (units) =>
+                    _update(_settings.copyWith(units: () => units)),
+              ),
               const Divider(height: ParkRadarSpacing.md),
               if (widget.onAbout != null)
                 _LinkRow(
@@ -282,6 +307,50 @@ class _SwitchRow extends StatelessWidget {
     subtitle: detail == null ? null : Text(detail!),
     value: value,
     onChanged: onChanged,
+  );
+}
+
+/// Un réglage à plusieurs valeurs : l'actuelle se lit sous son nom, les autres
+/// s'ouvrent dans un menu, sans quitter la fiche.
+class _ChoiceRow<T extends Object> extends StatelessWidget {
+  const _ChoiceRow({
+    required this.icon,
+    required this.title,
+    required this.chosen,
+    required this.choices,
+    required this.onChosen,
+  });
+
+  final IconData icon;
+  final String title;
+
+  /// `null` : automatique.
+  final T? chosen;
+  final Map<T?, String> choices;
+  final ValueChanged<T?> onChosen;
+
+  @override
+  Widget build(BuildContext context) => PopupMenuButton<(T?,)>(
+    tooltip: title,
+    position: PopupMenuPosition.under,
+    initialValue: (chosen,),
+    onSelected: (choice) => onChosen(choice.$1),
+    itemBuilder: (context) => [
+      for (final MapEntry(key: value, value: label) in choices.entries)
+        CheckedPopupMenuItem(
+          value: (value,),
+          checked: value == chosen,
+          child: Text(label),
+        ),
+    ],
+    child: ListTile(
+      contentPadding: EdgeInsets.zero,
+      minTileHeight: ParkRadarSizes.minimumTouchTarget,
+      leading: Icon(icon),
+      title: Text(title),
+      subtitle: Text(choices[chosen]!),
+      trailing: const Icon(Icons.unfold_more),
+    ),
   );
 }
 

@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:parking_app/l10n/l10n.dart';
 import 'package:parking_app/services/place_context.dart';
 import 'package:parking_app/services/text_fold.dart';
 import 'package:parking_app/services/world_cities.dart';
@@ -106,7 +107,7 @@ void main() {
     final withoutHour = <String>[];
     for (final MapEntry(key: country, value: rows) in worldCities.entries) {
       if (country.isNotEmpty) {
-        expect(countryNames, contains(country));
+        expect(countryName(country), isNotNull, reason: country);
       }
       for (final row in rows.split(';')) {
         final parts = row.split('@');

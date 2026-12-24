@@ -52,6 +52,8 @@ class AppSettings {
     this.voiceId,
     this.voicePace = SpeechPace.normal,
     this.prefersFlatMap = false,
+    this.language,
+    this.units,
     this.onboardingSeen = false,
   });
 
@@ -69,6 +71,10 @@ class AppSettings {
   /// Carte à plat plutôt que ville en relief.
   final bool prefersFlatMap;
 
+  /// Langue et distances choisies ; `null` : celles du téléphone.
+  final AppLanguage? language;
+  final DistanceUnits? units;
+
   /// Vrai une fois l'écran de bienvenue lu : il ne s'affiche qu'au premier
   /// lancement (et de nouveau après « Effacer mes données locales »).
   final bool onboardingSeen;
@@ -78,32 +84,28 @@ class AppSettings {
     hasPmrPermit: hasPmrPermit,
   );
 
+  /// La voix, la langue et les distances se donnent par une fonction : `null`
+  /// y est un choix, « automatique ».
   AppSettings copyWith({
     VehicleProfile? vehicle,
     bool? hasPmrPermit,
     bool? voiceMuted,
+    ValueGetter<String?>? voiceId,
     SpeechPace? voicePace,
     bool? prefersFlatMap,
+    ValueGetter<AppLanguage?>? language,
+    ValueGetter<DistanceUnits?>? units,
     bool? onboardingSeen,
   }) => AppSettings(
     vehicle: vehicle ?? this.vehicle,
     hasPmrPermit: hasPmrPermit ?? this.hasPmrPermit,
     voiceMuted: voiceMuted ?? this.voiceMuted,
-    voiceId: voiceId,
+    voiceId: voiceId == null ? this.voiceId : voiceId(),
     voicePace: voicePace ?? this.voicePace,
     prefersFlatMap: prefersFlatMap ?? this.prefersFlatMap,
+    language: language == null ? this.language : language(),
+    units: units == null ? this.units : units(),
     onboardingSeen: onboardingSeen ?? this.onboardingSeen,
-  );
-
-  /// Les mêmes réglages, avec la voix [voiceId] (`null` : automatique).
-  AppSettings withVoice(String? voiceId) => AppSettings(
-    vehicle: vehicle,
-    hasPmrPermit: hasPmrPermit,
-    voiceMuted: voiceMuted,
-    voiceId: voiceId,
-    voicePace: voicePace,
-    prefersFlatMap: prefersFlatMap,
-    onboardingSeen: onboardingSeen,
   );
 
   Map<String, dynamic> toJson() => {
@@ -113,6 +115,8 @@ class AppSettings {
     'voiceId': ?voiceId,
     'voicePace': voicePace.name,
     'prefersFlatMap': prefersFlatMap,
+    'language': ?language?.code,
+    'units': ?units?.name,
     'onboardingSeen': onboardingSeen,
   };
 
@@ -121,6 +125,7 @@ class AppSettings {
     if (raw is! Map) return const AppSettings();
     final vehicleName = raw['vehicle'];
     final voiceId = raw['voiceId'];
+    final language = raw['language'];
     return AppSettings(
       vehicle: VehicleProfile.values.firstWhere(
         (value) => value.name == vehicleName,
@@ -134,6 +139,10 @@ class AppSettings {
         orElse: () => SpeechPace.normal,
       ),
       prefersFlatMap: raw['prefersFlatMap'] == true,
+      language: language is String ? AppLanguage.withCode(language) : null,
+      units: DistanceUnits.values
+          .where((value) => value.name == raw['units'])
+          .firstOrNull,
       onboardingSeen: raw['onboardingSeen'] == true,
     );
   }
@@ -147,6 +156,8 @@ class AppSettings {
       other.voiceId == voiceId &&
       other.voicePace == voicePace &&
       other.prefersFlatMap == prefersFlatMap &&
+      other.language == language &&
+      other.units == units &&
       other.onboardingSeen == onboardingSeen;
 
   @override
@@ -157,6 +168,8 @@ class AppSettings {
     voiceId,
     voicePace,
     prefersFlatMap,
+    language,
+    units,
     onboardingSeen,
   );
 }

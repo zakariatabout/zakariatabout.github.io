@@ -19,13 +19,6 @@ enum SearchDifficulty {
   hard,
   veryHard;
 
-  String get label => switch (this) {
-    easy => tr('Facile'),
-    moderate => tr('Moyen'),
-    hard => tr('Difficile'),
-    veryHard => tr('Très difficile'),
-  };
-
   String get expectedTimeLabel => switch (this) {
     easy => tr('Moins de 5\u00A0min'),
     moderate => tr('5 à 10\u00A0min'),

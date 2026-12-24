@@ -3,11 +3,12 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 
+import '../l10n/l10n.dart';
 import 'speech_engine.dart';
 
 SpeechEngine createSpeechEngine() => NativeSpeechEngine();
 
-/// Voix d'iOS et d'Android (français), par flutter_tts.
+/// Voix d'iOS et d'Android, par flutter_tts.
 class NativeSpeechEngine implements SpeechEngine {
   NativeSpeechEngine() : _tts = FlutterTts() {
     // L'arrêt de la phrase précédente est signalé après coup, parfois quand la
@@ -26,6 +27,7 @@ class NativeSpeechEngine implements SpeechEngine {
   Future<void>? _ready;
   String? _voiceId;
   SpeechPace _pace = SpeechPace.normal;
+  AppLanguage? _language;
 
   Completer<void>? _phrase;
   bool _started = false;
@@ -65,6 +67,7 @@ class NativeSpeechEngine implements SpeechEngine {
   }
 
   Future<void> _applyVoice() async {
+    _language = appLanguage;
     try {
       await _tts.setSpeechRate(_pace.native);
       final voices = await this.voices();
@@ -74,7 +77,12 @@ class NativeSpeechEngine implements SpeechEngine {
           // avec sa voix de base même quand une meilleure est téléchargée.
           (_isApple ? voices.firstOrNull : null);
       await (chosen == null
-          ? _tts.setLanguage('fr-FR')
+          // iOS ne connaît pas tous les accents ; Android prend alors le plus
+          // proche.
+          ? _tts.setLanguage(
+              '${appLanguage.code}-'
+              '${_isApple ? appLanguage.region : appRegion}',
+            )
           : _tts.setVoice(
               _isApple
                   ? {'identifier': chosen.id}
@@ -91,7 +99,7 @@ class NativeSpeechEngine implements SpeechEngine {
     try {
       final raw = await _tts.getVoices;
       if (raw is! List) return const [];
-      return frenchVoices([
+      return usableVoices([
         for (final voice in raw)
           if (voice is Map) ?_voiceOf(voice),
       ]);
@@ -139,7 +147,9 @@ class NativeSpeechEngine implements SpeechEngine {
 
   @override
   void configure({String? voiceId, SpeechPace pace = SpeechPace.normal}) {
-    if (voiceId == _voiceId && pace == _pace) return;
+    if (voiceId == _voiceId && pace == _pace && _language == appLanguage) {
+      return;
+    }
     _voiceId = voiceId;
     _pace = pace;
     if (_ready case final ready?) _ready = ready.then((_) => _applyVoice());

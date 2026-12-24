@@ -3,6 +3,9 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../l10n/country_names.dart';
+import '../l10n/l10n.dart';
+import 'readable_name.dart';
 import 'text_fold.dart';
 import 'world_cities.dart';
 
@@ -14,10 +17,15 @@ class WorldCity {
     required this.location,
     required this.population,
     this.countryCode,
+    this.exonyms = const {},
   });
 
-  /// Nom affiché (français s'il existe), puis noms local et anglais.
+  /// Nom français, ou local s'il n'y en a pas, puis noms local et anglais.
   final List<String> names;
+
+  /// Code de langue → nom, là où cette langue a le sien : Munich, Múnich,
+  /// Monaco di Baviera.
+  final Map<String, String> exonyms;
 
   /// Centre de la ville.
   final LatLng location;
@@ -28,13 +36,18 @@ class WorldCity {
   /// Code ISO du pays ; `null` si les sources ne s'accordent pas.
   final String? countryCode;
 
-  String get name => names.first;
-
-  String? get countryName => countryNames[countryCode];
+  String get name => appLanguage == AppLanguage.french
+      ? names.first
+      : exonyms[appLanguage.code] ??
+            names
+                .skip(1)
+                .where((name) => !hasForeignScript(name))
+                .firstOrNull ??
+            names.first;
 
   /// « Berlin, Allemagne » ; « Singapour » pour une ville-État.
   String get displayName {
-    final country = countryName;
+    final country = countryName(countryCode);
     return country == null || foldText(country) == foldText(name)
         ? name
         : '$name, $country';
@@ -91,23 +104,38 @@ class WorldCityIndex {
     final keys = <List<String>>[];
     final byName = <String, List<int>>{};
     var longest = 1;
-    for (var index = 0; index < cities.length; index++) {
-      final names = <String>{};
-      for (final name in cities[index].names) {
-        final folded = foldText(name);
-        if (folded.isEmpty) continue;
-        names.add(folded);
-        // « Le Caire » se cherche aussi « caire ».
-        final bare = folded.replaceFirst(_leadingArticle, '');
-        if (bare.length >= 3) names.add(bare);
-      }
-      keys.add(names.toList(growable: false));
+    void learn(int index, Iterable<String> names) {
       for (final name in names) {
+        if (keys[index].contains(name)) continue;
+        keys[index].add(name);
         byName.putIfAbsent(name, () => []).add(index);
         longest = math.max(longest, name.split(' ').length);
       }
     }
+
+    for (var index = 0; index < cities.length; index++) {
+      keys.add([]);
+      learn(index, cities[index].names.expand(_searchedAs));
+    }
+    // « Mailand » trouve Milan. Mais « Londres », c'est Londres, pas l'autre
+    // London que les Espagnols, au Canada, nomment aussi ainsi.
+    for (var index = 0; index < cities.length; index++) {
+      learn(
+        index,
+        cities[index].exonyms.values
+            .expand(_searchedAs)
+            .where((name) => !byName.containsKey(name)),
+      );
+    }
     return WorldCityIndex._(cities, keys, byName, longest);
+  }
+
+  /// Formes sous lesquelles on cherche [name] : « Le Caire » se cherche aussi
+  /// « caire ».
+  static Iterable<String> _searchedAs(String name) {
+    final folded = foldText(name);
+    final bare = folded.replaceFirst(_leadingArticle, '');
+    return [if (folded.isNotEmpty) folded, if (bare.length >= 3) bare];
   }
 
   /// Annuaire de l'app, lu à la première recherche.
@@ -242,8 +270,18 @@ class WorldCityIndex {
     if (latitude == null || longitude == null || population == null) {
       return null;
     }
+    final names = <String>[];
+    final exonyms = <String, String>{};
+    for (final name in row.substring(0, split).split('|')) {
+      if (name.length > 3 && name[2] == ':') {
+        exonyms[name.substring(0, 2)] = name.substring(3);
+      } else {
+        names.add(name);
+      }
+    }
     return WorldCity(
-      names: List.unmodifiable(row.substring(0, split).split('|')),
+      names: List.unmodifiable(names),
+      exonyms: Map.unmodifiable(exonyms),
       location: LatLng(latitude / 10000, longitude / 10000),
       population: population,
       countryCode: country.isEmpty ? null : country,
@@ -276,30 +314,18 @@ class WorldCityIndex {
   };
 
   static final Set<String> _countryWords = {
-    for (final name in countryNames.values) foldText(name),
+    for (final names in countryNames.values)
+      for (final name in names.values) foldText(name),
     'uk',
-    'united kingdom',
     'england',
     'angleterre',
+    'inglaterra',
+    'inghilterra',
     'scotland',
     'ecosse',
     'usa',
     'us',
-    'united states',
-    'germany',
-    'deutschland',
-    'spain',
-    'espana',
-    'italy',
-    'italia',
-    'belgium',
-    'netherlands',
-    'switzerland',
-    'morocco',
-    'japan',
-    'brazil',
-    'brasil',
-    'australia',
+    'eeuu',
     'uae',
   };
 }

@@ -60,7 +60,7 @@ class _ParkSearchShellState extends State<ParkSearchShell> {
 
   FocusNode get _focusNode =>
       widget.focusNode ??
-      (_internalFocusNode ??= FocusNode(debugLabel: tr('ParkSearchShell')));
+      (_internalFocusNode ??= FocusNode(debugLabel: 'ParkSearchShell'));
 
   @override
   void initState() {

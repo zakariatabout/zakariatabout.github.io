@@ -329,7 +329,7 @@ class ParkSpotSheet extends StatelessWidget {
     final number = spot.houseNumber;
     final side = spot.sideLabel;
     if (number == null) {
-      return side == null ? pretty : '$pretty · ${_lowerFirst(side)}';
+      return side == null ? pretty : '$pretty · ${shownSide(side)}';
     }
     // Le nom d'une rue étrangère garde sa majuscule.
     final isLower = _isParis && appLanguage == AppLanguage.french;

@@ -5,13 +5,13 @@ import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 
 import '../config.dart';
+import '../l10n/l10n.dart';
 import '../models/geocoding_result.dart';
 import 'network_client.dart';
 import 'osm_place_search.dart';
 import 'readable_name.dart';
 import 'text_fold.dart';
 import 'ttl_cache.dart';
-import 'world_cities.dart' show countryNames;
 import 'world_city_index.dart';
 
 export '../models/geocoding_result.dart';
@@ -483,8 +483,8 @@ class GeocodingService {
     List<String> words,
     LatLng near,
   ) async {
-    final features = await _askPhoton(query, near, language: 'fr');
-    // À Dubaï ou à Séoul, un lieu sans nom français revient dans l'écriture
+    final features = await _askPhoton(query, near, language: _photonLanguage);
+    // À Dubaï ou à Séoul, un lieu sans nom traduit revient dans l'écriture
     // du pays : on demande alors son nom anglais, que l'on sait lire.
     final english = <String, Map<Object?, Object?>>{};
     if (!hasForeignScript(query) && features.take(5).any(_isUnreadable)) {
@@ -522,6 +522,15 @@ class GeocodingService {
       ...candidates.where((item) => item.isMinor),
     ];
   }
+
+  /// Photon ne traduit que dans trois langues ; pour les autres, les noms du
+  /// pays, ceux des panneaux.
+  static String get _photonLanguage => switch (appLanguage) {
+    AppLanguage.french ||
+    AppLanguage.english ||
+    AppLanguage.german => appLanguage.code,
+    _ => 'default',
+  };
 
   Future<List<Object?>> _askPhoton(
     String query,
@@ -631,7 +640,7 @@ class GeocodingService {
       district: isTown || (readable && !isReadable(district)) ? null : district,
       city: isTown ? text('state') : city,
       // « États-Unis » plutôt que « États-Unis d'Amérique ».
-      country: countryNames[code?.toUpperCase()] ?? text('country'),
+      country: countryName(code) ?? text('country'),
       countryCode: code,
     );
     if (displayName == null) return null;
@@ -686,7 +695,7 @@ class GeocodingService {
               'format': 'jsonv2',
               'limit': '6',
               'addressdetails': '0',
-              'accept-language': 'fr',
+              'accept-language': appLanguage.code,
             }
           : {
               'text': query,

@@ -2,6 +2,8 @@
 /// conducteur savent lire.
 library;
 
+import '../l10n/l10n.dart';
+
 /// Lettres et signes qui ne sont pas de notre alphabet. Chiffres, ponctuation
 /// et signes communs à toutes les écritures n'en font pas partie.
 final _foreign = RegExp(
@@ -12,8 +14,8 @@ final _foreign = RegExp(
 final _latinLetters = RegExp(r'\p{Script=Latin}', unicode: true);
 final _arabicLetters = RegExp(r'\p{Script=Arabic}', unicode: true);
 
-/// Vrai si [text] contient une autre écriture que la nôtre : une voix
-/// française ne saurait pas le lire.
+/// Vrai si [text] contient une autre écriture que la nôtre : la voix ne
+/// saurait pas le lire.
 bool hasForeignScript(String text) => _foreign.hasMatch(text);
 
 /// Partie de [name] écrite dans notre alphabet : « 砵典乍街 Pottinger Street »
@@ -49,27 +51,27 @@ String? readableTag(Map<String, String> tags, [String key = 'name']) {
   }
 
   final local = tag(key);
-  final french = tag('$key:fr');
+  final own = tag('$key:${appLanguage.code}');
   // Bruxelles : « Rue Neuve - Nieuwstraat » contient déjà son nom français.
-  if (french != null && (local == null || local.contains(french))) {
-    return french;
-  }
+  if (own != null && (local == null || local.contains(own))) return own;
   final latin = latinPart(local);
   if (latin != null) return latin;
   if (local == null) return null;
-  // Au Maghreb et au Liban, la plaque est en arabe et en français. Ailleurs, à
-  // Tokyo ou à Kiev, le nom français n'est qu'une traduction : la plaque porte
-  // le nom anglais ou romanisé.
-  final isFrenchOnSign = _arabicLetters.hasMatch(local);
+  // Au Maghreb et au Liban, la plaque est en arabe et en français ; dans le
+  // Golfe, en arabe et en anglais. Ailleurs, à Tokyo ou à Kiev, le nom français
+  // n'est qu'une traduction : la plaque porte le nom anglais ou romanisé.
+  final french = _arabicLetters.hasMatch(local) ? tag('$key:fr') : null;
   final romanized = RegExp('^$key:[a-z]+[-_](?:Latn|rm)');
-  return (isFrenchOnSign ? french : null) ??
+  return (appLanguage == AppLanguage.french ? french : null) ??
       tag('$key:en') ??
+      french ??
       tag('int_$key') ??
       tags.entries
           .where((entry) => romanized.hasMatch(entry.key))
           .map((entry) => entry.value.trim())
           .where((value) => value.isNotEmpty)
           .firstOrNull ??
-      french ??
+      own ??
+      tag('$key:fr') ??
       local;
 }

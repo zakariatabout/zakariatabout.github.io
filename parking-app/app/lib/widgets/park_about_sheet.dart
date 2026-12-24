@@ -305,7 +305,7 @@ class ParkAboutSheet extends StatelessWidget {
         'Noms et populations des grandes villes tirés de Wikidata (CC0) et '
         'd’OpenStreetMap (ODbL).',
       ),
-      url: tr('https://www.wikidata.org/wiki/Wikidata:Licensing'),
+      url: 'https://www.wikidata.org/wiki/Wikidata:Licensing',
     ),
     ParkAboutSource(
       name: tr('Une erreur sur la carte\u00A0?'),

@@ -18,8 +18,8 @@ abstract class SpeechEngine {
   /// une page que si sa première phrase part d'un geste.
   void prepare();
 
-  /// Voix françaises à proposer, la plus naturelle d'abord ; vide quand
-  /// l'appareil ne les dit pas.
+  /// Voix à proposer dans la langue de l'app, la plus naturelle d'abord ; vide
+  /// quand l'appareil ne les dit pas.
   Future<List<SpeechVoice>> voices();
 
   /// Voix et débit des phrases à venir. Sans [voiceId], ou si cette voix n'est

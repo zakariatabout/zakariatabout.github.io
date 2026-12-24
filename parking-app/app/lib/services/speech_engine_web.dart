@@ -3,6 +3,7 @@ import 'dart:js_interop';
 
 import 'package:web/web.dart' as web;
 
+import '../l10n/l10n.dart';
 import 'speech_engine.dart';
 
 SpeechEngine createSpeechEngine() => BrowserSpeechEngine();
@@ -62,7 +63,7 @@ class BrowserSpeechEngine implements SpeechEngine {
         }.toJS;
         await loaded.future.timeout(_voicesTimeout, onTimeout: () {});
       }
-      return frenchVoices(_byVoice.keys);
+      return usableVoices(_byVoice.keys);
     } catch (_) {
       return const [];
     }
@@ -81,13 +82,13 @@ class BrowserSpeechEngine implements SpeechEngine {
   };
 
   /// Voix choisie, sinon la plus naturelle de l'appareil ; `null` quand il n'en
-  /// a pas en français : le navigateur décide alors.
+  /// a pas dans la langue de l'app : le navigateur décide alors.
   web.SpeechSynthesisVoice? get _voice {
     final all = _byVoice;
-    final french = frenchVoices(all.keys);
+    final usable = usableVoices(all.keys);
     final chosen =
-        french.where((voice) => voice.id == _voiceId).firstOrNull ??
-        french.firstOrNull;
+        usable.where((voice) => voice.id == _voiceId).firstOrNull ??
+        usable.firstOrNull;
     return chosen == null ? null : all[chosen];
   }
 
@@ -105,7 +106,7 @@ class BrowserSpeechEngine implements SpeechEngine {
       if (!identical(_silence, silence)) return;
       final voice = _voice;
       final utterance = web.SpeechSynthesisUtterance(text)
-        ..lang = voice?.lang ?? 'fr-FR'
+        ..lang = voice?.lang ?? '${appLanguage.code}-$appRegion'
         ..voice = voice
         ..rate = _pace.browser;
       final end = (web.Event _) {

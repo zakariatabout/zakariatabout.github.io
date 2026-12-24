@@ -15,7 +15,7 @@ SpeechVoice _voice(
 );
 
 List<String> _names(Iterable<SpeechVoice> voices) => [
-  for (final voice in frenchVoices(voices)) voice.name,
+  for (final voice in usableVoices(voices)) voice.name,
 ];
 
 void main() {
@@ -51,7 +51,7 @@ void main() {
 
   test('une voix sans nom lisible reçoit un numéro', () {
     expect(
-      frenchVoices([
+      usableVoices([
         const SpeechVoice(id: 'a', name: '', locale: 'fr-FR'),
         const SpeechVoice(id: 'b', name: '', locale: 'fr-CA'),
       ]).map((voice) => '${voice.name}, ${voice.description}'),

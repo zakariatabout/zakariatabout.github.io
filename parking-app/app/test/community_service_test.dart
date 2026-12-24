@@ -185,8 +185,10 @@ void main() {
     );
     final subscription = service.watchRecentEventsNear(center).listen((_) {});
 
-    await Future<void>.delayed(const Duration(milliseconds: 24));
-    expect(calls, greaterThanOrEqualTo(2));
+    // Un ordinateur chargé prend son temps : on attend le fait, pas l'heure.
+    while (calls < 3) {
+      await Future<void>.delayed(const Duration(milliseconds: 4));
+    }
     expect(maxInFlight, 1);
     await subscription.cancel();
     // La demande déjà partie se termine ; aucune autre ne la suit.

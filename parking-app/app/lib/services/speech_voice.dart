@@ -38,7 +38,7 @@ enum SpeechPace {
   final double browser;
 }
 
-/// Voix française présente sur l'appareil.
+/// Voix présente sur l'appareil.
 @immutable
 class SpeechVoice {
   const SpeechVoice({
@@ -49,8 +49,8 @@ class SpeechVoice {
     this.isOnline = false,
   });
 
-  /// Voix livrée avec l'app : des phrases enregistrées, les mêmes sur tous les
-  /// appareils.
+  /// Voix livrée avec l'app : des phrases enregistrées, en français seulement,
+  /// les mêmes sur tous les appareils.
   static const recorded = SpeechVoice(
     id: 'parkradar',
     name: 'Voix ParkRadar',
@@ -72,28 +72,21 @@ class SpeechVoice {
   /// et la voix se tairait dans un tunnel.
   final bool isOnline;
 
-  bool get isFrench => _language == 'fr';
+  bool speaks(AppLanguage language) =>
+      locale.split(_localeSeparator).first.toLowerCase() == language.code;
 
-  String get _language => locale.split(_localeSeparator).first.toLowerCase();
-
-  /// Pays de l'accent, ou `null` s'il n'est pas précisé.
-  String? get accent {
+  /// Code du pays de l'accent, ou `null` s'il n'est pas précisé.
+  String? get _region {
     final parts = locale.split(_localeSeparator);
-    return switch (parts.length < 2 ? '' : parts.last.toUpperCase()) {
-      'FR' => 'France',
-      'CA' => 'Canada',
-      'BE' => 'Belgique',
-      'CH' => 'Suisse',
-      _ => null,
-    };
+    return parts.length < 2 ? null : parts.last.toUpperCase();
   }
 
   bool get isRecorded => id == recorded.id;
 
   /// « France · très naturelle »
   String get description => isRecorded
-      ? 'Voix de synthèse enregistrée, sans les noms de rue'
-      : [?accent, quality.label].join(' · ');
+      ? tr('Voix de synthèse enregistrée, sans les noms de rue')
+      : [?countryName(_region), quality.label].join(' · ');
 
   SpeechVoice named(String name) => SpeechVoice(
     id: id,
@@ -112,15 +105,15 @@ class SpeechVoice {
   int get hashCode => id.hashCode;
 }
 
-/// Voix françaises à proposer, la plus naturelle d'abord. À qualité égale,
-/// l'accent de France passe devant.
+/// Voix à proposer dans la langue de l'app, la plus naturelle d'abord. À
+/// qualité égale, l'accent du pays de l'utilisateur passe devant.
 ///
 /// Une voix en ligne n'est jamais proposée, et une voix robotique seulement
 /// s'il n'y a rien d'autre.
-List<SpeechVoice> frenchVoices(Iterable<SpeechVoice> voices) {
+List<SpeechVoice> usableVoices(Iterable<SpeechVoice> voices) {
   final usable = {
     for (final voice in voices)
-      if (voice.isFrench && !voice.isOnline) voice,
+      if (voice.speaks(appLanguage) && !voice.isOnline) voice,
   }.toList();
   final decent = usable
       .where((voice) => voice.quality != VoiceQuality.robotic)
@@ -135,11 +128,17 @@ List<SpeechVoice> frenchVoices(Iterable<SpeechVoice> voices) {
   var unnamed = 0;
   return [
     for (final voice in ranked)
-      voice.name.isEmpty ? voice.named('Voix ${++unnamed}') : voice,
+      voice.name.isEmpty
+          ? voice.named(tr('Voix {number}', {'number': ++unnamed}))
+          : voice,
   ];
 }
 
-int _accentRank(SpeechVoice voice) => voice.accent == 'France' ? 0 : 1;
+int _accentRank(SpeechVoice voice) => switch (voice._region) {
+  final region when region == appRegion => 0,
+  final region when region == appLanguage.region => 1,
+  _ => 2,
+};
 
 /// Voix « Eloquence », livrées avec les appareils Apple : très mécaniques.
 const _roboticNames = {

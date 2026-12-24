@@ -20,8 +20,8 @@ class ParkVoiceSheet extends StatefulWidget {
 
   final AppSettings settings;
 
-  /// Voix françaises, celle de l'app puis celles de l'appareil, la plus
-  /// naturelle d'abord.
+  /// Voix de la langue de l'app : la sienne s'il y en a une, puis celles de
+  /// l'appareil, la plus naturelle d'abord.
   final Future<List<SpeechVoice>> voices;
 
   /// Appelé à chaque choix : c'est l'appelant qui fait parler la voix.
@@ -117,8 +117,9 @@ class _ParkVoiceSheetState extends State<ParkVoiceSheet> {
       children: [
         RadioGroup<String>(
           groupValue: isKnown ? _settings.voiceId : _automatic,
-          onChanged: (id) =>
-              _update(_settings.withVoice(id == _automatic ? null : id)),
+          onChanged: (id) => _update(
+            _settings.copyWith(voiceId: () => id == _automatic ? null : id),
+          ),
           child: Column(
             children: [
               RadioListTile<String>(
@@ -162,7 +163,8 @@ class _ParkVoiceSheetState extends State<ParkVoiceSheet> {
       return tr(
         'Cet appareil n’a que sa voix de base. Vous pouvez en télécharger '
         'une plus naturelle\u00A0: Réglages › Accessibilité › Lire et énoncer '
-        '(ou Contenu énoncé) › Voix › Français.',
+        '(ou Contenu énoncé) › Voix › {language}.',
+        {'language': appLanguage.label},
       );
     }
     if (_isAndroidApp) {

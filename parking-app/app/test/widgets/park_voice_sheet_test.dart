@@ -83,7 +83,7 @@ void main() {
     await pump(
       tester,
       voices: const [_thomas],
-      settings: const AppSettings().withVoice('audrey'),
+      settings: const AppSettings(voiceId: 'audrey'),
     );
     expect(selected(tester), '');
   });

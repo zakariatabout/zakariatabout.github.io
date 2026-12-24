@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 
 import '../config.dart';
+import '../l10n/l10n.dart';
 import '../models/geocoding_result.dart';
 import 'network_client.dart';
 import 'readable_name.dart';
@@ -89,12 +90,12 @@ class OsmPlaceSearch {
         'ST_SetSRID(ST_MakePoint(${center.longitude.toStringAsFixed(4)},'
         '${center.latitude.toStringAsFixed(4)}),4326)';
     final pattern = "'${_pattern(names)}'";
-    // Le nom local, français ou anglais : à Tokyo, « 渋谷駅前 » se cherche
-    // « shibuya crossing ».
+    // Le nom local, celui de la langue de l'app ou l'anglais : à Tokyo,
+    // « 渋谷駅前 » se cherche « shibuya crossing ».
     final exact =
         '(${[
           for (final name in _titleVariants(names))
-            for (final key in const ['name', 'name:fr', 'name:en']) "tags @> '${jsonEncode({key: name})}'",
+            for (final key in ['name', for (final code in _languages) 'name:$code']) "tags @> '${jsonEncode({key: name})}'",
         ].join(' OR ')})';
     const known = "(tags ? 'wikidata') DESC";
     return [
@@ -121,18 +122,29 @@ class OsmPlaceSearch {
     ].join(' UNION ALL ');
   }
 
-  static const _anyName =
-      "concat_ws('|', tags->>'name', tags->>'name:fr', tags->>'name:en')";
+  /// Langues des noms utiles : celle de l'app, puis l'anglais.
+  static Set<String> get _languages => {appLanguage.code, 'en'};
 
-  static const _fields =
-      "tags->>'name' AS name, tags->>'name:fr' AS name_fr, "
-      "tags->>'name:en' AS name_en, tags->>'addr:street' AS street, "
-      "tags->>'addr:housenumber' AS number, "
-      "tags->>'addr:suburb' AS district, "
-      "COALESCE(tags->>'railway', tags->>'aeroway', "
-      "tags->>'public_transport', tags->>'amenity', tags->>'highway', "
-      "tags->>'tourism', tags->>'place') AS kind, "
-      "(tags ? 'wikidata') AS known";
+  static String get _anyName {
+    final translated = [
+      for (final code in _languages) ", tags->>'name:$code'",
+    ].join();
+    return "concat_ws('|', tags->>'name'$translated)";
+  }
+
+  static String get _fields {
+    final translated = [
+      for (final code in _languages) "tags->>'name:$code' AS name_$code, ",
+    ].join();
+    return "tags->>'name' AS name, $translated"
+        "tags->>'addr:street' AS street, "
+        "tags->>'addr:housenumber' AS number, "
+        "tags->>'addr:suburb' AS district, "
+        "COALESCE(tags->>'railway', tags->>'aeroway', "
+        "tags->>'public_transport', tags->>'amenity', tags->>'highway', "
+        "tags->>'tourism', tags->>'place') AS kind, "
+        "(tags ? 'wikidata') AS known";
+  }
 
   /// Trie, déduplique et nomme les objets reçus.
   static List<GeocodingResult> parse(
@@ -170,7 +182,7 @@ class OsmPlaceSearch {
       final isAddress = source == 'address';
       final title = isAddress
           ? null
-          : text('name_fr') ??
+          : text('name_${appLanguage.code}') ??
                 latinPart(text('name')) ??
                 text('name_en') ??
                 text('name');
@@ -181,7 +193,7 @@ class OsmPlaceSearch {
         street: latinPart(text('street')),
         district: text('district'),
         city: city.name,
-        country: city.countryName,
+        country: countryName(city.countryCode),
         countryCode: city.countryCode,
       );
       if (displayName == null) continue;

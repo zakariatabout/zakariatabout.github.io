@@ -355,7 +355,12 @@ class DestinationView {
           ? (tr('Recherche des parkings…'), tr('Autour de la destination'))
           : _areGaragesMissing(state)
           ? (tr('Parkings non chargés'), tr('La source n’a pas répondu'))
-          : (tr('Aucun parking recensé'), tr('À moins d’un kilomètre'));
+          : (
+              tr('Aucun parking recensé'),
+              capitalized(
+                tr('à moins de {distance}', {'distance': formatDistance(1000)}),
+              ),
+            );
     }
     final usable = [
       for (final garage in garages)

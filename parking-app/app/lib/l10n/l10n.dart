@@ -9,6 +9,7 @@ import 'dart:ui' show Locale;
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
+import 'country_names.dart';
 import 'distance.dart';
 import 'grammar.dart';
 import 'texts_de.dart';
@@ -23,17 +24,26 @@ export 'own_names.dart';
 
 /// Langues de l'écran et de la voix.
 enum AppLanguage {
-  french('fr', 'Français', FrenchGrammar(), {}),
-  english('en', 'English', EnglishGrammar(), englishTexts),
-  spanish('es', 'Español', SpanishGrammar(), spanishTexts),
-  german('de', 'Deutsch', GermanGrammar(), germanTexts),
-  italian('it', 'Italiano', ItalianGrammar(), italianTexts),
-  portuguese('pt', 'Português', PortugueseGrammar(), portugueseTexts);
+  french('fr', 'FR', 'Français', FrenchGrammar(), {}),
+  english('en', 'US', 'English', EnglishGrammar(), englishTexts),
+  spanish('es', 'ES', 'Español', SpanishGrammar(), spanishTexts),
+  german('de', 'DE', 'Deutsch', GermanGrammar(), germanTexts),
+  italian('it', 'IT', 'Italiano', ItalianGrammar(), italianTexts),
+  portuguese('pt', 'BR', 'Português', PortugueseGrammar(), portugueseTexts);
 
-  const AppLanguage(this.code, this.label, this.grammar, this.texts);
+  const AppLanguage(
+    this.code,
+    this.region,
+    this.label,
+    this.grammar,
+    this.texts,
+  );
 
   /// Code ISO 639-1.
   final String code;
+
+  /// Pays dont la voix prend l'accent quand le téléphone n'en dit rien.
+  final String region;
 
   /// Son nom, tel que ses lecteurs l'écrivent.
   final String label;
@@ -54,28 +64,50 @@ enum AppLanguage {
 }
 
 AppLanguage _language = AppLanguage.french;
+String? _region;
 
 /// Langue en cours.
 AppLanguage get appLanguage => _language;
+
+/// Pays où l'on parle la langue en cours comme le propriétaire du téléphone :
+/// un téléphone britannique attend l'anglais de Londres.
+String get appRegion => _region ?? _language.region;
 
 /// Règles de la langue en cours : heures, prix, distances, manœuvres.
 Grammar get grammar => _language.grammar;
 
 /// Change de langue. Ce qui est déjà à l'écran la prend en se redessinant.
-void useLanguage(AppLanguage language) => _language = language;
+void useLanguage(AppLanguage language, {String? region}) {
+  _language = language;
+  _region = region;
+}
 
 /// Règle d'un coup ce que le téléphone dit de son propriétaire : sa langue, ses
-/// unités, son horloge.
-void useHabitsOf(
+/// unités, son horloge. Vrai si l'une d'elles a changé.
+bool useHabitsOf(
   List<Locale> locales, {
   required bool isTwentyFourHours,
   AppLanguage? language,
   DistanceUnits? units,
 }) {
-  _language = language ?? AppLanguage.matching(locales);
+  final before = (_language, _region, distanceUnits, usesTwelveHours);
+  final chosen = language ?? AppLanguage.matching(locales);
+  useLanguage(
+    chosen,
+    region: locales
+        .where((locale) => locale.languageCode == chosen.code)
+        .map((locale) => locale.countryCode)
+        .nonNulls
+        .firstOrNull,
+  );
   distanceUnits = units ?? DistanceUnits.of(locales.firstOrNull?.countryCode);
   usesTwelveHours = !isTwentyFourHours;
+  return before != (_language, _region, distanceUnits, usesTwelveHours);
 }
+
+/// Nom du pays [code] (ISO 3166-1) dans la langue en cours.
+String? countryName(String? code) =>
+    countryNames[_language.code]?[code?.toUpperCase()];
 
 /// Phrases demandées et absentes du catalogue de leur langue.
 @visibleForTesting
@@ -85,6 +117,10 @@ final _hole = RegExp(r'\{(\w+)\}');
 
 /// [french] dans la langue en cours, où `{nom}` laisse place à `values['nom']`.
 String tr(String french, [Map<String, Object?> values = const {}]) {
+  assert(
+    _hole.allMatches(french).every((hole) => values.containsKey(hole[1])),
+    'Il manque une valeur à « $french »\u00A0: $values',
+  );
   var text = french;
   if (_language != AppLanguage.french) {
     final found = _language.texts[french];

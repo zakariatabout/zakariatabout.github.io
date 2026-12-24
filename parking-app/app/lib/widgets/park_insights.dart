@@ -472,8 +472,9 @@ class ParkInsightSheet extends StatelessWidget {
           _note(
             context,
             tr(
-              'Le stationnement redevient gratuit à 20\u00A0h\u00A0: seules les heures '
+              'Le stationnement redevient gratuit à {hour}\u00A0: seules les heures '
               'payantes sont comptées.',
+              {'hour': grammar.openingHour(20 * 60)},
             ),
           ),
         const Divider(height: ParkRadarSpacing.lg),
@@ -506,11 +507,15 @@ class ParkInsightSheet extends StatelessWidget {
         _note(
           context,
           tr(
-            'Payant du lundi au samedi de 9\u00A0h à 20\u00A0h, hors dimanches et jours '
+            'Payant du lundi au samedi de {from} à {to}, hors dimanches et jours '
             'fériés (Ville de Paris). Tarifs issus du jeu de données «\u00A0zones '
             'tarifaires\u00A0»\u00A0; les horodateurs proviennent d’un relevé de 2024. '
             'Le prix affiché sur place ou dans l’application de paiement fait '
             'foi.',
+            {
+              'from': grammar.openingHour(9 * 60),
+              'to': grammar.openingHour(20 * 60),
+            },
           ),
         ),
       ],
