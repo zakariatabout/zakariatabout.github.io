@@ -63,7 +63,7 @@ void main() {
 
     await tester.tap(find.text('Fin du ticket'));
     await tester.tap(find.text('Ajouter un repère'));
-    await tester.tap(find.text('Y aller à pied'));
+    await tester.tap(find.text('Retrouver ma voiture'));
     await tester.tap(find.text('Payer'));
     await tester.tap(find.text('Je libère ma place'));
     expect(taps, ['timer', 'note', 'walk', 'pay', 'release']);
@@ -127,7 +127,7 @@ void main() {
       'Destination à 350 m',
     );
     // On revient : retrouver la voiture, puis repartir.
-    expect(await mainAction(minutesAgo: 90), 'Y aller à pied');
+    expect(await mainAction(minutesAgo: 90), 'Retrouver ma voiture');
     expect(
       await mainAction(minutesAgo: 90, isBeside: true),
       'Je libère ma place',

@@ -104,7 +104,7 @@ class _KnownPosition extends _NoGps implements QuietLocation {
   );
 
   @override
-  Stream<LocationSample> follow() {
+  Stream<LocationSample> follow({bool closely = false}) {
     final steps = _steps = StreamController<LocationSample>(
       onListen: () {
         followers++;

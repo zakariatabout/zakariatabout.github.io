@@ -6,6 +6,7 @@ import 'package:latlong2/latlong.dart';
 import '../config.dart';
 import '../navigation/road_rules.dart';
 import 'network_client.dart';
+import 'polyline_codec.dart';
 import 'routing_service.dart';
 
 /// Vitesse permise et tunnels le long d'un itinéraire, lus dans OpenStreetMap
@@ -136,32 +137,4 @@ class RoadRulesService {
   }
 
   void close() => _network.close();
-}
-
-/// Tracé compressé au format « polyline », à six décimales : vingt fois moins
-/// à envoyer que la liste des points. Ceux-ci sont d'abord arrondis au mètre,
-/// comme pour l'itinéraire.
-String encodePolyline(List<LatLng> points) {
-  final buffer = StringBuffer();
-  void write(int delta) {
-    var rest = delta < 0 ? ~(delta << 1) : delta << 1;
-    while (rest >= 0x20) {
-      buffer.writeCharCode((0x20 | (rest & 0x1f)) + 63);
-      rest >>= 5;
-    }
-    buffer.writeCharCode(rest + 63);
-  }
-
-  int micro(double degrees) => (degrees * 1e5).round() * 10;
-  var latitude = 0;
-  var longitude = 0;
-  for (final point in points) {
-    final nextLatitude = micro(point.latitude);
-    final nextLongitude = micro(point.longitude);
-    write(nextLatitude - latitude);
-    write(nextLongitude - longitude);
-    latitude = nextLatitude;
-    longitude = nextLongitude;
-  }
-  return buffer.toString();
 }

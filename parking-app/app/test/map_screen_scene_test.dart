@@ -691,7 +691,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(world.placeOf(tester, parked).dx, lessThan(0));
-    await tester.tap(find.byTooltip('Retrouver ma voiture'));
+    await tester.tap(find.byTooltip('Voir ma voiture'));
     await tester.pumpAndSettle();
     expect(world.placeOf(tester, parked).dx, closeTo(195, 60));
     await world.close(tester);
@@ -788,9 +788,9 @@ void main() {
     await turn(lying, sideNotch);
     expect(find.byKey(const ValueKey('park-map-panel-side')), findsOneWidget);
     expectBothInView('couché');
-    await tester.tap(find.byTooltip('Retrouver ma voiture'));
+    await tester.tap(find.byTooltip('Voir ma voiture'));
     await tester.pumpAndSettle();
-    expectInView(parked, 'couché, « Retrouver ma voiture »');
+    expectInView(parked, 'couché, « Voir ma voiture »');
     await turn(_phone, const FakeViewPadding(top: 47, bottom: 34));
     expectBothInView('redressé');
 

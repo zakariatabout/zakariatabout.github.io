@@ -89,9 +89,11 @@ class ParkAboutSheet extends StatelessWidget {
         'l’endroit où vous êtes garé, votre minuteur, vos réglages, vos '
         'lieux et destinations récentes, et un historique de vos guidages '
         '(date, durée, résultat, sans position). Vous pouvez tout effacer '
-        'dans Réglages. L’endroit exact où vous êtes garé n’est transmis à '
-        'l’app de cartes de votre téléphone que si vous touchez '
-        '«\u00A0Y aller à pied\u00A0».',
+        'dans Réglages. L’endroit exact où vous êtes garé ne part que si '
+        'vous touchez «\u00A0Retrouver ma voiture\u00A0»\u00A0: arrondi au '
+        'mètre, avec votre position, il va à ce serveur Valhalla, qui rend le '
+        'chemin à pied\u00A0; de même pour une destination rejointe à pied. '
+        'La boussole, elle, ne quitte pas votre téléphone.',
     'Communauté, à Paris seulement\u00A0: pour afficher les signalements '
         'd’autres conducteurs, l’app envoie au serveur de ParkRadar une zone '
         'large autour de votre destination, pas le point exact. Partager '

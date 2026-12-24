@@ -167,7 +167,7 @@ void main() {
 
       // Ces formulations suivent le code : itinéraire à 5 décimales,
       // destination à 4 décimales, bouton « Effacer mes données locales »,
-      // position de la voiture transmise seulement par « Y aller à pied ».
+      // position de la voiture transmise seulement par « Retrouver ma voiture ».
       expect(find.textContaining('arrondies au mètre'), findsOneWidget);
       expect(
         find.textContaining('arrondies à une dizaine de mètres'),
@@ -177,7 +177,7 @@ void main() {
         find.textContaining('Vous pouvez tout effacer dans Réglages'),
         findsOneWidget,
       );
-      expect(find.textContaining('Y aller à pied'), findsOneWidget);
+      expect(find.textContaining('Retrouver ma voiture'), findsOneWidget);
     });
 
     test('les sources pointent vers des adresses https distinctes', () {

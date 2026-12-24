@@ -387,7 +387,7 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
         ? null
         : ParkAction(
             icon: Icons.directions_walk,
-            label: 'Y aller à pied',
+            label: 'Retrouver ma voiture',
             onTap: widget.onWalkToCar,
           );
     final destination = widget.destinationLabel;

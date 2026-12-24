@@ -30,10 +30,10 @@ abstract interface class ParkingSessionStore {
 ///
 /// La position est conservée à la précision du GPS : c'est elle qui permet
 /// de retrouver sa voiture. ParkRadar ne l'envoie nulle part de lui-même ;
-/// elle ne quitte l'appareil que sur une action explicite : « Y aller à
-/// pied » la passe à l'app de cartes du téléphone, et le partage
-/// communautaire en envoie une version arrondie (voir
-/// community_service.dart).
+/// elle ne quitte l'appareil que sur une action explicite : « Retrouver ma
+/// voiture » la passe, arrondie au mètre, au service qui rend le chemin à
+/// pied, et le partage communautaire en envoie une version bien plus arrondie
+/// (voir community_service.dart).
 class SharedPreferencesParkingSessionStore implements ParkingSessionStore {
   SharedPreferencesParkingSessionStore({DateTime Function()? clock})
     : _clock = clock ?? DateTime.now;

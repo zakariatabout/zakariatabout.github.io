@@ -87,6 +87,13 @@ class AppConfig {
     defaultValue: 'https://valhalla1.openstreetmap.de/trace_attributes',
   );
 
+  /// Chemins à pied, le long des rues et des passages (même serveur). Vide :
+  /// la flèche montre la voiture à vol d'oiseau.
+  static const String walkingRouteUrl = String.fromEnvironment(
+    'WALKING_ROUTE_URL',
+    defaultValue: 'https://valhalla1.openstreetmap.de/route',
+  );
+
   /// Template OSM « standard » (criard, très détaillé). Conservé comme
   /// référence : quand il est actif, l'app applique un filtre de couleur
   /// pour l'adoucir ; les fonds pré-stylés (CARTO, Stadia) n'en ont pas

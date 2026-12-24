@@ -74,7 +74,7 @@ CE QUE FAIT PARKRADAR
 • Un guidage de type GPS : flèche de manœuvre, distance, nom de la voie, flèche peinte sur la chaussée avant chaque virage, voix en français, recalcul si vous quittez l’itinéraire.
 • Les parkings : adresse de l’entrée, tarif, hauteur et horaires quand ils sont publiés, et le guidage direct pour y aller.
 • Les places libres en direct là où la ville les publie : parkings de Nantes, Strasbourg, Gand, Hong Kong et de villes du Bade-Wurtemberg ; capteurs de rue à Los Angeles ; bornes de recharge à Paris.
-• Votre voiture en mémoire : où elle est, depuis quand, et l’itinéraire à pied pour la rejoindre.
+• Votre voiture en mémoire : où elle est, depuis quand, et une flèche qui vous y ramène à pied.
 • La fin du ticket : un compte à rebours, un rappel dix minutes avant puis à l’échéance, et un repère libre pour l’étage ou le numéro de place.
 • Vos lieux : domicile, travail, favoris et destinations récentes.
 • Votre véhicule : voiture, deux-roues motorisé ou véhicule lourd, avec la prise en compte de la carte mobilité inclusion.
@@ -156,7 +156,7 @@ elle ne dit pas si une place est libre, et l'écran le rappelle.
 ### Nouveautés de la 1.3.0 — 700 caractères sur 4 000
 
 ```
-• Fiche « voiture garée » : où elle est, depuis quand, si le stationnement est payant en ce moment, et l’itinéraire à pied pour la rejoindre.
+• Fiche « voiture garée » : où elle est, depuis quand, si le stationnement est payant en ce moment, et une flèche qui vous y ramène à pied.
 • Fin du ticket : compte à rebours, rappel dix minutes avant puis à l’échéance, repère libre (étage, numéro de place).
 • Lieux enregistrés : domicile, travail, favoris et destinations récentes.
 • Réglages : type de véhicule, carte mobilité inclusion, guidage vocal. La voix passe même en mode silencieux et baisse la musique pendant une annonce.
@@ -203,7 +203,7 @@ viennent du relevé de la 1.3.0.
 | règles sur la carte | couche réglementaire, `README.md` (« payant, gratuit, résident, réservé et interdit ») |
 | infos du quartier | `lib/services/paris_city_data_service.dart`, `fetchInsights` (l. 119) |
 | guidage vers un parking couvert | contrôleur, `startDirectGuidance` (l. 814) ; bouton « Y aller », `lib/widgets/park_insights.dart`, l. 807 |
-| voiture en mémoire, depuis quand, payant ou non, itinéraire à pied | `lib/services/parking_session_store.dart` ; `lib/widgets/park_parked_card.dart`, l. 125-148, 248 ; `lib/screens/map_screen.dart`, `_walkToCar` (l. 1255) |
+| voiture en mémoire, depuis quand, payant ou non, flèche à pied | `lib/services/parking_session_store.dart` ; `lib/widgets/park_parked_card.dart` ; `lib/widgets/park_walk_panel.dart` ; `lib/screens/map_screen.dart`, `_startWalk` |
 | compte à rebours, rappels dix minutes avant puis à l'échéance, repère | `lib/services/parking_timer_store.dart` ; `lib/services/parking_reminder_service.dart`, l. 51-76 ; `ios/Runner/AppDelegate.swift`, `ParkingReminders` |
 | domicile, travail, favoris, récents | `lib/models/saved_place.dart` ; `map_screen.dart`, `_chooseSuggestion`, `_toggleFavorite`, `_rememberRecent` |
 | type de véhicule, carte mobilité inclusion | `lib/services/app_settings_store.dart` ; `lib/widgets/park_settings_sheet.dart` |
@@ -314,10 +314,12 @@ complété par « Identifiants » si la communauté est active.
 5. **Si le service communautaire n'est pas livré**, « Identifiant de
    l'appareil » passe à « Non » ; « Position précise » reste « Oui » à cause du
    service d'itinéraire.
-6. **« Y aller à pied »** ouvre l'app de cartes du téléphone avec la position
-   de la voiture. C'est une transmission voulue par l'utilisateur vers une
-   autre app, pas une collecte par l'éditeur ; elle est décrite dans la
-   politique de confidentialité.
+6. **« Retrouver ma voiture »** envoie la position et celle de la voiture,
+   arrondies au mètre, au service qui rend le chemin à pied (même association
+   que l'itinéraire). « En transports », proposé au-delà de 5 km, ouvre l'app de
+   cartes du téléphone avec la position de la voiture : une transmission voulue
+   par l'utilisateur vers une autre app, pas une collecte par l'éditeur. Les
+   deux sont décrits dans la politique de confidentialité.
 
 ---
 

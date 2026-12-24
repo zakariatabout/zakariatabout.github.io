@@ -28,6 +28,7 @@ const double _curbWidth = 2.6;
 const double _closedCurbWidth = 1.3;
 const double _casingWidth = 1.3;
 const double _bandWidth = 11;
+const double _pathWidth = 2.6;
 const double _spaceRadius = 1.2;
 
 /// Traits et pastilles à poser dans la rue.
@@ -37,6 +38,7 @@ SceneContent sceneContent(
   List<Polyline> bands = const [],
   List<Polyline<ParkingSpot>> curbs = const [],
   List<CircleMarker> spaces = const [],
+  Polyline? path,
   LatLng? destination,
   Color accent = const Color(0xFFFF6B3D),
 }) {
@@ -106,6 +108,18 @@ SceneContent sceneContent(
         ),
       ...casings,
       ...lines,
+      if (path != null)
+        for (final (color, width, pixels) in [
+          (path.borderColor, _pathWidth + 1.6, 10.5),
+          (path.color, _pathWidth, 6.5),
+        ])
+          ?SceneRibbon.tryCreate(
+            _line(frame, path.points),
+            color: color,
+            width: width,
+            leastPixels: pixels,
+            through: 0.6,
+          ),
     ],
     dots: dots,
     beacons: [

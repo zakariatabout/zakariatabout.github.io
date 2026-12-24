@@ -189,16 +189,16 @@ stratégique et technique 2026 est dans
   7 jours. Sans signal, en sous-sol surtout, la voiture est notée au dernier
   point connu du trajet s'il a moins de dix minutes, et l'app le dit.
   ParkRadar n'envoie cette position nulle part de lui-même : elle
-  ne quitte l'appareil que sur une action explicite (« Y aller à pied » la
-  passe à l'app de cartes du téléphone ; le partage communautaire en envoie
-  une version arrondie). La grille tarifaire de la zone est mémorisée au
+  ne quitte l'appareil que sur une action explicite (« Retrouver ma voiture »
+  l'envoie, au mètre près, au service qui rend le chemin à pied ; le partage
+  communautaire en envoie une version bien plus arrondie). La grille tarifaire de la zone est mémorisée au
   moment de se garer, pour ne pas avoir à la redemander. Repartir en guidage
   libère la place.
 - **Fiche « voiture garée »** : depuis quand, à quelle distance, si le
   stationnement est payant en ce moment (et à quel tarif), fin du ticket
   avec compte à rebours et rappels (10 minutes avant, puis à la fin), repère
-  libre (« niveau -2, place 214 »), itinéraire à pied dans l'app de cartes du
-  téléphone, lien vers la page officielle de paiement de la Ville de Paris.
+  libre (« niveau -2, place 214 »), lien vers la page officielle de paiement de
+  la Ville de Paris.
   Garé gratuitement dans une rue de Paris, « Me prévenir » règle le rappel
   avant la reprise du payant. Dans un parking, la fiche garde son nom et son
   prix au lieu des règles de la rue.
@@ -209,8 +209,13 @@ stratégique et technique 2026 est dans
 - **Bienvenue** : au premier lancement, une feuille en quatre points (ce que
   fait l'app, le guidage, « des estimations, pas des garanties », l'usage des
   données), affichée une seule fois.
-- **Dernier bout à pied** : garé à distance de la destination, la fiche
-  propose l'itinéraire piéton vers celle-ci.
+- **Retrouver ma voiture** : une grande flèche qui tourne avec le téléphone
+  (boussole de l'iPhone, d'Android ou du navigateur), la distance, la prochaine
+  rue et des vibrations quand on fait face au bon chemin. La carte tourne avec
+  le marcheur ; le chemin suit les rues, les passages et les escaliers (serveur
+  Valhalla de FOSSGIS). Sans boussole, l'app attend quelques pas avant de montrer
+  une direction. À plus de 5 km, elle montre la voiture et propose les
+  transports. La même marche mène du stationnement à la destination.
 - **Lieux enregistrés** : Domicile, Travail, favoris (étoile de la fiche de
   destination) et destinations récentes, sur l'appareil uniquement. Un geste
   suffit pour partir vers l'un d'eux (flèche à droite de la ligne) ; glisser

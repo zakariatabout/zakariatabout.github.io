@@ -65,6 +65,13 @@ Aucun nouvel hôte. Ce qui change [V] :
   mot dans les « GitHub Discussions » du projet (**pas encore envoyé**)
   (`https://valhalla.github.io/valhalla/`). La page des conditions de FOSSGIS
   n'a pas pu être lue (accès refusé aux robots).
+- **Chemin à pied** (`WalkingRouteService`,
+  `lib/services/walking_route_service.dart`) : même serveur Valhalla. Après un
+  appui sur « Retrouver ma voiture » seulement, à moins de 5 km : votre position
+  du moment et celle de la voiture partent, puis de nouveau si vous vous
+  écartez du chemin, au plus une fois toutes les 12 s. La boussole, elle, ne
+  quitte pas le téléphone. Sans réponse, la flèche montre la voiture à vol
+  d'oiseau.
 - **Autorisations** : iOS, modes d'arrière-plan `location` et `audio`
   (`ios/Runner/Info.plist`) ; Android, `FOREGROUND_SERVICE`,
   `FOREGROUND_SERVICE_LOCATION` et `WAKE_LOCK`.
@@ -237,11 +244,12 @@ seulement leur lecture sur une réponse réelle enregistrée.
 | 3 bis | Villes en direct — `data.lacity.org`, `data.nantesmetropole.fr`, `data.strasbourg.eu`, `data.stad.gent`, `api.data.gov.hk`, `api.mobidata-bw.de` | coordonnées de la destination, rayons 450 à 1 500 m | au choix d'une destination dans leur zone, puis toutes les 2 min tant que l'état est affiché (30 fois au plus) | 4 décimales, environ 11 m |
 | 4 | OSRM — `router.project-osrm.org` | point de départ, points de passage, destination, sens de marche en roulant ; pour les temps de conduite, destination et rues seulement | au choix d'une destination (temps entre rues), aperçu, départ du guidage, recalcul | 5 décimales, environ 1 m ; sens de marche au degré |
 | 4 bis | Valhalla — `valhalla1.openstreetmap.de` | tracé de l'itinéraire suivi | au départ du guidage et à chaque nouvel itinéraire, puis tous les 150 km | 5 décimales, environ 1 m |
+| 4 ter | Valhalla — même hôte | votre position et la voiture garée, ou la destination | au toucher de « Retrouver ma voiture » ou de « Destination à … » (fiche de la voiture garée), puis si l'on s'écarte du chemin, au plus toutes les 12 s | 5 décimales, environ 1 m |
 | 5 | OpenFreeMap — `tiles.openfreemap.org` | numéros des tuiles affichées | ville en 3D (partout) et fond de carte (iOS, Android) | tuile d'environ 1,6 km au plus fin |
 | 6 | OpenStreetMap — `tile.openstreetmap.org` | numéros des tuiles affichées | carte de repli (web, démarrage, panne) | tuile d'environ 50 m au plus fin |
 | 7 | Supabase — `xkhsvwqzuzmrvdrghshv.supabase.co` (lecture) | rectangle autour de la destination | au choix d'une destination **à Paris**, puis toutes les 20 s tant que le service répond | rectangle calé sur une grille de 0,001° ; voir § 2.8 |
 | 8 | Supabase — même hôte (écriture) | type d'événement, zone arrondie, jeton d'installation | seulement si le service répond **et** si l'utilisateur choisit « Partager la zone » | 3 décimales (cellule d'environ 111 m × 73 m) |
-| 9 | App de cartes du téléphone | position de la voiture garée, ou destination | seulement au toucher de « Y aller à pied » ou de « Destination à … » (fiche de la voiture garée) | 6 décimales |
+| 9 | App de cartes du téléphone | position de la voiture garée, ou destination | seulement au toucher de « En transports », proposé quand elle est à plus de 5 km | 6 décimales |
 | 10 | Navigateur | adresse ouverte | à la demande (liens) | — |
 
 Chaque requête expose en plus l'**adresse IP** de l'appareil à l'hôte contacté
@@ -252,7 +260,9 @@ Ce qui **ne part jamais** [V] :
 - le suivi continu de la position, sur la carte comme pendant le guidage (tout
   est calculé sur l'appareil ; seul un recalcul renvoie la position du moment
   au service d'itinéraire) ;
-- la position exacte de la voiture garée, hors « Y aller à pied » ;
+- la position exacte de la voiture garée, hors « Retrouver ma voiture »
+  (au mètre) et « En transports » ;
+- la direction que donne la boussole ;
 - les réglages, dont la carte mobilité inclusion ;
 - la liste des lieux enregistrés, le minuteur et son repère ;
 - l'historique local des guidages ;
@@ -499,7 +509,7 @@ et Nantes refusent.
 
 | Geste | Destination | Ce qui est transmis | Référence |
 |---|---|---|---|
-| « Y aller à pied » (fiche de la voiture garée) | `maps.apple.com` sur iOS, `www.google.com/maps/dir/` ailleurs | **la position de la voiture, à 6 décimales**, comme destination d'un trajet à pied | `map_screen.dart`, `_walkToCar` (l. 1255-1272) ; `lib/widgets/park_parked_card.dart`, l. 248 |
+| « En transports » (voiture à plus de 5 km) | `maps.apple.com` sur iOS, `www.google.com/maps/dir/` ailleurs | **la position de la voiture, à 6 décimales**, comme destination d'un trajet en transports | `map_screen.dart`, `_showFarAway` |
 | « Payer », « Tarifs officiels » | `https://www.paris.fr/pages/payer-son-stationnement-2129` | rien | `_openPayment` (l. 1276) ; `lib/services/paris_parking_rules.dart`, `sourceUrl` (l. 19-20) |
 | « Règles officielles » (titulaires de la carte mobilité inclusion) | `https://www.paris.fr/pages/le-stationnement-pour-les-personnes-en-situation-de-handicap-7844` | rien | `lib/widgets/park_insights.dart`, l. 484-497 ; `paris_parking_rules.dart`, `disabledPermitSourceUrl` (l. 27-28) |
 | Sites d'exploitants de parkings, documents officiels | adresse fournie par Paris Data | rien | `lib/models/city_insights.dart`, l. 167, 786, 820 |
@@ -507,7 +517,7 @@ et Nantes refusent.
 
 Tous passent par `_openExternalLink` (l. 2437-2444) ou `launchUrl` en mode
 application externe. L'app n'ajoute aucun paramètre aux adresses, hormis la
-position de la voiture pour le trajet à pied.
+position de la voiture pour le trajet en transports.
 
 ---
 
@@ -797,7 +807,7 @@ Restent ouverts :
 - Le contenu et les droits d'écriture de l'ancienne table `parking_events`.
 - Le fonctionnement hors ligne de la synthèse vocale selon le système.
 - La région d'hébergement du projet Supabase.
-- Le comportement sur appareil des notifications et de « Y aller à pied ».
+- Le comportement sur appareil des notifications et de la boussole.
 
 ---
 

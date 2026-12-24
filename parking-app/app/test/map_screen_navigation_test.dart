@@ -1348,7 +1348,7 @@ void main() {
     expect(find.textContaining('zone'), findsNothing);
     expect(find.text('Payer'), findsNothing);
     // À côté de la voiture : ni chemin pour y aller, ni point qui la cache.
-    expect(find.text('Y aller à pied'), findsNothing);
+    expect(find.text('Retrouver ma voiture'), findsNothing);
     for (var frame = 0; frame < 20; frame++) {
       await tester.pump(const Duration(milliseconds: 100));
     }

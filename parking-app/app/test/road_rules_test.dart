@@ -6,6 +6,7 @@ import 'package:http/testing.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:parking_app/navigation/road_rules.dart';
 import 'package:parking_app/navigation/speed_unit.dart';
+import 'package:parking_app/services/polyline_codec.dart';
 import 'package:parking_app/services/road_rules_service.dart';
 import 'package:parking_app/services/routing_service.dart';
 

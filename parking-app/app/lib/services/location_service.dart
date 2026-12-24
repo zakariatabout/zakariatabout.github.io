@@ -155,8 +155,9 @@ abstract interface class QuietLocation {
   Future<LocationSample?> lastKnown();
 
   /// Suit le téléphone pas à pas, hors trajet. Se tait et se termine si l'app
-  /// n'y est pas déjà autorisée.
-  Stream<LocationSample> follow();
+  /// n'y est pas déjà autorisée. [closely] : à chaque pas, le temps d'une
+  /// marche guidée.
+  Stream<LocationSample> follow({bool closely = false});
 
   /// Vrai si une mesure peut se demander pendant [follow]. Un navigateur n'y
   /// répond qu'au déplacement suivant : sur un ordinateur posé, jamais.
@@ -199,21 +200,25 @@ LocationSettings drivingLocationSettings(TargetPlatform platform) {
 /// Réglages du GPS hors trajet : une mesure tous les cinq mètres suffit à un
 /// piéton, et un téléphone posé ne consomme presque rien.
 @visibleForTesting
-LocationSettings strollingLocationSettings(TargetPlatform platform) {
-  const step = 5;
+LocationSettings strollingLocationSettings(
+  TargetPlatform platform, {
+  bool closely = false,
+}) {
+  final step = closely ? 1 : 5;
   return switch (platform) {
     TargetPlatform.android => AndroidSettings(
       accuracy: LocationAccuracy.high,
       distanceFilter: step,
-      intervalDuration: const Duration(seconds: 2),
+      intervalDuration: Duration(seconds: closely ? 1 : 2),
     ),
     TargetPlatform.iOS || TargetPlatform.macOS => AppleSettings(
-      accuracy: LocationAccuracy.high,
+      accuracy: closely ? LocationAccuracy.best : LocationAccuracy.high,
+      activityType: closely ? ActivityType.fitness : ActivityType.other,
       distanceFilter: step,
       // Hors trajet, la position n'est lue que l'app à l'écran.
       allowBackgroundLocationUpdates: false,
     ),
-    _ => const LocationSettings(
+    _ => LocationSettings(
       accuracy: LocationAccuracy.high,
       distanceFilter: step,
     ),
@@ -265,7 +270,7 @@ class DeviceLocationService implements LocationService, QuietLocation {
   }
 
   @override
-  Stream<LocationSample> follow() async* {
+  Stream<LocationSample> follow({bool closely = false}) async* {
     try {
       if (!await _isAllowed()) return;
     } catch (_) {
@@ -274,6 +279,7 @@ class DeviceLocationService implements LocationService, QuietLocation {
     yield* Geolocator.getPositionStream(
       locationSettings: strollingLocationSettings(
         kIsWeb ? TargetPlatform.fuchsia : defaultTargetPlatform,
+        closely: closely,
       ),
     ).map(_sampleOf);
   }

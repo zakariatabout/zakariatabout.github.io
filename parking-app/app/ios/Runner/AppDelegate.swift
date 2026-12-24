@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreLocation
 import Flutter
 import UIKit
 import UserNotifications
@@ -19,6 +20,7 @@ import UserNotifications
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     ParkingReminders.register(with: engineBridge.applicationRegistrar.messenger())
     RecordedVoice.register(with: engineBridge.applicationRegistrar.messenger())
+    Compass.register(with: engineBridge.applicationRegistrar.messenger())
   }
 
   override func userNotificationCenter(
@@ -228,5 +230,77 @@ final class RecordedVoice: NSObject, AVAudioPlayerDelegate {
 
   func audioPlayerDecodeErrorDidOccur(_ player: AVAudioPlayer, error: Error?) {
     finish(played: false)
+  }
+}
+
+/// Boussole de la marche à pied (`lib/services/compass_native.dart`).
+///
+/// Canal d'événements `parkradar/compass` : direction du haut de l'écran, en
+/// degrés depuis le nord. Il se tait sans boussole, ou quand elle doute d'elle.
+/// Rien n'est gardé ni envoyé.
+final class Compass: NSObject, FlutterStreamHandler, CLLocationManagerDelegate {
+  private static var shared: Compass?
+
+  private lazy var manager = CLLocationManager()
+  private var events: FlutterEventSink?
+
+  /// Au-delà, en degrés, la flèche pourrait envoyer du mauvais côté.
+  private static let worstError = 60.0
+
+  static func register(with messenger: FlutterBinaryMessenger) {
+    let compass = Compass()
+    shared = compass
+    FlutterEventChannel(name: "parkradar/compass", binaryMessenger: messenger)
+      .setStreamHandler(compass)
+  }
+
+  func onListen(
+    withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink
+  ) -> FlutterError? {
+    guard CLLocationManager.headingAvailable() else { return nil }
+    self.events = events
+    manager.delegate = self
+    // Le vrai nord dépend de l'endroit : iOS ne le donne qu'à qui suit aussi
+    // la position. Celle-ci est lue au plus vague, et n'est pas utilisée.
+    manager.desiredAccuracy = kCLLocationAccuracyThreeKilometers
+    manager.distanceFilter = 3000
+    manager.startUpdatingLocation()
+    manager.startUpdatingHeading()
+    return nil
+  }
+
+  func onCancel(withArguments arguments: Any?) -> FlutterError? {
+    guard events != nil else { return nil }
+    events = nil
+    manager.stopUpdatingHeading()
+    manager.stopUpdatingLocation()
+    return nil
+  }
+
+  func locationManager(_ manager: CLLocationManager, didUpdateHeading heading: CLHeading) {
+    // Le téléphone a tourné avec son écran : la prochaine mesure en tient compte.
+    let held = Self.orientation
+    if manager.headingOrientation != held {
+      manager.headingOrientation = held
+      return
+    }
+    guard heading.headingAccuracy >= 0, heading.headingAccuracy <= Self.worstError else { return }
+    events?(heading.trueHeading >= 0 ? heading.trueHeading : heading.magneticHeading)
+  }
+
+  /// Sans autorisation, la position ne vient pas : le nord des aimants suffit.
+  func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {}
+
+  /// Un écran tourné vers la gauche l'est parce que le téléphone l'est vers la
+  /// droite.
+  private static var orientation: CLDeviceOrientation {
+    let scene = UIApplication.shared.connectedScenes.lazy
+      .compactMap { $0 as? UIWindowScene }.first
+    switch scene?.interfaceOrientation {
+    case .landscapeLeft: return .landscapeRight
+    case .landscapeRight: return .landscapeLeft
+    case .portraitUpsideDown: return .portraitUpsideDown
+    default: return .portrait
+    }
   }
 }

@@ -59,7 +59,7 @@ notamment `PHOTON_SEARCH_URL`, `GEOCODING_SEARCH_URL`, `POSTPASS_URL`,
   au mètre, rues et données de Paris à ~11 m, lecture communautaire sur une
   grille de ~100 m (`test/data_minimization_test.dart` verrouille ces
   arrondis). La position exacte de la voiture garée ne quitte l'appareil que
-  sur une action explicite (« Y aller à pied », partage arrondi).
+  sur une action explicite (« Retrouver ma voiture », partage arrondi).
 - Le partage communautaire n'est proposé que si le service répond ; les
   relances s'arrêtent après trois échecs.
 - Les prix affichés viennent du jeu « zones tarifaires » et les horaires
