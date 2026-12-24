@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../controllers/destination_view.dart';
 import '../design_system/design_system.dart';
+import '../l10n/l10n.dart';
 
 /// Sélecteur « Dans la rue · Parkings · Bornes » de la fiche de destination.
 ///
@@ -31,10 +32,10 @@ class ParkLensBar extends StatelessWidget {
     final scheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
     final lenses = [
-      (PlaceLens.street, Icons.signpost_outlined, 'Dans la rue', null),
-      (PlaceLens.garages, Icons.local_parking, 'Parkings', garageCount),
+      (PlaceLens.street, Icons.signpost_outlined, tr('Dans la rue'), null),
+      (PlaceLens.garages, Icons.local_parking, tr('Parkings'), garageCount),
       if (stationCount > 0)
-        (PlaceLens.charging, Icons.ev_station, 'Bornes', stationCount),
+        (PlaceLens.charging, Icons.ev_station, tr('Bornes'), stationCount),
     ];
     // Place de l'onglet choisi, en parts de la largeur.
     var before = 0.0;

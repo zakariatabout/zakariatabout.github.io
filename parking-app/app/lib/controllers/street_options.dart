@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:latlong2/latlong.dart';
 
+import '../l10n/l10n.dart';
 import '../models/city_insights.dart';
 import '../models/parking_spot.dart';
 import '../models/street_segment.dart';
@@ -43,7 +44,7 @@ class StreetOption {
   /// Ce qu'on peut y faire, en clair ; null pour une rue hors tour dont on ne
   /// sait rien.
   String? get ruleLabel =>
-      status?.headline ?? (step == null ? null : 'Règle à lire sur place');
+      status?.headline ?? (step == null ? null : tr('Règle à lire sur place'));
 
   /// Places où ce statut s'applique, libres ou non.
   final int places;

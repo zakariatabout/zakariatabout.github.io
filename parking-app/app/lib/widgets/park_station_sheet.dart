@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../design_system/design_system.dart';
+import '../l10n/l10n.dart';
 import '../models/city_insights.dart';
 import '../services/garage_summary.dart';
 import 'park_place_rows.dart';
@@ -59,12 +60,17 @@ class ParkStationSheet extends StatelessWidget {
               [
                 station.hasLiveStatus
                     ? updated == null
-                          ? 'État publié en direct\u00A0: une borne libre peut être '
-                                'prise avant votre arrivée.'
-                          : 'Relevé ${liveAgeLabel(updated, now)}\u00A0: une borne '
-                                'libre peut être prise avant votre arrivée.'
-                    : 'La source ne dit pas si les bornes sont libres.',
-                'Source\u00A0: $sourceLabel.',
+                          ? tr(
+                              'État publié en direct\u00A0: une borne libre peut être '
+                              'prise avant votre arrivée.',
+                            )
+                          : tr(
+                              'Relevé {age}\u00A0: une borne '
+                              'libre peut être prise avant votre arrivée.',
+                              {'age': liveAgeLabel(updated, now)},
+                            )
+                    : tr('La source ne dit pas si les bornes sont libres.'),
+                tr('Source\u00A0: {source}.', {'source': sourceLabel}),
               ].join(' '),
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
@@ -74,7 +80,7 @@ class ParkStationSheet extends StatelessWidget {
             FilledButton.icon(
               onPressed: onGo,
               icon: const Icon(Icons.navigation),
-              label: const Text('Y aller'),
+              label: Text(tr('Y aller')),
             ),
           ],
         ),

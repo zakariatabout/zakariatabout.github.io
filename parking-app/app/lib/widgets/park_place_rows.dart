@@ -12,8 +12,10 @@ import 'park_motion.dart';
 
 /// « 140 m · 3 min à pied » : la distance est mesurée à vol d'oiseau, la
 /// durée estimée sur un trajet réel.
-String walkLabel(double meters) =>
-    '${formatDistance(meters)} · ${walkMinutes(meters)}\u00A0min à pied';
+String walkLabel(double meters) => tr(
+  '{distance} · {minutes}\u00A0min à pied',
+  {'distance': formatDistance(meters), 'minutes': walkMinutes(meters)},
+);
 
 /// Flèche en fin de ligne : partir tout de suite, sans ouvrir la fiche.
 class ParkGoButton extends StatelessWidget {
@@ -220,7 +222,7 @@ class ParkStreetRow extends StatelessWidget {
     final secondary = [
       if ((vacant ?? 0) > 0) ?status?.headline,
       ?count,
-      if (vacant == 0) 'aucune vue libre',
+      if (vacant == 0) tr('aucune vue libre'),
       walkLabel(option.distanceMeters),
     ].join(' · ');
     final title = [
@@ -247,8 +249,11 @@ class ParkStreetRow extends StatelessWidget {
       semanticLabel: [
         if (option.step case final step?)
           switch (option.lastStep) {
-            final last? => 'Étapes $step à $last',
-            null => 'Étape $step',
+            final last? => tr('Étapes {step} à {last}', {
+              'step': step,
+              'last': last,
+            }),
+            null => tr('Étape {step}', {'step': step}),
           },
         title,
         ?primary,
@@ -315,12 +320,12 @@ class ParkGarageRow extends StatelessWidget {
           when !(garage.description?.saysKind ?? false) &&
               !garage.name.toLowerCase().contains(kind))
         kind,
-      if (summary.isUsable && !garage.isPublic) 'accès à vérifier',
+      if (summary.isUsable && !garage.isPublic) tr('accès à vérifier'),
     ].join(' · ');
     return _PlaceRow(
       leading: ParkGarageBadge(isUsable: summary.isUsable),
       title: garage.name,
-      primary: primary.isEmpty ? 'Tarif non publié' : primary,
+      primary: primary.isEmpty ? tr('Tarif non publié') : primary,
       primaryColor: !summary.isUsable
           ? colors.danger.foreground
           : isFree || summary.isFree
@@ -437,13 +442,13 @@ class ParkChargingRow extends StatelessWidget {
       primaryColor: isOpen ? colors.success.foreground : null,
       secondary: secondary,
       semanticLabel: [
-        'Borne ${station.address}',
+        tr('Borne {address}', {'address': station.address}),
         if (primary.isNotEmpty) primary,
         secondary,
       ].join(', '),
       onTap: onTap,
       onGo: onGo,
-      goTooltip: 'Aller à ${station.address}',
+      goTooltip: tr('Aller à {address}', {'address': station.address}),
     );
   }
 

@@ -245,7 +245,10 @@ Marker streetMarker(
     height: 44,
     child: Semantics(
       button: onTap != null,
-      label: 'Étape $step, ${shownName(street.name)}',
+      label: tr('Étape {step}, {street}', {
+        'step': step,
+        'street': shownName(street.name),
+      }),
       child: ExcludeSemantics(
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
@@ -412,7 +415,7 @@ class MapPlace {
       isBest: isBest,
       isUsable: summary.isUsable,
       label: switch (summary.state) {
-        GarageState.full => 'Complet',
+        GarageState.full => tr('Complet'),
         GarageState.closed || GarageState.restricted => null,
         GarageState.usable => switch (summary.freeSpaces) {
           final free? => trCount(free, '{count} libre', '{count} libres'),
@@ -455,7 +458,7 @@ class MapPlace {
           ? trCount(free, '{count} libre', '{count} libres')
           : null,
       semanticLabel: [
-        'Borne de recharge ${station.address}',
+        tr('Borne de recharge {address}', {'address': station.address}),
         if (station.hasLiveStatus)
           trCount(
             free,

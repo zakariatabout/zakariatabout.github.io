@@ -590,7 +590,7 @@ class ParkingMapController extends ChangeNotifier {
           _state.copyWith(
             searching: false,
             suggestions: instant,
-            notice: 'Recherche indisponible. Vérifiez votre connexion.',
+            notice: tr('Recherche indisponible. Vérifiez votre connexion.'),
           ),
         );
         return;
@@ -1208,7 +1208,7 @@ class ParkingMapController extends ChangeNotifier {
     if (type == 'freed' && _state.parkedPosition == null) {
       _emit(
         _state.copyWith(
-          notice: 'Aucun stationnement ParkRadar actif à libérer.',
+          notice: tr('Aucun stationnement ParkRadar actif à libérer.'),
         ),
       );
       return false;
@@ -1285,7 +1285,7 @@ class ParkingMapController extends ChangeNotifier {
       _emit(
         _state.copyWith(
           routing: false,
-          notice: 'Itinéraire indisponible. Réessayez.',
+          notice: tr('Itinéraire indisponible. Réessayez.'),
         ),
       );
       return false;
@@ -1336,8 +1336,9 @@ class ParkingMapController extends ChangeNotifier {
     if (!_state.canFollowLoop) {
       _emit(
         _state.copyWith(
-          notice:
-              'Guidage bloqué\u00A0: l’inventaire des régimes n’est pas disponible.',
+          notice: tr(
+            'Guidage bloqué\u00A0: l’inventaire des régimes n’est pas disponible.',
+          ),
         ),
       );
       return false;
@@ -1363,7 +1364,7 @@ class ParkingMapController extends ChangeNotifier {
       _emit(
         _state.copyWith(
           routing: false,
-          notice: 'Les rues conseillées viennent de changer. Réessayez.',
+          notice: tr('Les rues conseillées viennent de changer. Réessayez.'),
         ),
       );
       return false;
@@ -1372,7 +1373,7 @@ class ParkingMapController extends ChangeNotifier {
       _emit(
         _state.copyWith(
           routing: false,
-          notice: 'Itinéraire indisponible. Réessayez.',
+          notice: tr('Itinéraire indisponible. Réessayez.'),
         ),
       );
       return false;

@@ -36,10 +36,10 @@ class ParkWalkPanel extends StatelessWidget {
       final isThere = walk.direction?.isThere ?? false;
       final label = Text(
         !isThere
-            ? 'Arrêter'
+            ? tr('Arrêter')
             : walk.isToCar
-            ? 'Voiture retrouvée'
-            : 'Terminer',
+            ? tr('Voiture retrouvée')
+            : tr('Terminer'),
       );
       return ParkSheetContent(
         body: Column(
@@ -161,7 +161,9 @@ class ParkWalkPanel extends StatelessWidget {
                               if (minutes != null) ...[
                                 const SizedBox(width: ParkRadarSpacing.xs),
                                 Text(
-                                  '$minutes\u00A0min',
+                                  tr('{minutes}\u00A0min', {
+                                    'minutes': minutes,
+                                  }),
                                   style: const TextStyle(
                                     fontSize: 20,
                                     fontWeight: FontWeight.w700,
@@ -239,20 +241,20 @@ class ParkWalkPanel extends StatelessWidget {
     double? turn,
   ) => switch (direction) {
     null => (
-      title: 'Un instant',
-      hint: 'Recherche de votre position',
+      title: tr('Un instant'),
+      hint: tr('Recherche de votre position'),
       detail: null,
     ),
     FootDirection(isThere: true) => (
-      title: 'Vous y êtes',
+      title: tr('Vous y êtes'),
       hint: walk.isToCar
-          ? 'Votre voiture est tout près'
-          : 'C’est tout près de vous',
+          ? tr('Votre voiture est tout près')
+          : tr('C’est tout près de vous'),
       detail: null,
     ),
     _ when turn == null => (
       title: formatDistance(direction.meters),
-      hint: 'Faites quelques pas',
+      hint: tr('Faites quelques pas'),
       detail: tr('La flèche s’orientera. C’est vers {side}.', {
         'side': compassName(direction.bearing),
       }),

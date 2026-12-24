@@ -63,7 +63,7 @@ class ParkArrivalSheet extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              'Quand arrivez-vous\u00A0?',
+              tr('Quand arrivez-vous\u00A0?'),
               style: theme.textTheme.titleLarge,
             ),
             const SizedBox(height: 2),
@@ -83,14 +83,14 @@ class ParkArrivalSheet extends StatelessWidget {
               child: ChoiceChip(
                 key: const Key('arrival-now'),
                 avatar: const Icon(Icons.bolt, size: 18),
-                label: const Text('Maintenant'),
+                label: Text(tr('Maintenant')),
                 showCheckmark: false,
                 selected: selectedHour == null,
                 onSelected: (_) => onSelected(null),
               ),
             ),
-            if (today.isNotEmpty) hours('Aujourd’hui', today),
-            hours('Demain', tomorrow),
+            if (today.isNotEmpty) hours(tr('Aujourd’hui'), today),
+            hours(tr('Demain'), tomorrow),
           ],
         ),
       ),

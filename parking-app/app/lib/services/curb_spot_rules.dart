@@ -82,29 +82,29 @@ enum CurbSpotKind {
 
 extension CurbSpotKindLabel on CurbSpotKind {
   String get label => switch (this) {
-    CurbSpotKind.paidMixed => 'Payant · visiteurs et résidents',
-    CurbSpotKind.paidVisitors => 'Payant · visiteurs (voie rotative)',
-    CurbSpotKind.free => 'Gratuit',
-    CurbSpotKind.disabled => 'Réservé PMR (GIG-GIC)',
-    CurbSpotKind.deliveryShared => 'Livraison partagée',
-    CurbSpotKind.deliveryOnly => 'Livraison permanente',
-    CurbSpotKind.motorbike => 'Deux-roues motorisés',
-    CurbSpotKind.bicycle => 'Vélos',
-    CurbSpotKind.charging => 'Recharge électrique',
-    CurbSpotKind.carSharing => 'Véhicules partagés',
-    CurbSpotKind.coach => 'Autocars',
-    CurbSpotKind.taxi => 'Taxis',
-    CurbSpotKind.reserved => 'Réservé',
-    CurbSpotKind.unknown => 'Régime à vérifier sur place',
-    CurbSpotKind.paid => 'Payant',
-    CurbSpotKind.allowed => 'Stationnement autorisé',
-    CurbSpotKind.forbidden => 'Stationnement interdit',
+    CurbSpotKind.paidMixed => tr('Payant · visiteurs et résidents'),
+    CurbSpotKind.paidVisitors => tr('Payant · visiteurs (voie rotative)'),
+    CurbSpotKind.free => tr('Gratuit'),
+    CurbSpotKind.disabled => tr('Réservé PMR (GIG-GIC)'),
+    CurbSpotKind.deliveryShared => tr('Livraison partagée'),
+    CurbSpotKind.deliveryOnly => tr('Livraison permanente'),
+    CurbSpotKind.motorbike => tr('Deux-roues motorisés'),
+    CurbSpotKind.bicycle => tr('Vélos'),
+    CurbSpotKind.charging => tr('Recharge électrique'),
+    CurbSpotKind.carSharing => tr('Véhicules partagés'),
+    CurbSpotKind.coach => tr('Autocars'),
+    CurbSpotKind.taxi => tr('Taxis'),
+    CurbSpotKind.reserved => tr('Réservé'),
+    CurbSpotKind.unknown => tr('Régime à vérifier sur place'),
+    CurbSpotKind.paid => tr('Payant'),
+    CurbSpotKind.allowed => tr('Stationnement autorisé'),
+    CurbSpotKind.forbidden => tr('Stationnement interdit'),
   };
 
   /// [label] sans « Payant », quand le statut le dit déjà.
   String get audience => switch (this) {
-    CurbSpotKind.paidMixed => 'visiteurs et résidents',
-    CurbSpotKind.paidVisitors => 'visiteurs (voie rotative)',
+    CurbSpotKind.paidMixed => tr('visiteurs et résidents'),
+    CurbSpotKind.paidVisitors => tr('visiteurs (voie rotative)'),
     _ => label,
   };
 }
@@ -306,10 +306,10 @@ CurbSpotStatus curbSpotStatus(
 
   CurbSpotStatus paidOrFree() {
     if (hasDisabledPermit) {
-      return const CurbSpotStatus(
+      return CurbSpotStatus(
         access: CurbSpotAccess.free,
-        headline: 'Gratuit avec votre carte',
-        detail: 'Ticket HANDI à prendre sur une place payante.',
+        headline: tr('Gratuit avec votre carte'),
+        detail: tr('Ticket HANDI à prendre sur une place payante.'),
       );
     }
     final change = ParisStreetParkingRules.nextChange(paris);
@@ -329,15 +329,15 @@ CurbSpotStatus curbSpotStatus(
               tr('Payant {until}', {'until': until}),
               ?price,
             ].join(' · '),
-            detail: 'Ensuite, gratuit. 6 heures au plus pour un visiteur.',
+            detail: tr('Ensuite, gratuit. 6 heures au plus pour un visiteur.'),
             hourlyRate: rate,
           )
         : CurbSpotStatus(
             access: CurbSpotAccess.free,
             headline: tr('Gratuit {until}', {'until': until}),
             detail: price == null
-                ? 'Ensuite, payant.'
-                : 'Ensuite, payant\u00A0: $price.',
+                ? tr('Ensuite, payant.')
+                : tr('Ensuite, payant\u00A0: {price}.', {'price': price}),
           );
   }
 
@@ -346,19 +346,21 @@ CurbSpotStatus curbSpotStatus(
     case CurbSpotKind.paidVisitors:
       return paidOrFree();
     case CurbSpotKind.free:
-      return const CurbSpotStatus(
+      return CurbSpotStatus(
         access: CurbSpotAccess.free,
-        headline: 'Gratuit',
+        headline: tr('Gratuit'),
       );
     case CurbSpotKind.disabled:
       return hasDisabledPermit
-          ? const CurbSpotStatus(
+          ? CurbSpotStatus(
               access: CurbSpotAccess.free,
-              headline: 'Réservé PMR\u00A0: gratuit avec votre carte',
+              headline: tr('Réservé PMR\u00A0: gratuit avec votre carte'),
             )
-          : const CurbSpotStatus(
+          : CurbSpotStatus(
               access: CurbSpotAccess.reserved,
-              headline: 'Réservé aux titulaires d’une carte de stationnement',
+              headline: tr(
+                'Réservé aux titulaires d’une carte de stationnement',
+              ),
             );
     case CurbSpotKind.deliveryShared:
       final change = _sharedDeliveryNextChange(paris);
@@ -383,47 +385,47 @@ CurbSpotStatus curbSpotStatus(
               detail: rule,
             );
     case CurbSpotKind.deliveryOnly:
-      return const CurbSpotStatus(
+      return CurbSpotStatus(
         access: CurbSpotAccess.reserved,
-        headline: 'Livraisons uniquement, à toute heure',
+        headline: tr('Livraisons uniquement, à toute heure'),
       );
     case CurbSpotKind.motorbike:
       return isMotorbike
           ? paidOrFree()
-          : const CurbSpotStatus(
+          : CurbSpotStatus(
               access: CurbSpotAccess.reserved,
-              headline: 'Réservé aux deux-roues motorisés',
+              headline: tr('Réservé aux deux-roues motorisés'),
             );
     case CurbSpotKind.charging:
-      return const CurbSpotStatus(
+      return CurbSpotStatus(
         access: CurbSpotAccess.conditional,
-        headline: 'Réservé à la recharge',
-        detail: 'Le temps de la charge d’un véhicule électrique.',
+        headline: tr('Réservé à la recharge'),
+        detail: tr('Le temps de la charge d’un véhicule électrique.'),
       );
     case CurbSpotKind.bicycle:
-      return const CurbSpotStatus(
+      return CurbSpotStatus(
         access: CurbSpotAccess.reserved,
-        headline: 'Réservé aux vélos',
+        headline: tr('Réservé aux vélos'),
       );
     case CurbSpotKind.carSharing:
-      return const CurbSpotStatus(
+      return CurbSpotStatus(
         access: CurbSpotAccess.reserved,
-        headline: 'Réservé aux véhicules partagés',
+        headline: tr('Réservé aux véhicules partagés'),
       );
     case CurbSpotKind.coach:
-      return const CurbSpotStatus(
+      return CurbSpotStatus(
         access: CurbSpotAccess.reserved,
-        headline: 'Réservé aux autocars',
+        headline: tr('Réservé aux autocars'),
       );
     case CurbSpotKind.taxi:
-      return const CurbSpotStatus(
+      return CurbSpotStatus(
         access: CurbSpotAccess.reserved,
-        headline: 'Réservé aux taxis',
+        headline: tr('Réservé aux taxis'),
       );
     case CurbSpotKind.reserved:
-      return const CurbSpotStatus(
+      return CurbSpotStatus(
         access: CurbSpotAccess.reserved,
-        headline: 'Emplacement réservé',
+        headline: tr('Emplacement réservé'),
       );
     // Les trois derniers n'existent que sur un emplacement doté de ses propres
     // règles, traité plus haut.
@@ -431,9 +433,9 @@ CurbSpotStatus curbSpotStatus(
     case CurbSpotKind.paid:
     case CurbSpotKind.allowed:
     case CurbSpotKind.forbidden:
-      return const CurbSpotStatus(
+      return CurbSpotStatus(
         access: CurbSpotAccess.reserved,
-        headline: 'Régime à vérifier sur place',
+        headline: tr('Régime à vérifier sur place'),
       );
   }
 }
@@ -468,22 +470,23 @@ CurbSpotStatus _ruledStatus(
 }) {
   if (spot.regime == ParkingRegime.handicap) {
     return hasDisabledPermit
-        ? const CurbSpotStatus(
+        ? CurbSpotStatus(
             access: CurbSpotAccess.conditional,
-            headline: 'Réservé PMR',
-            detail:
-                'Vérifiez sur place que votre carte est reconnue ici, et si la '
-                'place est payante.',
+            headline: tr('Réservé PMR'),
+            detail: tr(
+              'Vérifiez sur place que votre carte est reconnue ici, et si la '
+              'place est payante.',
+            ),
           )
-        : const CurbSpotStatus(
+        : CurbSpotStatus(
             access: CurbSpotAccess.reserved,
-            headline: 'Réservé aux titulaires d’une carte de stationnement',
+            headline: tr('Réservé aux titulaires d’une carte de stationnement'),
           );
   }
   if (spot.regime == ParkingRegime.moto && !isMotorbike) {
-    return const CurbSpotStatus(
+    return CurbSpotStatus(
       access: CurbSpotAccess.reserved,
-      headline: 'Réservé aux deux-roues motorisés',
+      headline: tr('Réservé aux deux-roues motorisés'),
     );
   }
 
@@ -504,16 +507,16 @@ CurbSpotStatus _ruledStatus(
     CurbPermission.free => (
       CurbSpotAccess.free,
       !isTimely
-          ? 'Gratuit, sauf horaires affichés'
+          ? tr('Gratuit, sauf horaires affichés')
           : until == null
-          ? 'Gratuit'
+          ? tr('Gratuit')
           : tr('Gratuit {until}', {'until': until}),
     ),
     CurbPermission.paid => (
       CurbSpotAccess.paid,
       [
         !isTimely || until == null
-            ? 'Payant'
+            ? tr('Payant')
             : tr('Payant {until}', {'until': until}),
         ?price,
       ].join(' · '),
@@ -521,25 +524,25 @@ CurbSpotStatus _ruledStatus(
     CurbPermission.allowed => (
       CurbSpotAccess.allowed,
       !isTimely || until == null
-          ? 'Autorisé · prix non précisé'
+          ? tr('Autorisé · prix non précisé')
           : tr('Autorisé {until} · prix non précisé', {'until': until}),
     ),
     CurbPermission.chargingOnly => (
       CurbSpotAccess.conditional,
       until == null
-          ? 'Réservé à la recharge'
+          ? tr('Réservé à la recharge')
           : tr('Recharge {until}', {'until': until}),
     ),
     CurbPermission.loadingOnly => (
       CurbSpotAccess.reserved,
       until == null
-          ? 'Livraisons uniquement'
+          ? tr('Livraisons uniquement')
           : tr('Livraisons {until}', {'until': until}),
     ),
     CurbPermission.forbidden => (
       CurbSpotAccess.forbidden,
       until == null
-          ? 'Stationnement interdit'
+          ? tr('Stationnement interdit')
           : tr('Stationnement interdit {until}', {'until': until}),
     ),
     CurbPermission.reserved => (
@@ -555,13 +558,13 @@ CurbSpotStatus _ruledStatus(
 
   final next = switch (answer.next) {
     _ when until == null => null,
-    CurbPermission.free => 'Ensuite, gratuit.',
-    CurbPermission.paid => 'Ensuite, payant.',
-    CurbPermission.allowed => 'Ensuite, autorisé.',
-    CurbPermission.forbidden => 'Ensuite, stationnement interdit.',
-    CurbPermission.loadingOnly => 'Ensuite, livraisons uniquement.',
-    CurbPermission.chargingOnly => 'Ensuite, réservé à la recharge.',
-    CurbPermission.reserved => 'Ensuite, réservé.',
+    CurbPermission.free => tr('Ensuite, gratuit.'),
+    CurbPermission.paid => tr('Ensuite, payant.'),
+    CurbPermission.allowed => tr('Ensuite, autorisé.'),
+    CurbPermission.forbidden => tr('Ensuite, stationnement interdit.'),
+    CurbPermission.loadingOnly => tr('Ensuite, livraisons uniquement.'),
+    CurbPermission.chargingOnly => tr('Ensuite, réservé à la recharge.'),
+    CurbPermission.reserved => tr('Ensuite, réservé.'),
     null => null,
   };
   final details = [
@@ -570,12 +573,16 @@ CurbSpotStatus _ruledStatus(
       tr('{stay} au plus.', {'stay': answer.maxStay}),
     if (!isTimely)
       wall == null
-          ? 'Heure locale inconnue\u00A0: les horaires sont à lire sur place.'
-          : 'Une condition est à lire sur place.',
+          ? tr(
+              'Heure locale inconnue\u00A0: les horaires sont à lire sur place.',
+            )
+          : tr('Une condition est à lire sur place.'),
     if (isMotorbike && spot.regime != ParkingRegime.moto && access.isOpen)
-      'Règle écrite pour les voitures\u00A0: vérifiez-la pour votre deux-roues.',
+      tr(
+        'Règle écrite pour les voitures\u00A0: vérifiez-la pour votre deux-roues.',
+      ),
     if (hasDisabledPermit && access == CurbSpotAccess.paid)
-      'Avec une carte PMR, la gratuité dépend de la ville.',
+      tr('Avec une carte PMR, la gratuité dépend de la ville.'),
   ];
   return CurbSpotStatus(
     access: access,

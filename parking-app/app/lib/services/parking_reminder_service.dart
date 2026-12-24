@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../l10n/l10n.dart';
 import 'parked_curb.dart';
 
 /// Planifie les rappels de stationnement (notifications locales).
@@ -80,27 +81,33 @@ class NativeParkingReminderScheduler implements ParkingReminderScheduler {
     if (!endsAt.isAfter(now)) return false;
     final suffix = placeNote == null || placeNote.isEmpty
         ? ''
-        : ' Repère\u00A0: $placeNote.';
+        : tr(' Repère\u00A0: {note}.', {'note': placeNote});
     final lead = ParkingReminderScheduler.leadFor(change);
     final minutes = lead.inMinutes;
     final (:soon, :hint, :end, :state) = switch (change) {
       null => (
-        soon: 'Stationnement\u00A0: plus que $minutes\u00A0min',
-        hint: 'Votre ticket se termine bientôt.',
-        end: 'Stationnement terminé',
-        state: 'L’heure de fin de votre ticket est atteinte.',
+        soon: tr('Stationnement\u00A0: plus que {minutes}\u00A0min', {
+          'minutes': minutes,
+        }),
+        hint: tr('Votre ticket se termine bientôt.'),
+        end: tr('Stationnement terminé'),
+        state: tr('L’heure de fin de votre ticket est atteinte.'),
       ),
       StreetChange(isBan: false) => (
-        soon: 'Stationnement payant dans $minutes\u00A0min',
-        hint: 'Déplacez la voiture ou prenez un ticket.',
-        end: 'Stationnement payant',
-        state: 'La rue est de nouveau payante.',
+        soon: tr('Stationnement payant dans {minutes}\u00A0min', {
+          'minutes': minutes,
+        }),
+        hint: tr('Déplacez la voiture ou prenez un ticket.'),
+        end: tr('Stationnement payant'),
+        state: tr('La rue est de nouveau payante.'),
       ),
       StreetChange() => (
-        soon: 'Déplacez la voiture dans les $minutes\u00A0min',
-        hint: 'Le stationnement va être interdit dans cette rue.',
-        end: 'Stationnement interdit',
-        state: 'Votre voiture n’a plus le droit de rester dans cette rue.',
+        soon: tr('Déplacez la voiture dans les {minutes}\u00A0min', {
+          'minutes': minutes,
+        }),
+        hint: tr('Le stationnement va être interdit dans cette rue.'),
+        end: tr('Stationnement interdit'),
+        state: tr('Votre voiture n’a plus le droit de rester dans cette rue.'),
       ),
     };
     final soonAt = endsAt.subtract(lead);

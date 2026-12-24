@@ -203,34 +203,34 @@ class DestinationView {
     DateTime now,
   ) => switch (advice) {
     StreetAdvice.loading => (
-      'Recherche des places…',
-      'Règles et parkings du quartier',
+      tr('Recherche des places…'),
+      tr('Règles et parkings du quartier'),
     ),
     StreetAdvice.loop => _loopHeadline(state, streets, now),
     StreetAdvice.exploring => _explorationHeadline(state, streets),
     StreetAdvice.sparse => (
-      'Pas de tour à conseiller ici',
+      tr('Pas de tour à conseiller ici'),
       tr('Seulement {share} % des rues du quartier sont renseignées', {
         'share': math.max(1, (state.coverage.taggedShare * 100).round()),
       }),
     ),
     StreetAdvice.unknown => (
-      'Règles de rue inconnues ici',
-      'Personne ne les a encore publiées pour ce quartier',
+      tr('Règles de rue inconnues ici'),
+      tr('Personne ne les a encore publiées pour ce quartier'),
     ),
     StreetAdvice.nothingNow when _areAllTaken(streets) => (
-      'Aucune place libre repérée',
-      _seenBySensors('Toutes prises d’après les capteurs,', state, now),
+      tr('Aucune place libre repérée'),
+      _seenBySensors(tr('Toutes prises d’après les capteurs,'), state, now),
     ),
     StreetAdvice.nothingNow => (
-      'Aucune rue à conseiller',
+      tr('Aucune rue à conseiller'),
       state.isNow
-          ? 'Rien de permis à cette heure dans les rues voisines'
-          : 'Rien de permis à l’heure choisie dans les rues voisines',
+          ? tr('Rien de permis à cette heure dans les rues voisines')
+          : tr('Rien de permis à l’heure choisie dans les rues voisines'),
     ),
     StreetAdvice.failed => (
-      'Règles de rue non chargées',
-      'La source n’a pas répondu. Réessayez dans un instant.',
+      tr('Règles de rue non chargées'),
+      tr('La source n’a pas répondu. Réessayez dans un instant.'),
     ),
   };
 
@@ -304,12 +304,12 @@ class DestinationView {
       [
         // Une rue peut être gratuite d'un carrefour à l'autre, puis payante.
         if (streets.every(isFree))
-          'Gratuit'
+          tr('Gratuit')
         else if (free > 0)
           trCount(free, 'Dont {count} gratuite', 'Dont {count} gratuites'),
         free > 0
-            ? 'places permises, pas forcément libres'
-            : 'Places permises, pas forcément libres',
+            ? tr('places permises, pas forcément libres')
+            : tr('Places permises, pas forcément libres'),
       ].join(' · '),
     );
   }
@@ -334,8 +334,10 @@ class DestinationView {
     return (
       trCount(streetCount, '{count} rue à explorer', '{count} rues à explorer'),
       share < 1
-          ? 'Règles non publiées ici\u00A0: lisez les panneaux'
-          : 'Règles publiées à $share %\u00A0: lisez les panneaux',
+          ? tr('Règles non publiées ici\u00A0: lisez les panneaux')
+          : tr('Règles publiées à {percent} %\u00A0: lisez les panneaux', {
+              'percent': share,
+            }),
     );
   }
 
@@ -350,10 +352,10 @@ class DestinationView {
   ) {
     if (garages.isEmpty) {
       return isLoading
-          ? ('Recherche des parkings…', 'Autour de la destination')
+          ? (tr('Recherche des parkings…'), tr('Autour de la destination'))
           : _areGaragesMissing(state)
-          ? ('Parkings non chargés', 'La source n’a pas répondu')
-          : ('Aucun parking recensé', 'À moins d’un kilomètre');
+          ? (tr('Parkings non chargés'), tr('La source n’a pas répondu'))
+          : (tr('Aucun parking recensé'), tr('À moins d’un kilomètre'));
     }
     final usable = [
       for (final garage in garages)
@@ -362,7 +364,7 @@ class DestinationView {
     final live = garages.where((garage) => garage.liveAsOf != null).length;
     return (
       usable.isEmpty
-          ? 'Aucun parking accessible'
+          ? tr('Aucun parking accessible')
           : trCount(
               usable.length,
               '{count} parking à proximité',
@@ -372,8 +374,8 @@ class DestinationView {
         if (usable.isNotEmpty)
           _from(usable.map((garage) => garage.distanceMeters).reduce(math.min)),
         live == 0
-            ? 'places libres non publiées ici'
-            : 'places libres en direct pour $live',
+            ? tr('places libres non publiées ici')
+            : tr('places libres en direct pour {sources}', {'sources': live}),
       ].join(' · '),
     );
   }
@@ -394,15 +396,15 @@ class DestinationView {
           '{count} station de recharge',
           '{count} stations de recharge',
         ),
-        '$nearest · disponibilité non publiée ici',
+        tr('{place} · disponibilité non publiée ici', {'place': nearest}),
       );
     }
     final free = live.fold(0, (sum, station) => sum + station.availablePoints);
     return (
       free == 0
-          ? 'Bornes toutes occupées'
+          ? tr('Bornes toutes occupées')
           : trCount(free, '{count} borne libre', '{count} bornes libres'),
-      '$nearest · disponibilité en direct',
+      tr('{place} · disponibilité en direct', {'place': nearest}),
     );
   }
 

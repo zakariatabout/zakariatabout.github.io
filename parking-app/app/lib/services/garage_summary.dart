@@ -12,7 +12,9 @@ String formatEuros(double amount) => grammar.money(amount);
 /// « à l’instant », « il y a 3 min » : âge d'un relevé en direct.
 String liveAgeLabel(DateTime asOf, DateTime now) {
   final minutes = now.difference(asOf).inMinutes;
-  return minutes < 1 ? 'à l’instant' : 'il y a $minutes\u00A0min';
+  return minutes < 1
+      ? tr('à l’instant')
+      : tr('il y a {minutes}\u00A0min', {'minutes': minutes});
 }
 
 /// Ce qui attend, à un parking, quelqu'un qui arrive à un instant donné.
@@ -110,17 +112,20 @@ class GarageSummary {
 
   /// « 132 places libres », « Complet », « Fermé » ; null si rien n'est dit.
   String? get availability => switch (state) {
-    GarageState.full => 'Complet',
-    GarageState.closed => liveAsOf == null ? 'Fermé à cette heure' : 'Fermé',
+    GarageState.full => tr('Complet'),
+    GarageState.closed =>
+      liveAsOf == null ? tr('Fermé à cette heure') : tr('Fermé'),
     GarageState.restricted =>
-      garage.isSubscribersOnly ? 'Abonnés uniquement' : 'Réservé aux clients',
+      garage.isSubscribersOnly
+          ? tr('Abonnés uniquement')
+          : tr('Réservé aux clients'),
     GarageState.usable => switch (freeSpaces) {
       final free? => trCount(
         free,
         '{count} place libre',
         '{count} places libres',
       ),
-      null => liveAsOf == null ? null : 'Ouvert',
+      null => liveAsOf == null ? null : tr('Ouvert'),
     },
   };
 
@@ -193,14 +198,14 @@ GarageSummary? advisedGarage(
 /// Prix de [garage] en deux mots (« 4,80 €/h », « Payant ») ; null s'il est
 /// inconnu.
 String? garagePriceLabel(ParkingGarage garage, {bool moto = false}) {
-  if (garage.isFree) return 'Gratuit';
+  if (garage.isFree) return tr('Gratuit');
   final hourly = garage.priceAt(const Duration(hours: 1), moto: moto);
   if (hourly != null) return '${formatEuros(hourly)}/h';
   if (garage.chargeLabel case final charge?) return chargeLabel(charge);
   return switch (garage.hasFee) {
-    true => 'Payant',
+    true => tr('Payant'),
     // Un « gratuit » de contributeur n'engage pas l'exploitant.
-    false => 'Indiqué gratuit',
+    false => tr('Indiqué gratuit'),
     null => null,
   };
 }
@@ -249,6 +254,6 @@ String goToGarageButton(ParkingGarage garage) {
   final label = goToGarageLabel(garage);
   if (label.length <= 32) return label;
   return garage.isPublic
-      ? 'Aller au parking conseillé'
-      : 'Aller au parking voisin';
+      ? tr('Aller au parking conseillé')
+      : tr('Aller au parking voisin');
 }

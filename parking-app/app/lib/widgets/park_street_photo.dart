@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../design_system/design_system.dart';
+import '../l10n/l10n.dart';
 import '../services/haptics_service.dart';
 import '../services/street_photos.dart';
 
@@ -80,9 +81,9 @@ class _ParkStreetPhotoState extends State<ParkStreetPhoto>
     void open() => _lookAround(widget.photos, widget.place);
     return Semantics(
       button: true,
-      label: '${widget.name}, photo d’archive depuis la rue',
+      label: tr('{name}, photo d’archive depuis la rue', {'name': widget.name}),
       onTap: open,
-      onTapHint: 'regarder autour de soi',
+      onTapHint: tr('regarder autour de soi'),
       excludeSemantics: true,
       child: ClipRRect(
         borderRadius: ParkRadarRadii.card,
@@ -134,8 +135,8 @@ class _ParkStreetPhotoState extends State<ParkStreetPhoto>
               Flexible(
                 child: Text(
                   _hasFailed
-                      ? 'Photo indisponible pour l’instant'
-                      : 'Photo d’archive · Apple Plans',
+                      ? tr('Photo indisponible pour l’instant')
+                      : tr('Photo d’archive · Apple Plans'),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -210,8 +211,8 @@ class _ParkStreetLinkState extends State<ParkStreetLink>
                       Expanded(
                         child: Text(
                           _hasFailed
-                              ? 'Photo indisponible pour l’instant'
-                              : 'Voir la rue et ses panneaux en photo',
+                              ? tr('Photo indisponible pour l’instant')
+                              : tr('Voir la rue et ses panneaux en photo'),
                           style: theme.textTheme.bodyMedium?.copyWith(
                             fontWeight: FontWeight.w600,
                             color: color,

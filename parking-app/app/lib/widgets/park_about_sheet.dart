@@ -48,258 +48,316 @@ class ParkAboutSheet extends StatelessWidget {
   /// Ouvre une adresse `https` ; nul : aucun lien n'est cliquable.
   final ValueChanged<String>? onOpenLink;
 
-  static String get summary =>
-      'ParkRadar montre où se garer autour de votre destination, partout '
-      'dans le monde\u00A0: les rues et leurs règles, les parkings et leurs '
-      'prix, les bornes de recharge. Puis il vous y guide.';
+  static String get summary => tr(
+    'ParkRadar montre où se garer autour de votre destination, partout '
+    'dans le monde\u00A0: les rues et leurs règles, les parkings et leurs '
+    'prix, les bornes de recharge. Puis il vous y guide.',
+  );
 
-  static String get disclaimer =>
-      'Ce sont des indications, pas des garanties\u00A0: aucune place n’est '
-      'réservée, et une place annoncée libre peut être prise avant votre '
-      'arrivée. La signalisation sur place prévaut toujours.';
+  static String get disclaimer => tr(
+    'Ce sont des indications, pas des garanties\u00A0: aucune place n’est '
+    'réservée, et une place annoncée libre peut être prise avant votre '
+    'arrivée. La signalisation sur place prévaut toujours.',
+  );
 
   /// Ce qui part de l'appareil et ce qui y reste.
   static List<String> get dataFacts => [
-    'Pas de compte à créer, pas de publicité, pas d’outil de mesure '
-        'd’audience ni de traceur publicitaire dans l’app.',
-    'Votre position n’est lue que quand l’app est à l’écran, et pendant un '
-        'trajet, même écran verrouillé\u00A0: jusqu’à l’arrivée, ou dès que '
-        'vous vous garez. Une fois que vous l’avez autorisée, elle vous situe '
-        'sur la carte, vous guide et note où vous êtes garé. Vous êtes suivi '
-        'sur cet appareil seulement\u00A0: ce qui en part est dit '
-        'ci-dessous.',
-    'Votre destination et les rues proposées, arrondies au mètre, sont '
-        'envoyées au service d’itinéraire OSRM, exploité par l’association '
-        'FOSSGIS, qui indique enregistrer les requêtes dans ses journaux. '
-        'Quand un itinéraire part de votre position, elle y est jointe, '
-        'arrondie elle aussi, avec votre sens de marche si vous roulez. '
-        'Pendant le guidage, le tracé de la route part vers un autre serveur '
-        'de la même association, Valhalla, qui rend les limitations de '
-        'vitesse et les tunnels. Si vous regardez tout le trajet, il propose '
-        'aussi d’autres itinéraires, à partir de votre position.',
-    'Votre recherche part vers le service d’adresses de l’IGN et, pour le '
-        'reste du monde, vers Photon et Postpass, avec votre région arrondie '
-        'à une dizaine de kilomètres pour classer les réponses.',
-    'Les coordonnées de votre destination, arrondies à une dizaine de '
-        'mètres, partent vers Postpass (et, quand il est en panne ou lent, '
-        'puis dans les dix minutes qui suivent, vers dresel.systems aussi), '
-        'vers Paris Data si elle est à Paris, et vers la source de la ville '
-        'quand elle publie ses places en direct\u00A0; les portions de carte '
-        'affichées, vers OpenFreeMap et OpenStreetMap. Comme tout site web, ces services voient l’adresse '
-        'IP de votre connexion.',
-    'Sont enregistrés sur cet appareil, sans copie chez ParkRadar\u00A0: '
-        'l’endroit où vous êtes garé, votre minuteur, vos réglages, vos '
-        'lieux et destinations récentes, et un historique de vos guidages '
-        '(date, durée, résultat, sans position). Vous pouvez tout effacer '
-        'dans Réglages. L’endroit exact où vous êtes garé ne part que si '
-        'vous touchez «\u00A0Retrouver ma voiture\u00A0»\u00A0: arrondi au '
-        'mètre, avec votre position, il va à ce serveur Valhalla, qui rend le '
-        'chemin à pied\u00A0; de même pour une destination rejointe à pied. '
-        'La boussole, elle, ne quitte pas votre téléphone.',
-    'Partager votre heure d’arrivée ou l’endroit de la voiture, c’est vous '
-        'qui le faites, à qui vous voulez. Le lien porte ce lieu et rien '
-        'd’autre\u00A0: ni votre position du moment, ni votre nom. '
-        'ParkRadar n’en garde aucune trace.',
-    'Sur iPhone, ouvrir la fiche d’un parking, d’une borne ou d’une rue '
-        'demande à Apple la photo de cet endroit. Votre position n’y est pas '
-        'jointe.',
-    'Communauté, à Paris seulement\u00A0: pour afficher les signalements '
-        'd’autres conducteurs, l’app envoie au serveur de ParkRadar une zone '
-        'large autour de votre destination, pas le point exact. Partager '
-        'votre stationnement est facultatif et n’est proposé que si ce '
-        'service répond\u00A0: l’app envoie alors une zone arrondie '
-        'd’environ 70 à 110\u00A0m et un identifiant aléatoire propre à cette '
-        'installation, jamais votre position exacte.',
+    tr(
+      'Pas de compte à créer, pas de publicité, pas d’outil de mesure '
+      'd’audience ni de traceur publicitaire dans l’app.',
+    ),
+    tr(
+      'Votre position n’est lue que quand l’app est à l’écran, et pendant un '
+      'trajet, même écran verrouillé\u00A0: jusqu’à l’arrivée, ou dès que '
+      'vous vous garez. Une fois que vous l’avez autorisée, elle vous situe '
+      'sur la carte, vous guide et note où vous êtes garé. Vous êtes suivi '
+      'sur cet appareil seulement\u00A0: ce qui en part est dit '
+      'ci-dessous.',
+    ),
+    tr(
+      'Votre destination et les rues proposées, arrondies au mètre, sont '
+      'envoyées au service d’itinéraire OSRM, exploité par l’association '
+      'FOSSGIS, qui indique enregistrer les requêtes dans ses journaux. '
+      'Quand un itinéraire part de votre position, elle y est jointe, '
+      'arrondie elle aussi, avec votre sens de marche si vous roulez. '
+      'Pendant le guidage, le tracé de la route part vers un autre serveur '
+      'de la même association, Valhalla, qui rend les limitations de '
+      'vitesse et les tunnels. Si vous regardez tout le trajet, il propose '
+      'aussi d’autres itinéraires, à partir de votre position.',
+    ),
+    tr(
+      'Votre recherche part vers le service d’adresses de l’IGN et, pour le '
+      'reste du monde, vers Photon et Postpass, avec votre région arrondie '
+      'à une dizaine de kilomètres pour classer les réponses.',
+    ),
+    tr(
+      'Les coordonnées de votre destination, arrondies à une dizaine de '
+      'mètres, partent vers Postpass (et, quand il est en panne ou lent, '
+      'puis dans les dix minutes qui suivent, vers dresel.systems aussi), '
+      'vers Paris Data si elle est à Paris, et vers la source de la ville '
+      'quand elle publie ses places en direct\u00A0; les portions de carte '
+      'affichées, vers OpenFreeMap et OpenStreetMap. Comme tout site web, ces services voient l’adresse '
+      'IP de votre connexion.',
+    ),
+    tr(
+      'Sont enregistrés sur cet appareil, sans copie chez ParkRadar\u00A0: '
+      'l’endroit où vous êtes garé, votre minuteur, vos réglages, vos '
+      'lieux et destinations récentes, et un historique de vos guidages '
+      '(date, durée, résultat, sans position). Vous pouvez tout effacer '
+      'dans Réglages. L’endroit exact où vous êtes garé ne part que si '
+      'vous touchez «\u00A0Retrouver ma voiture\u00A0»\u00A0: arrondi au '
+      'mètre, avec votre position, il va à ce serveur Valhalla, qui rend le '
+      'chemin à pied\u00A0; de même pour une destination rejointe à pied. '
+      'La boussole, elle, ne quitte pas votre téléphone.',
+    ),
+    tr(
+      'Partager votre heure d’arrivée ou l’endroit de la voiture, c’est vous '
+      'qui le faites, à qui vous voulez. Le lien porte ce lieu et rien '
+      'd’autre\u00A0: ni votre position du moment, ni votre nom. '
+      'ParkRadar n’en garde aucune trace.',
+    ),
+    tr(
+      'Sur iPhone, ouvrir la fiche d’un parking, d’une borne ou d’une rue '
+      'demande à Apple la photo de cet endroit. Votre position n’y est pas '
+      'jointe.',
+    ),
+    tr(
+      'Communauté, à Paris seulement\u00A0: pour afficher les signalements '
+      'd’autres conducteurs, l’app envoie au serveur de ParkRadar une zone '
+      'large autour de votre destination, pas le point exact. Partager '
+      'votre stationnement est facultatif et n’est proposé que si ce '
+      'service répond\u00A0: l’app envoie alors une zone arrondie '
+      'd’environ 70 à 110\u00A0m et un identifiant aléatoire propre à cette '
+      'installation, jamais votre position exacte.',
+    ),
   ];
 
   /// Une ligne par source, avec la mention qu'elle demande.
   static List<ParkAboutSource> get sources => [
     ParkAboutSource(
       name: 'OpenStreetMap',
-      notice:
-          'Données cartographiques © les contributeurs d’OpenStreetMap, '
-          'disponibles sous licence ODbL (Open Database License).',
+      notice: tr(
+        'Données cartographiques © les contributeurs d’OpenStreetMap, '
+        'disponibles sous licence ODbL (Open Database License).',
+      ),
       url: 'https://www.openstreetmap.org/copyright',
     ),
     ParkAboutSource(
       name: 'OpenMapTiles',
-      notice: 'Schéma et style des tuiles du fond de carte © OpenMapTiles.',
+      notice: tr('Schéma et style des tuiles du fond de carte © OpenMapTiles.'),
       url: 'https://openmaptiles.org/',
     ),
     ParkAboutSource(
       name: 'OpenFreeMap',
-      notice:
-          'Diffusion du fond de carte vectoriel. En secours, la carte '
-          'utilise les tuiles d’OpenStreetMap.',
+      notice: tr(
+        'Diffusion du fond de carte vectoriel. En secours, la carte '
+        'utilise les tuiles d’OpenStreetMap.',
+      ),
       url: 'https://openfreemap.org/',
     ),
     ParkAboutSource(
       name: 'Ville de Paris · Paris Data',
-      notice:
-          'Stationnement sur voie publique (emplacements, zones tarifaires, '
-          'secteurs résidentiels), noms des voies, stationnement en ouvrage, '
-          'horodateurs, bornes Belib’, travaux perturbant la circulation, '
-          'marchés découverts, secteurs Paris Respire. Ville de Paris, '
-          'données lues en direct, sous licence ODbL.',
+      notice: tr(
+        'Stationnement sur voie publique (emplacements, zones tarifaires, '
+        'secteurs résidentiels), noms des voies, stationnement en ouvrage, '
+        'horodateurs, bornes Belib’, travaux perturbant la circulation, '
+        'marchés découverts, secteurs Paris Respire. Ville de Paris, '
+        'données lues en direct, sous licence ODbL.',
+      ),
       url: 'https://opendata.paris.fr/pages/lalicence/',
     ),
     ParkAboutSource(
       name: 'Ville de Paris · ${tr('Zone à trafic limité')}',
-      notice:
-          'Jeu «\u00A0Zone à Trafic Limité (ZTL)\u00A0». Ville de Paris, '
-          'données lues en direct, sous Licence Ouverte (Etalab).',
+      notice: tr(
+        'Jeu «\u00A0Zone à Trafic Limité (ZTL)\u00A0». Ville de Paris, '
+        'données lues en direct, sous Licence Ouverte (Etalab).',
+      ),
       url: 'https://opendata.paris.fr/explore/dataset/ztl/',
     ),
     ParkAboutSource(
       name: 'Ville de Paris · ${tr('horaires payants')}',
-      notice:
-          'Jours et heures du stationnement payant repris de la page '
-          '«\u00A0Payer son stationnement\u00A0» de paris.fr.',
+      notice: tr(
+        'Jours et heures du stationnement payant repris de la page '
+        '«\u00A0Payer son stationnement\u00A0» de paris.fr.',
+      ),
       url: 'https://www.paris.fr/pages/payer-son-stationnement-2129',
     ),
     ParkAboutSource(
       name: 'Ville de Paris · ${tr('carte mobilité inclusion')}',
-      notice:
-          'Règles de stationnement des titulaires de la carte reprises de la '
-          'page «\u00A0Le stationnement pour les personnes en situation de '
-          'handicap\u00A0» de paris.fr.',
+      notice: tr(
+        'Règles de stationnement des titulaires de la carte reprises de la '
+        'page «\u00A0Le stationnement pour les personnes en situation de '
+        'handicap\u00A0» de paris.fr.',
+      ),
       url:
           'https://www.paris.fr/pages/le-stationnement-pour-les-personnes-en-situation-de-handicap-7844',
     ),
     ParkAboutSource(
       name: 'IGN · Géoplateforme',
-      notice:
-          'Recherche d’adresses et de lieux par le service de géocodage de la '
-          'Géoplateforme (données BAN et BD TOPO®).',
+      notice: tr(
+        'Recherche d’adresses et de lieux par le service de géocodage de la '
+        'Géoplateforme (données BAN et BD TOPO®).',
+      ),
       url: 'https://cartes.gouv.fr/cgu/',
     ),
     ParkAboutSource(
       name: 'OSRM · FOSSGIS',
-      notice:
-          'Itinéraires calculés par le moteur OSRM sur un serveur de '
-          'l’association FOSSGIS, à partir des données OpenStreetMap (ODbL).',
+      notice: tr(
+        'Itinéraires calculés par le moteur OSRM sur un serveur de '
+        'l’association FOSSGIS, à partir des données OpenStreetMap (ODbL).',
+      ),
       url: 'https://routing.openstreetmap.de/about.html',
     ),
     ParkAboutSource(
       name: 'Valhalla · FOSSGIS',
-      notice:
-          'Limitations de vitesse et tunnels le long du trajet, relevés par '
-          'les contributeurs d’OpenStreetMap (ODbL). Au volant, seuls les '
-          'panneaux de la rue font foi.',
+      notice: tr(
+        'Limitations de vitesse et tunnels le long du trajet, relevés par '
+        'les contributeurs d’OpenStreetMap (ODbL). Au volant, seuls les '
+        'panneaux de la rue font foi.',
+      ),
       url: 'https://valhalla.github.io/valhalla/',
     ),
     ParkAboutSource(
       name: 'Postpass · Geofabrik',
-      notice:
-          'Rues, règles de stationnement, parkings et bornes du monde entier, '
-          'relevés par les contributeurs d’OpenStreetMap (ODbL) et lus par le '
-          'service Postpass.',
+      notice: tr(
+        'Rues, règles de stationnement, parkings et bornes du monde entier, '
+        'relevés par les contributeurs d’OpenStreetMap (ODbL) et lus par le '
+        'service Postpass.',
+      ),
       url: 'https://github.com/woodpeck/postpass',
     ),
     ParkAboutSource(
       name: 'Overpass · dresel.systems',
-      notice:
-          'Secours de Postpass\u00A0: les mêmes données OpenStreetMap (ODbL), '
-          'lues par un serveur Overpass tenu en Allemagne.',
+      notice: tr(
+        'Secours de Postpass\u00A0: les mêmes données OpenStreetMap (ODbL), '
+        'lues par un serveur Overpass tenu en Allemagne.',
+      ),
       url: 'https://ovp.dresel.systems/',
     ),
     ParkAboutSource(
       name: 'Photon · komoot',
-      notice:
-          'Recherche mondiale d’adresses et de lieux, à partir des données '
-          'OpenStreetMap (ODbL).',
+      notice: tr(
+        'Recherche mondiale d’adresses et de lieux, à partir des données '
+        'OpenStreetMap (ODbL).',
+      ),
       url: 'https://photon.komoot.io/',
     ),
     ParkAboutSource(
       name: tr('Apple Plans'),
-      notice:
-          'Photos des rues, sur iPhone. Ce sont des photos d’archive, à la '
-          'date écrite dessous\u00A0: elles montrent l’endroit, pas les places '
-          'libres.',
+      notice: tr(
+        'Photos des rues, sur iPhone. Ce sont des photos d’archive, à la '
+        'date écrite dessous\u00A0: elles montrent l’endroit, pas les places '
+        'libres.',
+      ),
       url: 'https://www.apple.com/legal/internet-services/maps/',
     ),
     ParkAboutSource(
       name: 'Los Angeles · LADOT',
-      notice:
-          'Parcmètres de la ville et état de leurs capteurs, publiés par le '
-          'Los Angeles Department of Transportation.',
+      notice: tr(
+        'Parcmètres de la ville et état de leurs capteurs, publiés par le '
+        'Los Angeles Department of Transportation.',
+      ),
       url: 'https://data.lacity.org/',
     ),
     ParkAboutSource(
       name: 'Nantes Métropole',
-      notice:
-          'Places libres des parkings publics de Nantes, sous licence ODbL.',
+      notice: tr(
+        'Places libres des parkings publics de Nantes, sous licence ODbL.',
+      ),
       url: 'https://data.nantesmetropole.fr/',
     ),
     ParkAboutSource(
       name: 'Ville et Eurométropole de Strasbourg',
-      notice:
-          'Places libres des parkings de Strasbourg, sous Licence Ouverte '
-          '(Etalab).',
+      notice: tr(
+        'Places libres des parkings de Strasbourg, sous Licence Ouverte '
+        '(Etalab).',
+      ),
       url: 'https://data.strasbourg.eu/',
     ),
     ParkAboutSource(
       name: 'Stad Gent',
-      notice:
-          'Places libres des parkings de Gand, sous licence Gratis '
-          'Hergebruik.',
+      notice: tr(
+        'Places libres des parkings de Gand, sous licence Gratis '
+        'Hergebruik.',
+      ),
       url: 'https://data.stad.gent/',
     ),
     ParkAboutSource(
       name: 'Hong Kong · Transport Department',
-      notice:
-          'Places libres des parkings de Hong Kong, publiées sur '
-          'DATA.GOV.HK.',
+      notice: tr(
+        'Places libres des parkings de Hong Kong, publiées sur '
+        'DATA.GOV.HK.',
+      ),
       url: 'https://data.gov.hk/',
     ),
     ParkAboutSource(
       name: 'MobiData BW · ParkAPI',
-      notice:
-          'Places libres des parkings du Bade-Wurtemberg (Stuttgart, '
-          'Fribourg, Heidelberg, Karlsruhe…), avec les villes qui les '
-          'fournissent.',
+      notice: tr(
+        'Places libres des parkings du Bade-Wurtemberg (Stuttgart, '
+        'Fribourg, Heidelberg, Karlsruhe…), avec les villes qui les '
+        'fournissent.',
+      ),
       url: 'https://www.mobidata-bw.de/',
     ),
     ParkAboutSource(
       name: tr('Annuaire des villes'),
-      notice:
-          'Noms et populations des grandes villes tirés de Wikidata (CC0) et '
-          'd’OpenStreetMap (ODbL).',
-      url: 'https://www.wikidata.org/wiki/Wikidata:Licensing',
+      notice: tr(
+        'Noms et populations des grandes villes tirés de Wikidata (CC0) et '
+        'd’OpenStreetMap (ODbL).',
+      ),
+      url: tr('https://www.wikidata.org/wiki/Wikidata:Licensing'),
     ),
     ParkAboutSource(
       name: tr('Une erreur sur la carte\u00A0?'),
-      notice:
-          'OpenStreetMap est une carte collaborative\u00A0: vous pouvez '
-          'signaler ou corriger une erreur.',
+      notice: tr(
+        'OpenStreetMap est une carte collaborative\u00A0: vous pouvez '
+        'signaler ou corriger une erreur.',
+      ),
       url: 'https://www.openstreetmap.org/fixthemap',
     ),
   ];
 
   static List<String> get limits => [
-    'Les données changent d’une ville à l’autre. Hors de Paris et de Los '
-        'Angeles, les règles des rues viennent de contributeurs bénévoles et '
-        'manquent dans beaucoup de quartiers\u00A0: l’app le dit alors, et '
-        'propose les parkings.',
-    'Le temps de recherche n’est estimé qu’à Paris, par un modèle qui n’a '
-        'pas encore été vérifié par des relevés de terrain.',
-    'Les places libres en direct ne sont connues que dans les parkings et sur '
-        'les places équipées de capteurs des villes citées ci-dessus.',
-    'Pas de trafic en direct\u00A0: l’heure d’arrivée ne compte pas les '
-        'bouchons, et l’itinéraire ne contourne pas les travaux.',
-    'Les limitations de vitesse ne sont pas connues partout, et peuvent avoir '
-        'changé\u00A0: seul le panneau de la rue compte.',
-    'Tarifs et horaires indicatifs\u00A0: le prix affiché sur place ou dans '
-        'l’application de paiement fait foi.',
-    'Même officielles, les données peuvent être incomplètes ou '
-        'anciennes\u00A0: fiez-vous aux panneaux.',
-    'Les signalements de la communauté sont des indices de courte durée, '
-        'jamais la preuve qu’une place vous attend.',
+    tr(
+      'Les données changent d’une ville à l’autre. Hors de Paris et de Los '
+      'Angeles, les règles des rues viennent de contributeurs bénévoles et '
+      'manquent dans beaucoup de quartiers\u00A0: l’app le dit alors, et '
+      'propose les parkings.',
+    ),
+    tr(
+      'Le temps de recherche n’est estimé qu’à Paris, par un modèle qui n’a '
+      'pas encore été vérifié par des relevés de terrain.',
+    ),
+    tr(
+      'Les places libres en direct ne sont connues que dans les parkings et sur '
+      'les places équipées de capteurs des villes citées ci-dessus.',
+    ),
+    tr(
+      'Pas de trafic en direct\u00A0: l’heure d’arrivée ne compte pas les '
+      'bouchons, et l’itinéraire ne contourne pas les travaux.',
+    ),
+    tr(
+      'Les limitations de vitesse ne sont pas connues partout, et peuvent avoir '
+      'changé\u00A0: seul le panneau de la rue compte.',
+    ),
+    tr(
+      'Tarifs et horaires indicatifs\u00A0: le prix affiché sur place ou dans '
+      'l’application de paiement fait foi.',
+    ),
+    tr(
+      'Même officielles, les données peuvent être incomplètes ou '
+      'anciennes\u00A0: fiez-vous aux panneaux.',
+    ),
+    tr(
+      'Les signalements de la communauté sont des indices de courte durée, '
+      'jamais la preuve qu’une place vous attend.',
+    ),
   ];
 
-  static String get independenceNote =>
-      'ParkRadar est une application indépendante\u00A0: ce n’est pas un '
-      'service officiel des villes citées, de l’IGN ou d’OpenStreetMap.';
+  static String get independenceNote => tr(
+    'ParkRadar est une application indépendante\u00A0: ce n’est pas un '
+    'service officiel des villes citées, de l’IGN ou d’OpenStreetMap.',
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -329,7 +387,7 @@ class ParkAboutSheet extends StatelessWidget {
               header: true,
               child: Text('ParkRadar', style: theme.textTheme.titleLarge),
             ),
-            Text('Version $version', style: muted),
+            Text(tr('Version {version}', {'version': version}), style: muted),
             const SizedBox(height: ParkRadarSpacing.sm),
             Text(summary, style: theme.textTheme.bodyMedium),
             const SizedBox(height: ParkRadarSpacing.sm),
@@ -353,11 +411,11 @@ class ParkAboutSheet extends StatelessWidget {
             ),
 
             // ── 2. Vos données ──────────────────────────────────────────
-            const _SectionTitle('Vos données'),
+            _SectionTitle(tr('Vos données')),
             for (final fact in dataFacts) _Bullet(fact),
 
             // ── 3. Sources et licences ──────────────────────────────────
-            const _SectionTitle('Sources et licences'),
+            _SectionTitle(tr('Sources et licences')),
             for (final source in sources)
               _SourceTile(
                 key: ValueKey('about-source-${source.url}'),
@@ -366,7 +424,7 @@ class ParkAboutSheet extends StatelessWidget {
               ),
 
             // ── 4. Limites connues ──────────────────────────────────────
-            const _SectionTitle('Limites connues'),
+            _SectionTitle(tr('Limites connues')),
             for (final limit in limits) _Bullet(limit),
             const SizedBox(height: ParkRadarSpacing.sm),
             Text(independenceNote, style: muted),
@@ -487,7 +545,7 @@ class _SourceTile extends StatelessWidget {
       link: true,
       linkUrl: Uri.parse(source.url),
       label: '${source.name}. ${source.notice}',
-      hint: 'Ouvre ${source.displayUrl}',
+      hint: tr('Ouvre {address}', {'address': source.displayUrl}),
       onTap: onOpen,
       excludeSemantics: true,
       child: Material(

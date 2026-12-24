@@ -7,7 +7,7 @@ import '../navigation/route_options.dart';
 /// Écart de durée entre deux itinéraires : « +3 min ».
 String extraTimeLabel(double seconds) {
   final minutes = (seconds / 60).round();
-  if (minutes == 0) return 'Même durée';
+  if (minutes == 0) return tr('Même durée');
   final sign = minutes < 0 ? '−' : '+';
   return '$sign${grammar.duration(minutes.abs())}';
 }
@@ -46,8 +46,8 @@ class ParkRouteTag extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final toll = switch (option.hasToll) {
-      true => 'péage',
-      false => 'sans péage',
+      true => tr('péage'),
+      false => tr('sans péage'),
       null => null,
     };
     final isShorter = option.extraSeconds <= -30;
@@ -55,7 +55,7 @@ class ParkRouteTag extends StatelessWidget {
       container: true,
       button: true,
       label: [_spokenExtra(option.extraSeconds), ?toll].join(', '),
-      hint: 'Toucher pour le prendre',
+      hint: tr('Toucher pour le prendre'),
       onTap: onTap,
       excludeSemantics: true,
       child: GestureDetector(
@@ -133,12 +133,12 @@ class ParkRouteChoicesNote extends StatelessWidget {
   Widget build(BuildContext context) {
     final isSearching = choices.options.isEmpty && !choices.isComplete;
     final text = isSearching
-        ? 'Autres itinéraires…'
+        ? tr('Autres itinéraires…')
         : choices.options.isEmpty && choices.hasFailed
-        ? 'Autres itinéraires indisponibles'
+        ? tr('Autres itinéraires indisponibles')
         : choices.options.isEmpty
-        ? 'Pas d’autre itinéraire utile'
-        : 'Touchez un trait gris pour changer';
+        ? tr('Pas d’autre itinéraire utile')
+        : tr('Touchez un trait gris pour changer');
     return Semantics(
       liveRegion: true,
       container: true,

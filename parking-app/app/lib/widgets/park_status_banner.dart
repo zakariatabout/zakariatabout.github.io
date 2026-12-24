@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../design_system/design_system.dart';
+import '../l10n/l10n.dart';
 
 enum ParkStatusTone { neutral, info, success, warning, error }
 
@@ -85,7 +86,7 @@ class ParkStatusBanner extends StatelessWidget {
                   ? null
                   : IconButton(
                       onPressed: onDismiss,
-                      tooltip: 'Fermer le message',
+                      tooltip: tr('Fermer le message'),
                       color: palette.foreground,
                       icon: const Icon(Icons.close),
                     );

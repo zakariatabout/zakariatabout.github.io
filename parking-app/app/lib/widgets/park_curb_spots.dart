@@ -49,9 +49,9 @@ Color curbSpotColor(
     _ => switch (access) {
       CurbSpotAccess.free => (
         icon: null,
-        text: inEuros ? '0\u00A0€' : 'Gratuit',
+        text: inEuros ? '0\u00A0€' : tr('Gratuit'),
       ),
-      CurbSpotAccess.paid => (icon: null, text: inEuros ? '€' : 'Payant'),
+      CurbSpotAccess.paid => (icon: null, text: inEuros ? '€' : tr('Payant')),
       CurbSpotAccess.allowed => (icon: null, text: 'P'),
       _ => (icon: Icons.block, text: null),
     },
@@ -191,7 +191,7 @@ class ParkSpotFilterBar extends StatelessWidget {
   });
 
   /// Légende par défaut : comment lire une pastille.
-  static String get legend => '€ payant · 0\u00A0€ gratuit · ×N places';
+  static String get legend => tr('€ payant · 0\u00A0€ gratuit · ×N places');
 
   final List<CurbSpotFilter> filters;
   final CurbSpotFilter selected;
@@ -383,14 +383,22 @@ class ParkSpotSheet extends StatelessWidget {
     if (rules == null) {
       return [
         if (kind == CurbSpotKind.paidVisitors)
-          (Icons.home_outlined, 'Voie rotative\u00A0: pas de tarif résident.'),
+          (
+            Icons.home_outlined,
+            tr('Voie rotative\u00A0: pas de tarif résident.'),
+          ),
         if (kind == CurbSpotKind.paidMixed && spot.residentialZone != null)
-          (Icons.home_outlined, 'Zone résidentielle ${spot.residentialZone}.'),
+          (
+            Icons.home_outlined,
+            tr('Zone résidentielle {zone}.', {'zone': spot.residentialZone}),
+          ),
         if (curbSpotIsOnMarket(spot))
           (
             Icons.storefront_outlined,
-            'La Ville rattache cet emplacement à un marché\u00A0: les jours de '
-                'marché, fiez-vous aux panneaux.',
+            tr(
+              'La Ville rattache cet emplacement à un marché\u00A0: les jours de '
+              'marché, fiez-vous aux panneaux.',
+            ),
           ),
       ];
     }
@@ -400,20 +408,29 @@ class ParkSpotSheet extends StatelessWidget {
       if (charge != null && status.access != CurbSpotAccess.paid)
         (
           Icons.payments_outlined,
-          'Tarif quand c’est payant\u00A0: ${chargeLabel(charge)}.',
+          tr('Tarif quand c’est payant\u00A0: {price}.', {
+            'price': chargeLabel(charge),
+          }),
         ),
       if (rules.zone case final zone?)
-        (Icons.home_outlined, 'Zone de stationnement $zone.'),
+        (
+          Icons.home_outlined,
+          tr('Zone de stationnement {zone}.', {'zone': zone}),
+        ),
       if (spot.origin == StreetRulesOrigin.losAngelesMeters)
         (
           Icons.info_outline,
-          'Les heures payantes et les jours de nettoyage ne sont pas publiés\u00A0: '
-              'lisez-les sur le parcmètre et les panneaux.',
+          tr(
+            'Les heures payantes et les jours de nettoyage ne sont pas publiés\u00A0: '
+            'lisez-les sur le parcmètre et les panneaux.',
+          ),
         ),
       if (rules.mentionsHolidays)
         (
           Icons.event_outlined,
-          'La règle change les jours fériés\u00A0: l’app ne les connaît pas ici.',
+          tr(
+            'La règle change les jours fériés\u00A0: l’app ne les connaît pas ici.',
+          ),
         ),
       // Une règle que l'app ne sait pas lire est montrée telle quelle.
       if (!isCertain && rules.rawRules.isNotEmpty)
@@ -430,17 +447,18 @@ class ParkSpotSheet extends StatelessWidget {
     final surveyedAt = spot.surveyedAt ?? spot.sourceUpdatedAt;
     return switch (spot.origin) {
       StreetRulesOrigin.parisData => [
-        'Inventaire Ville de Paris',
-        if (surveyedAt != null) 'relevé du ${_day(surveyedAt)}',
-        'la signalisation sur place prévaut',
+        tr('Inventaire Ville de Paris'),
+        if (surveyedAt != null)
+          tr('relevé du {date}', {'date': _day(surveyedAt)}),
+        tr('la signalisation sur place prévaut'),
       ],
       StreetRulesOrigin.losAngelesMeters => [
-        'Parcmètres de la ville de Los Angeles (LADOT)',
-        'la signalisation sur place prévaut',
+        tr('Parcmètres de la ville de Los Angeles (LADOT)'),
+        tr('la signalisation sur place prévaut'),
       ],
       StreetRulesOrigin.openStreetMap => [
-        'Contributeurs d’OpenStreetMap',
-        'à vérifier sur les panneaux',
+        tr('Contributeurs d’OpenStreetMap'),
+        tr('à vérifier sur les panneaux'),
       ],
     }.join(' · ');
   }
@@ -564,10 +582,10 @@ class ParkSpotSheet extends StatelessWidget {
                 padding: const EdgeInsets.only(top: ParkRadarSpacing.sm),
                 child: ParkPriceGrid(
                   [
-                    'Tarif visiteur en journée',
+                    tr('Tarif visiteur en journée'),
                     if (tariffZoneOfArrondissement(spot.arrondissement)
                         case final zone?)
-                      'zone\u00A0$zone',
+                      tr('zone\u00A0{zone}', {'zone': zone}),
                   ].join(' · '),
                   ladder,
                 ),
@@ -594,7 +612,7 @@ class ParkSpotSheet extends StatelessWidget {
                         child: FilledButton.icon(
                           onPressed: onGo,
                           icon: const Icon(Icons.navigation, size: 18),
-                          label: const Text('Y aller'),
+                          label: Text(tr('Y aller')),
                         ),
                       ),
                     if (canGo && canPay)
@@ -604,7 +622,7 @@ class ParkSpotSheet extends StatelessWidget {
                         child: OutlinedButton.icon(
                           onPressed: onPay,
                           icon: const Icon(Icons.euro, size: 18),
-                          label: const Text('Payer'),
+                          label: Text(tr('Payer')),
                         ),
                       ),
                   ],
@@ -645,7 +663,7 @@ class _LiveLine extends StatelessWidget {
               children: [
                 TextSpan(
                   text: vacancies == 0
-                      ? 'Aucune place libre'
+                      ? tr('Aucune place libre')
                       : trCount(
                           vacancies,
                           '{count} place libre',

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../design_system/design_system.dart';
+import '../l10n/l10n.dart';
 import '../services/app_settings_store.dart';
 
 /// Réglages, d'un coup d'œil : le véhicule en trois cases, puis une ligne par
@@ -79,9 +80,9 @@ class _ParkSettingsSheetState extends State<ParkSettingsSheet> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('Réglages', style: theme.textTheme.titleLarge),
+              Text(tr('Réglages'), style: theme.textTheme.titleLarge),
               const SizedBox(height: ParkRadarSpacing.md),
-              Text('Mon véhicule', style: theme.textTheme.labelLarge),
+              Text(tr('Mon véhicule'), style: theme.textTheme.labelLarge),
               const SizedBox(height: ParkRadarSpacing.xs),
               IntrinsicHeight(
                 child: Row(
@@ -109,15 +110,17 @@ class _ParkSettingsSheetState extends State<ParkSettingsSheet> {
                     children: [
                       Expanded(
                         child: Text(
-                          'À Paris, ce tarif dépend du poids et de la '
-                          'motorisation\u00A0: vérifiez votre cas auprès de la '
-                          'Ville.',
+                          tr(
+                            'À Paris, ce tarif dépend du poids et de la '
+                            'motorisation\u00A0: vérifiez votre cas auprès de la '
+                            'Ville.',
+                          ),
                           style: muted,
                         ),
                       ),
                       if (widget.onOpenTariffRules != null)
                         IconButton(
-                          tooltip: 'Tarifs officiels',
+                          tooltip: tr('Tarifs officiels'),
                           icon: const Icon(Icons.open_in_new),
                           onPressed: widget.onOpenTariffRules,
                         ),
@@ -127,8 +130,8 @@ class _ParkSettingsSheetState extends State<ParkSettingsSheet> {
               const SizedBox(height: ParkRadarSpacing.sm),
               _SwitchRow(
                 icon: Icons.accessible,
-                title: 'Carte mobilité inclusion',
-                detail: 'Places réservées, et voirie gratuite à Paris',
+                title: tr('Carte mobilité inclusion'),
+                detail: tr('Places réservées, et voirie gratuite à Paris'),
                 value: _settings.hasPmrPermit,
                 onChanged: _settings.vehicle == VehicleProfile.motorbike
                     ? null
@@ -137,7 +140,7 @@ class _ParkSettingsSheetState extends State<ParkSettingsSheet> {
               ),
               _SwitchRow(
                 icon: Icons.volume_up_outlined,
-                title: 'Guidage vocal',
+                title: tr('Guidage vocal'),
                 value: !_settings.voiceMuted,
                 onChanged: (value) =>
                     _update(_settings.copyWith(voiceMuted: !value)),
@@ -145,12 +148,12 @@ class _ParkSettingsSheetState extends State<ParkSettingsSheet> {
               if (!_settings.voiceMuted && widget.onChooseVoice != null)
                 _LinkRow(
                   icon: Icons.graphic_eq,
-                  title: 'Voix et débit',
+                  title: tr('Voix et débit'),
                   onTap: _chooseVoice,
                 ),
               _SwitchRow(
                 icon: Icons.location_city,
-                title: 'Ville en 3D',
+                title: tr('Ville en 3D'),
                 value: !_settings.prefersFlatMap,
                 onChanged: (value) =>
                     _update(_settings.copyWith(prefersFlatMap: !value)),
@@ -159,20 +162,23 @@ class _ParkSettingsSheetState extends State<ParkSettingsSheet> {
               if (widget.onAbout != null)
                 _LinkRow(
                   icon: Icons.info_outline,
-                  title: 'À propos, sources et vos données',
+                  title: tr('À propos, sources et vos données'),
                   onTap: widget.onAbout!,
                 ),
               if (widget.onEraseData != null)
                 _LinkRow(
                   icon: Icons.delete_outline,
-                  title: 'Effacer mes données locales',
+                  title: tr('Effacer mes données locales'),
                   onTap: widget.onEraseData!,
                   opensMore: false,
                 ),
               const SizedBox(height: ParkRadarSpacing.xs),
               Text(
-                'ParkRadar ${widget.version} · Réglages et lieux restent sur '
-                'cet appareil.',
+                tr(
+                  'ParkRadar {version} · Réglages et lieux restent sur '
+                  'cet appareil.',
+                  {'version': widget.version},
+                ),
                 style: muted,
               ),
             ],

@@ -131,8 +131,8 @@ class _ParkDestinationPanelState extends State<ParkDestinationPanel> {
                   icon: const Icon(Icons.local_parking),
                   label: Text(
                     _state.isAroundUser
-                        ? 'Je suis garé ici'
-                        : 'Ma voiture est ici',
+                        ? tr('Je suis garé ici')
+                        : tr('Ma voiture est ici'),
                   ),
                 ),
               ),
@@ -195,8 +195,8 @@ class _ParkDestinationPanelState extends State<ParkDestinationPanel> {
               onPressed: widget.onToggleFavorite,
               visualDensity: VisualDensity.compact,
               tooltip: widget.isFavorite
-                  ? 'Retirer des favoris'
-                  : 'Ajouter aux favoris',
+                  ? tr('Retirer des favoris')
+                  : tr('Ajouter aux favoris'),
               icon: Icon(widget.isFavorite ? Icons.star : Icons.star_border),
             ),
           ],
@@ -224,7 +224,7 @@ class _ParkDestinationPanelState extends State<ParkDestinationPanel> {
   /// « Maintenant », « À 18 h », « Demain 6 h ».
   String get _arrivalLabel {
     final arrival = _state.plannedArrival;
-    if (arrival == null) return 'Maintenant';
+    if (arrival == null) return tr('Maintenant');
     final today = _state.place?.localTime(widget.now);
     final label = grammar.at(arrival, today ?? arrival);
     return '${label.substring(0, 1).toUpperCase()}${label.substring(1)}';
@@ -242,15 +242,15 @@ class _ParkDestinationPanelState extends State<ParkDestinationPanel> {
         Padding(
           padding: const EdgeInsets.only(top: ParkRadarSpacing.xs),
           child: Text(
-            advice.hasTour ? _tourLabel : 'Rues connues où se garer',
+            advice.hasTour ? _tourLabel : tr('Rues connues où se garer'),
             style: Theme.of(context).textTheme.labelLarge,
           ),
         ),
       ..._rows(
         streets.length,
         more: advice.hasTour
-            ? 'Voir tout le tour'
-            : 'Voir les ${streets.length} rues',
+            ? tr('Voir tout le tour')
+            : tr('Voir les {count} rues', {'count': streets.length}),
         row: (index) => ParkStreetRow(
           option: streets[index],
           color: widget.streetColor(streets[index]),
@@ -272,38 +272,51 @@ class _ParkDestinationPanelState extends State<ParkDestinationPanel> {
         _state.loop?.tourDuration?.inSeconds.toDouble();
     return [
       _view.advice == StreetAdvice.exploring
-          ? 'Tour à explorer'
-          : 'Tour conseillé',
+          ? tr('Tour à explorer')
+          : tr('Tour conseillé'),
       if (seconds != null)
-        '${(seconds / 60).ceil().clamp(1, 999)}\u00A0min environ',
+        tr('{minutes}\u00A0min environ', {
+          'minutes': (seconds / 60).ceil().clamp(1, 999),
+        }),
     ].join(' · ');
   }
 
   String _streetSource(List<StreetOption> streets) {
     if (_view.advice == StreetAdvice.exploring) {
-      return 'L’app ne sait pas si l’on peut se garer dans ces rues\u00A0: seul le '
-          'panneau sur place le dit. Rues privées, ponts et tunnels sont '
-          'écartés.';
+      return tr(
+        'L’app ne sait pas si l’on peut se garer dans ces rues\u00A0: seul le '
+        'panneau sur place le dit. Rues privées, ponts et tunnels sont '
+        'écartés.',
+      );
     }
     final isOfficial = _state.hasVerifiedLegalCoverage;
     if (_state.isParis) {
       return [
-        'Places relevées par la Ville de Paris${_surveyYears()}\u00A0: le panneau '
-            'sur place fait foi.',
+        tr(
+          'Places relevées par la Ville de Paris{years}\u00A0: le panneau '
+          'sur place fait foi.',
+          {'years': _surveyYears()},
+        ),
         if (_state.loop?.difficulty != null)
-          'Le temps de recherche est une estimation, pas encore vérifiée sur '
-              'le terrain.',
+          tr(
+            'Le temps de recherche est une estimation, pas encore vérifiée sur '
+            'le terrain.',
+          ),
       ].join(' ');
     }
     return [
       if (isOfficial)
-        'Parcmètres et capteurs de la ville de Los Angeles (LADOT). Une '
-            'place libre peut être prise avant votre arrivée.'
+        tr(
+          'Parcmètres et capteurs de la ville de Los Angeles (LADOT). Une '
+          'place libre peut être prise avant votre arrivée.',
+        )
       else
-        'Règles relevées par les contributeurs d’OpenStreetMap\u00A0: le panneau '
-            'sur place fait foi.',
+        tr(
+          'Règles relevées par les contributeurs d’OpenStreetMap\u00A0: le panneau '
+          'sur place fait foi.',
+        ),
       if (streets.any((street) => street.arePlacesEstimated))
-        '≈\u00A0: nombre estimé d’après la longueur du trottoir.',
+        tr('≈\u00A0: nombre estimé d’après la longueur du trottoir.'),
     ].join(' ');
   }
 
@@ -327,8 +340,10 @@ class _ParkDestinationPanelState extends State<ParkDestinationPanel> {
     if (best == null) return null;
     return _SuggestionCard(
       title: _usableGarages == 1
-          ? 'Un parking à proximité'
-          : 'Voir les $_usableGarages parkings à proximité',
+          ? tr('Un parking à proximité')
+          : tr('Voir les {count} parkings à proximité', {
+              'count': _usableGarages,
+            }),
       subtitle: '${best.garage.name} · ${walkLabel(best.distanceMeters)}',
       onTap: () => widget.onLensSelected(PlaceLens.garages),
     );
@@ -345,9 +360,11 @@ class _ParkDestinationPanelState extends State<ParkDestinationPanel> {
         else
           _SourceNote(
             _isMissing(CityDataSource.osmGarages)
-                ? 'Les parkings n’ont pas pu être chargés cette fois.'
-                : 'OpenStreetMap ne connaît aucun parking ouvert au public '
-                      'autour de cette adresse.',
+                ? tr('Les parkings n’ont pas pu être chargés cette fois.')
+                : tr(
+                    'OpenStreetMap ne connaît aucun parking ouvert au public '
+                    'autour de cette adresse.',
+                  ),
           ),
       ];
     }
@@ -355,7 +372,7 @@ class _ParkDestinationPanelState extends State<ParkDestinationPanel> {
       ..._rows(
         garages.length,
         // Fermés ou réservés, certains ne comptent pas dans le titre.
-        more: 'Voir tous les parkings',
+        more: tr('Voir tous les parkings'),
         row: (index) => ParkGarageRow(
           summary: garages[index],
           now: widget.now,
@@ -374,27 +391,34 @@ class _ParkDestinationPanelState extends State<ParkDestinationPanel> {
     return [
       if (_state.isParis)
         switch ((isCityMissing, isOsmMissing)) {
-          (false, false) =>
+          (false, false) => tr(
             'Parkings de la Ville de Paris, complétés par OpenStreetMap.',
-          (true, _) =>
+          ),
+          (true, _) => tr(
             'Les parkings de la Ville de Paris n’ont pas pu être chargés '
-                'cette fois\u00A0: la liste est incomplète.',
-          (_, true) =>
+            'cette fois\u00A0: la liste est incomplète.',
+          ),
+          (_, true) => tr(
             'Les parkings privés d’OpenStreetMap n’ont pas pu être chargés '
-                'cette fois\u00A0: la liste est incomplète.',
+            'cette fois\u00A0: la liste est incomplète.',
+          ),
         }
       else ...[
         if (isOsmMissing)
-          'Les parkings d’OpenStreetMap n’ont pas pu être chargés cette '
-              'fois\u00A0: la liste est incomplète.'
+          tr(
+            'Les parkings d’OpenStreetMap n’ont pas pu être chargés cette '
+            'fois\u00A0: la liste est incomplète.',
+          )
         else
-          'Parkings relevés dans OpenStreetMap.',
+          tr('Parkings relevés dans OpenStreetMap.'),
         if (_isMissing(CityDataSource.liveOccupancy))
-          'Les places libres n’ont pas pu être chargées.',
+          tr('Les places libres n’ont pas pu être chargées.'),
         if (insights.attributions.isNotEmpty)
-          'Places libres\u00A0: ${insights.attributions.join(', ')}.',
+          tr('Places libres\u00A0: {sources}.', {
+            'sources': insights.attributions.join(', '),
+          }),
       ],
-      'Tarifs et horaires publiés, qui peuvent avoir changé.',
+      tr('Tarifs et horaires publiés, qui peuvent avoir changé.'),
     ].join(' ');
   }
 
@@ -406,7 +430,7 @@ class _ParkDestinationPanelState extends State<ParkDestinationPanel> {
     return [
       ..._rows(
         stations.length,
-        more: 'Voir les ${stations.length} stations',
+        more: tr('Voir les {count} stations', {'count': stations.length}),
         row: (index) => ParkChargingRow(
           station: stations[index],
           distanceMeters: stations[index].distanceTo(destination),
@@ -416,9 +440,11 @@ class _ParkDestinationPanelState extends State<ParkDestinationPanel> {
       ),
       _SourceNote(
         _state.isParis
-            ? 'Bornes Belib’, état publié en direct par la Ville de Paris. Une '
-                  'borne libre peut être prise avant votre arrivée.'
-            : 'Bornes relevées dans OpenStreetMap, sans état en direct.',
+            ? tr(
+                'Bornes Belib’, état publié en direct par la Ville de Paris. Une '
+                'borne libre peut être prise avant votre arrivée.',
+              )
+            : tr('Bornes relevées dans OpenStreetMap, sans état en direct.'),
       ),
     ];
   }
@@ -460,8 +486,8 @@ class _ParkDestinationPanelState extends State<ParkDestinationPanel> {
           Expanded(
             child: _PrimaryButton(
               icon: Icons.navigation,
-              label: 'Départ imminent…',
-              shortLabel: 'Départ…',
+              label: tr('Départ imminent…'),
+              shortLabel: tr('Départ…'),
               isBusy: true,
               onPressed: null,
             ),
@@ -469,7 +495,7 @@ class _ParkDestinationPanelState extends State<ParkDestinationPanel> {
           const SizedBox(width: ParkRadarSpacing.xs),
           IconButton.outlined(
             onPressed: widget.onStay,
-            tooltip: 'Ne pas partir tout de suite',
+            tooltip: tr('Ne pas partir tout de suite'),
             icon: const Icon(Icons.close),
           ),
         ],
@@ -481,8 +507,8 @@ class _ParkDestinationPanelState extends State<ParkDestinationPanel> {
           Expanded(
             child: _PrimaryButton(
               icon: Icons.gps_fixed,
-              label: 'Démarrer avec le GPS',
-              shortLabel: 'Démarrer',
+              label: tr('Démarrer avec le GPS'),
+              shortLabel: tr('Démarrer'),
               isBusy: isBusy,
               onPressed: _state.canStartGuidance ? widget.onStart : null,
             ),
@@ -490,7 +516,7 @@ class _ParkDestinationPanelState extends State<ParkDestinationPanel> {
           const SizedBox(width: ParkRadarSpacing.xs),
           IconButton.outlined(
             onPressed: widget.onClosePreview,
-            tooltip: 'Fermer l’aperçu',
+            tooltip: tr('Fermer l’aperçu'),
             icon: const Icon(Icons.close),
           ),
         ],
@@ -498,11 +524,13 @@ class _ParkDestinationPanelState extends State<ParkDestinationPanel> {
     }
     final (label, onPressed) = switch (_view.lens) {
       PlaceLens.street when _view.advice == StreetAdvice.loading => (
-        'Y aller',
+        tr('Y aller'),
         widget.onLeaveEarly,
       ),
       PlaceLens.street when _view.advice.hasTour => (
-        _view.advice == StreetAdvice.loop ? 'Y aller' : 'Explorer ces rues',
+        _view.advice == StreetAdvice.loop
+            ? tr('Y aller')
+            : tr('Explorer ces rues'),
         _state.canStartGuidance ? widget.onStart : null,
       ),
       PlaceLens.garages when _view.targetGarage != null => (
@@ -510,10 +538,10 @@ class _ParkDestinationPanelState extends State<ParkDestinationPanel> {
         () => widget.onGoToGarage(_view.targetGarage!),
       ),
       PlaceLens.charging when _view.bestStation != null => (
-        'Aller à la borne la plus proche',
+        tr('Aller à la borne la plus proche'),
         () => widget.onGoToStation(_view.bestStation!),
       ),
-      _ => ('Aller à l’adresse', widget.onGoToDestination),
+      _ => (tr('Aller à l’adresse'), widget.onGoToDestination),
     };
     final hasTour = _view.lens == PlaceLens.street && _view.advice.hasTour;
     final canRoute = hasTour && _state.canStartGuidance;
@@ -532,7 +560,7 @@ class _ParkDestinationPanelState extends State<ParkDestinationPanel> {
           const SizedBox(width: ParkRadarSpacing.xs),
           IconButton.outlined(
             onPressed: widget.onRetry,
-            tooltip: 'Réessayer',
+            tooltip: tr('Réessayer'),
             icon: const Icon(Icons.refresh),
           ),
         ],
@@ -541,14 +569,14 @@ class _ParkDestinationPanelState extends State<ParkDestinationPanel> {
             const SizedBox(width: ParkRadarSpacing.xs),
             IconButton.outlined(
               onPressed: isBusy ? null : widget.onGoToDestination,
-              tooltip: 'Aller à l’adresse',
+              tooltip: tr('Aller à l’adresse'),
               icon: const Icon(Icons.place_outlined),
             ),
           ],
           const SizedBox(width: ParkRadarSpacing.xs),
           IconButton.outlined(
             onPressed: canRoute && !isBusy ? widget.onPreview : null,
-            tooltip: 'Prévisualiser la boucle',
+            tooltip: tr('Prévisualiser la boucle'),
             icon: const Icon(Icons.alt_route),
           ),
           if (widget.onDemo case final onDemo?
@@ -556,7 +584,7 @@ class _ParkDestinationPanelState extends State<ParkDestinationPanel> {
             const SizedBox(width: ParkRadarSpacing.xs),
             IconButton.outlined(
               onPressed: canRoute && !isBusy ? onDemo : null,
-              tooltip: 'Voir une démo du guidage',
+              tooltip: tr('Voir une démo du guidage'),
               icon: const Icon(Icons.play_arrow),
             ),
           ],
@@ -577,7 +605,7 @@ class _ArrivalButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final brand = context.parkRadarColors.brand;
     return Tooltip(
-      message: 'Changer l’heure d’arrivée',
+      message: tr('Changer l’heure d’arrivée'),
       child: TextButton.icon(
         onPressed: onPressed,
         style: TextButton.styleFrom(
@@ -631,7 +659,7 @@ class _PrimaryButton extends StatelessWidget {
         fit: BoxFit.scaleDown,
         child: Text(
           ParkRadarBreakpoints.usesLargeText(context)
-              ? shortLabel ?? 'Y aller'
+              ? shortLabel ?? tr('Y aller')
               : label,
           semanticsLabel: label,
           maxLines: 1,
@@ -751,7 +779,7 @@ class _LoadingRows extends StatelessWidget {
     return Semantics(
       container: true,
       liveRegion: true,
-      label: 'Recherche des places en cours',
+      label: tr('Recherche des places en cours'),
       child: ExcludeSemantics(
         child: ParkShimmer(
           child: Column(

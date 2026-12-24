@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../design_system/design_system.dart';
+import '../l10n/l10n.dart';
 import 'park_motion.dart';
 
 /// Barre basse du guidage : heure d'arrivée en grand, durée et distance
@@ -92,7 +93,7 @@ class ParkNavBottomBar extends StatelessWidget {
           children: [
             _RoundButton(
               icon: Icons.close,
-              tooltip: 'Arrêter le guidage',
+              tooltip: tr('Arrêter le guidage'),
               onPressed: onStop,
             ),
             Expanded(
@@ -102,13 +103,16 @@ class ParkNavBottomBar extends StatelessWidget {
                 expanded: onDetails == null ? null : isOpen,
                 onTap: onDetails,
                 onTapHint: isOpen
-                    ? 'refermer la suite du trajet'
-                    : 'voir la suite du trajet',
+                    ? tr('refermer la suite du trajet')
+                    : tr('voir la suite du trajet'),
                 label: arrivalLabel != null
                     ? [arrivalLabel, ?remainingLabel].join(', ')
                     : etaLabel == null
-                    ? 'Calcul de l’heure d’arrivée'
-                    : 'Arrivée à $etaLabel, ${remainingLabel ?? ''}',
+                    ? tr('Calcul de l’heure d’arrivée')
+                    : tr('Arrivée à {time}, {remaining}', {
+                        'time': etaLabel,
+                        'remaining': remainingLabel ?? '',
+                      }),
                 child: ExcludeSemantics(
                   child: InkWell(
                     onTap: onDetails,
@@ -142,7 +146,7 @@ class ParkNavBottomBar extends StatelessWidget {
                             child: Row(
                               children: [
                                 Text(
-                                  remainingLabel ?? 'Calcul en cours…',
+                                  remainingLabel ?? tr('Calcul en cours…'),
                                   style: _remainingStyle,
                                 ),
                                 if (onDetails != null)
@@ -167,8 +171,8 @@ class ParkNavBottomBar extends StatelessWidget {
             _RoundButton(
               icon: muted ? Icons.volume_off : Icons.volume_up,
               tooltip: muted
-                  ? 'Réactiver le guidage vocal'
-                  : 'Couper le guidage vocal',
+                  ? tr('Réactiver le guidage vocal')
+                  : tr('Couper le guidage vocal'),
               onPressed: onToggleMute,
               dimmed: muted,
             ),

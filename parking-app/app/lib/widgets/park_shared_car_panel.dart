@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../design_system/design_system.dart';
+import '../l10n/l10n.dart';
 import 'park_responsive_map_panel.dart';
 import 'park_sheet_parts.dart';
 
@@ -47,7 +48,7 @@ class ParkSharedCarPanel extends StatelessWidget {
               const SizedBox(width: ParkRadarSpacing.xs),
               Expanded(
                 child: Text(
-                  'Voiture garée ici',
+                  tr('Voiture garée ici'),
                   style: theme.textTheme.titleLarge,
                 ),
               ),
@@ -61,13 +62,15 @@ class ParkSharedCarPanel extends StatelessWidget {
           ParkActionGrid([
             ParkAction(
               icon: Icons.directions_car_filled_outlined,
-              label: 'Me garer à côté',
+              label: tr('Me garer à côté'),
               onTap: onParkNearby,
             ),
             ParkAction(
               icon: Icons.push_pin_outlined,
-              label: 'C’est ma voiture',
-              semanticsLabel: 'C’est ma voiture\u00A0: la garder en mémoire',
+              label: tr('C’est ma voiture'),
+              semanticsLabel: tr(
+                'C’est ma voiture\u00A0: la garder en mémoire',
+              ),
               onTap: onKeep,
             ),
           ]),
@@ -76,7 +79,7 @@ class ParkSharedCarPanel extends StatelessWidget {
       footer: ParkMainAction(
         ParkAction(
           icon: Icons.directions_walk,
-          label: 'Y aller à pied',
+          label: tr('Y aller à pied'),
           onTap: onWalk,
         ),
       ),

@@ -82,7 +82,7 @@ class TicketStatus {
       return TicketStatus(
         endsAt: endsAt,
         title: capitalized(grammar.until(endsAt.toLocal(), endsAt.toLocal())),
-        over: 'Ticket terminé',
+        over: tr('Ticket terminé'),
         note: note,
       );
     }

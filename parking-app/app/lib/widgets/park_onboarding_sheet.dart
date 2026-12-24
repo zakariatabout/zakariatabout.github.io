@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../design_system/design_system.dart';
+import '../l10n/l10n.dart';
 
 /// Écran de bienvenue, affiché une seule fois au premier lancement.
 ///
@@ -18,18 +19,18 @@ class ParkOnboardingSheet extends StatelessWidget {
   static List<({IconData icon, String title, String body})> get _points => [
     (
       icon: Icons.search,
-      title: 'Dites où vous allez',
-      body: 'Rues, règles, parkings et prix s’affichent.',
+      title: tr('Dites où vous allez'),
+      body: tr('Rues, règles, parkings et prix s’affichent.'),
     ),
     (
       icon: Icons.navigation,
-      title: 'Laissez-vous guider',
-      body: 'La voix vous mène là où chercher.',
+      title: tr('Laissez-vous guider'),
+      body: tr('La voix vous mène là où chercher.'),
     ),
     (
       icon: Icons.signpost_outlined,
-      title: 'Le panneau a le dernier mot',
-      body: 'Aucune place n’est réservée ni garantie.',
+      title: tr('Le panneau a le dernier mot'),
+      body: tr('Aucune place n’est réservée ni garantie.'),
     ),
   ];
 
@@ -55,7 +56,7 @@ class ParkOnboardingSheet extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'Bienvenue dans ParkRadar',
+                tr('Bienvenue dans ParkRadar'),
                 style: theme.textTheme.headlineSmall,
               ),
               const SizedBox(height: ParkRadarSpacing.md),
@@ -104,11 +105,11 @@ class ParkOnboardingSheet extends StatelessWidget {
                     ],
                   ),
                 ),
-              FilledButton(onPressed: onStart, child: const Text('Commencer')),
+              FilledButton(onPressed: onStart, child: Text(tr('Commencer'))),
               if (onAbout != null)
                 TextButton(
                   onPressed: onAbout,
-                  child: const Text('Sans compte ni publicité · Vos données'),
+                  child: Text(tr('Sans compte ni publicité · Vos données')),
                 ),
             ],
           ),

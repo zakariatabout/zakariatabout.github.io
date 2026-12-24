@@ -103,7 +103,7 @@ class ParkSavedPlacesPanel extends StatelessWidget {
                 style: TextButton.styleFrom(
                   textStyle: theme.textTheme.labelMedium,
                 ),
-                child: const Text('Effacer les récents'),
+                child: Text(tr('Effacer les récents')),
               ),
             ),
           if (hasRowsFirst) ...[
@@ -222,9 +222,11 @@ class _ShortcutChip extends StatelessWidget {
       (false, false) => Icons.work_rounded,
       (false, true) => Icons.work_outline_rounded,
     };
-    final subtitle = saved == null ? 'Définir' : saved.shortAddress;
+    final subtitle = saved == null ? tr('Définir') : saved.shortAddress;
     final semanticLabel = saved == null
-        ? (isHome ? 'Définir le domicile' : 'Définir le lieu de travail')
+        ? (isHome
+              ? tr('Définir le domicile')
+              : tr('Définir le lieu de travail'))
         : [title, if (subtitle.isNotEmpty) subtitle, tr('y aller')].join(', ');
     // L'appui long mène toujours au choix de l'adresse : il change une
     // pastille définie, et définit l'autre comme le ferait un simple toucher.
@@ -254,8 +256,8 @@ class _ShortcutChip extends StatelessWidget {
               onLongPressHint: saved == null
                   ? null
                   : (isHome
-                        ? 'changer le domicile'
-                        : 'changer le lieu de travail'),
+                        ? tr('changer le domicile')
+                        : tr('changer le lieu de travail')),
               child: ExcludeSemantics(
                 child: InkWell(
                   onTap: onTap,
@@ -317,8 +319,8 @@ class _ShortcutChip extends StatelessWidget {
             ParkGoButton(
               onPressed: () => go(saved),
               tooltip: isHome
-                  ? 'Partir vers le domicile'
-                  : 'Partir vers le travail',
+                  ? tr('Partir vers le domicile')
+                  : tr('Partir vers le travail'),
             ),
         ],
       ),
@@ -352,7 +354,7 @@ class _PlaceRow extends StatelessWidget {
     final tone = isFavorite ? colors.warning : colors.neutral;
     final secondary = place.secondaryLine;
     final semanticLabel = [
-      isFavorite ? 'Favori' : 'Destination récente',
+      isFavorite ? tr('Favori') : tr('Destination récente'),
       place.title,
       ?secondary,
       tr('y aller'),
@@ -440,7 +442,7 @@ class _PlaceRow extends StatelessWidget {
         if (go != null)
           ParkGoButton(
             onPressed: () => go(place),
-            tooltip: 'Partir vers ${place.title}',
+            tooltip: tr('Partir vers {place}', {'place': place.title}),
           ),
       ],
     );

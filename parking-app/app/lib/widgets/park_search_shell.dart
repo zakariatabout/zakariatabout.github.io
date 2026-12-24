@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../design_system/design_system.dart';
+import '../l10n/l10n.dart';
 
 /// Recherche de destination flottante façon Waze : pilule compacte posée sur
 /// la carte, hint seul (pas de floating label Material), loupe teintée marque
@@ -59,7 +60,7 @@ class _ParkSearchShellState extends State<ParkSearchShell> {
 
   FocusNode get _focusNode =>
       widget.focusNode ??
-      (_internalFocusNode ??= FocusNode(debugLabel: 'ParkSearchShell'));
+      (_internalFocusNode ??= FocusNode(debugLabel: tr('ParkSearchShell')));
 
   @override
   void initState() {
@@ -135,7 +136,7 @@ class _ParkSearchShellState extends State<ParkSearchShell> {
               child: SizedBox(
                 height: 0,
                 child: Text(
-                  'Destination',
+                  tr('Destination'),
                   maxLines: 1,
                   overflow: TextOverflow.clip,
                 ),
@@ -178,7 +179,7 @@ class _ParkSearchShellState extends State<ParkSearchShell> {
               ),
               child: Semantics(
                 container: true,
-                label: 'Destination',
+                label: tr('Destination'),
                 child: ValueListenableBuilder<TextEditingValue>(
                   valueListenable: widget.controller,
                   builder: (context, value, _) {
@@ -201,7 +202,7 @@ class _ParkSearchShellState extends State<ParkSearchShell> {
                       decoration: InputDecoration(
                         // Hint seul, jamais de labelText : pas de floating
                         // label Material dans la pilule.
-                        hintText: widget.hint ?? 'Où allez-vous\u00A0?',
+                        hintText: widget.hint ?? tr('Où allez-vous\u00A0?'),
                         hintStyle: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w400,
@@ -215,7 +216,7 @@ class _ParkSearchShellState extends State<ParkSearchShell> {
                         prefixIcon: _focused && widget.onClose != null
                             ? IconButton(
                                 onPressed: widget.onClose,
-                                tooltip: 'Fermer la recherche',
+                                tooltip: tr('Fermer la recherche'),
                                 iconSize: 22,
                                 color: colors.brand,
                                 icon: const BackButtonIcon(),
@@ -230,7 +231,7 @@ class _ParkSearchShellState extends State<ParkSearchShell> {
                         suffixIcon: widget.isLoading
                             ? Semantics(
                                 liveRegion: true,
-                                label: 'Recherche de destinations en cours',
+                                label: tr('Recherche de destinations en cours'),
                                 child: const Padding(
                                   padding: EdgeInsets.all(ParkRadarSpacing.sm),
                                   child: SizedBox.square(
@@ -244,7 +245,7 @@ class _ParkSearchShellState extends State<ParkSearchShell> {
                             : value.text.isNotEmpty
                             ? IconButton(
                                 onPressed: widget.enabled ? _clear : null,
-                                tooltip: 'Effacer la destination',
+                                tooltip: tr('Effacer la destination'),
                                 iconSize: 20,
                                 color: hintColor,
                                 icon: const Icon(Icons.close),

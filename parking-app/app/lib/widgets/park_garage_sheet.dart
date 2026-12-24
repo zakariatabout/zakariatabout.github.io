@@ -111,7 +111,7 @@ class ParkGarageSheet extends StatelessWidget {
                 FilledButton.icon(
                   onPressed: onGo,
                   icon: const Icon(Icons.navigation),
-                  label: const Text('Y aller'),
+                  label: Text(tr('Y aller')),
                 ),
               Wrap(
                 alignment: WrapAlignment.center,
@@ -121,13 +121,13 @@ class ParkGarageSheet extends StatelessWidget {
                     TextButton.icon(
                       onPressed: onDemo,
                       icon: const Icon(Icons.play_circle_outline, size: 18),
-                      label: const Text('Démo'),
+                      label: Text(tr('Démo')),
                     ),
                   if (garage.url case final url? when onOpenLink != null)
                     TextButton.icon(
                       onPressed: () => onOpenLink!(url),
                       icon: const Icon(Icons.open_in_new, size: 18),
-                      label: const Text('Site de l’exploitant'),
+                      label: Text(tr('Site de l’exploitant')),
                     ),
                 ],
               ),
@@ -149,8 +149,8 @@ class ParkGarageSheet extends StatelessWidget {
         Icons.lock_outline,
         summary.availability!,
         summary.garage.isSubscribersOnly
-            ? 'Pas d’accès pour le public de passage.'
-            : 'Vérifiez que vous pouvez y entrer.',
+            ? tr('Pas d’accès pour le public de passage.')
+            : tr('Vérifiez que vous pouvez y entrer.'),
       ),
       GarageState.closed => (
         colors.danger,
@@ -162,7 +162,7 @@ class ParkGarageSheet extends StatelessWidget {
         colors.danger,
         Icons.do_not_disturb_on_outlined,
         summary.availability!,
-        'Une place peut se libérer avant votre arrivée.',
+        tr('Une place peut se libérer avant votre arrivée.'),
       ),
       GarageState.usable when summary.availability != null => (
         colors.success,
@@ -173,8 +173,8 @@ class ParkGarageSheet extends StatelessWidget {
       GarageState.usable when !summary.garage.isPublic => (
         colors.neutral,
         Icons.help_outline,
-        'Accès non précisé',
-        'Rien ne dit s’il est ouvert à tous\u00A0: vérifiez à l’entrée.',
+        tr('Accès non précisé'),
+        tr('Rien ne dit s’il est ouvert à tous\u00A0: vérifiez à l’entrée.'),
       ),
       GarageState.usable => (null, null, null, null),
     };
@@ -207,8 +207,14 @@ class ParkGarageSheet extends StatelessWidget {
                     Text(
                       [
                         if (live != null)
-                          'Relevé ${liveAgeLabel(live, now)} · '
-                              '${summary.garage.live!.provider}',
+                          tr(
+                            'Relevé {age} · '
+                            '{provider}',
+                            {
+                              'age': liveAgeLabel(live, now),
+                              'provider': summary.garage.live!.provider,
+                            },
+                          ),
                         ?detail,
                       ].join('\n'),
                       style: theme.textTheme.bodySmall?.copyWith(
@@ -237,7 +243,11 @@ class ParkGarageSheet extends StatelessWidget {
         ? null
         : Padding(
             padding: const EdgeInsets.only(top: ParkRadarSpacing.xs),
-            child: Text('Avec le Pass 2RM\u00A0: ${formatEuros(pass)} l’heure'),
+            child: Text(
+              tr('Avec le Pass 2RM\u00A0: {price} l’heure', {
+                'price': formatEuros(pass),
+              }),
+            ),
           );
     if (garage.isSubscribersOnly) {
       final resident = garage.monthlyResident;
@@ -246,14 +256,14 @@ class ParkGarageSheet extends StatelessWidget {
       // public : un montant n'est jamais présenté comme « le » prix.
       return [
         if (resident != null || other != null)
-          ParkPriceGrid('Abonnement mensuel', [
-            if (resident != null) ('Résident', formatEuros(resident)),
-            if (other != null) ('Non-résident', formatEuros(other)),
+          ParkPriceGrid(tr('Abonnement mensuel'), [
+            if (resident != null) (tr('Résident'), formatEuros(resident)),
+            if (other != null) (tr('Non-résident'), formatEuros(other)),
           ]),
         ?passLine,
       ];
     }
-    if (garage.isFree) return [Text('Gratuit', style: strong)];
+    if (garage.isFree) return [Text(tr('Gratuit'), style: strong)];
     List<(String, String)> tiers({required bool moto}) => [
       for (final rate in _usefulRates(garage.rates(moto: moto)))
         (
@@ -266,22 +276,24 @@ class ParkGarageSheet extends StatelessWidget {
         ? tiers(moto: true)
         : const <(String, String)>[];
     if (vehicle != TariffVehicle.motorbike && car.isNotEmpty) {
-      return [ParkPriceGrid('Tarif', car)];
+      return [ParkPriceGrid(tr('Tarif'), car)];
     }
-    if (moto.isNotEmpty) return [ParkPriceGrid('Tarif moto', moto), ?passLine];
+    if (moto.isNotEmpty) {
+      return [ParkPriceGrid(tr('Tarif moto'), moto), ?passLine];
+    }
     if (car.isNotEmpty) {
       return [
-        const Text('Tarif moto non publié'),
+        Text(tr('Tarif moto non publié')),
         ?passLine,
         const SizedBox(height: ParkRadarSpacing.xs),
-        ParkPriceGrid('Tarif voiture', car),
+        ParkPriceGrid(tr('Tarif voiture'), car),
       ];
     }
     return [
-      Text(summary.price ?? 'Tarif non publié', style: strong),
+      Text(summary.price ?? tr('Tarif non publié'), style: strong),
       if (summary.price != null)
         Text(
-          'Indiqué par un contributeur, à vérifier sur place.',
+          tr('Indiqué par un contributeur, à vérifier sur place.'),
           style: theme.textTheme.bodySmall?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
           ),
@@ -309,7 +321,7 @@ class ParkGarageSheet extends StatelessWidget {
     ].join(' · ');
     return [
       if (garage.localName case final name?)
-        (Icons.signpost_outlined, 'Enseigne\u00A0: $name'),
+        (Icons.signpost_outlined, tr('Enseigne\u00A0: {name}', {'name': name})),
       // « POUR ABONNES » répéterait l'encadré.
       if (summary.hours case final hours? when !garage.isSubscribersOnly)
         (Icons.schedule, hours),
@@ -323,7 +335,7 @@ class ParkGarageSheet extends StatelessWidget {
       if (garage.kind case final kind?)
         (Icons.layers_outlined, GarageDescription(kind: kind).label),
       if (garage.isParkAndRide)
-        (Icons.directions_transit_outlined, 'Parking relais'),
+        (Icons.directions_transit_outlined, tr('Parking relais')),
       // Ville : les remarques « tarif PMR » intéressent le titulaire d'une
       // carte mobilité inclusion.
       if (hasDisabledPermit)
@@ -331,7 +343,7 @@ class ParkGarageSheet extends StatelessWidget {
           if (note.toUpperCase().contains('PMR'))
             (Icons.accessible, _capitalized(note)),
       if (summary.freeSpaces == null && summary.isUsable)
-        (Icons.sensors_off_outlined, 'Places libres non publiées'),
+        (Icons.sensors_off_outlined, tr('Places libres non publiées')),
     ];
   }
 
@@ -341,7 +353,7 @@ class ParkGarageSheet extends StatelessWidget {
     return [
       if (garage.ratesDate case final date?
           when rates.isNotEmpty && !garage.isSubscribersOnly)
-        'Tarifs au ${_date(date)}',
+        tr('Tarifs au {date}', {'date': _date(date)}),
       tr('Source\u00A0: {name}', {
         'name': switch (garage.source) {
           GarageSource.parisData => tr('Ville de Paris'),

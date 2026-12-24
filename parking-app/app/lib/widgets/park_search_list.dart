@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../design_system/design_system.dart';
+import '../l10n/l10n.dart';
 import '../models/geocoding_result.dart';
 import '../models/saved_place.dart';
 import 'park_place_rows.dart';
@@ -196,7 +197,10 @@ class _SearchRow extends StatelessWidget {
             ),
       trailing: onGo == null
           ? null
-          : ParkGoButton(onPressed: onGo!, tooltip: 'Partir vers $title'),
+          : ParkGoButton(
+              onPressed: onGo!,
+              tooltip: tr('Partir vers {place}', {'place': title}),
+            ),
       onTap: onTap,
     );
   }

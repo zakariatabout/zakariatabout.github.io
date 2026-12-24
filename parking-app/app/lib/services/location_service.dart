@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../l10n/l10n.dart';
 import '../models/course.dart';
 
 enum LocationFailure {
@@ -25,18 +26,23 @@ class LocationResult {
   bool get isSuccess => sample != null;
 
   String get userMessage => switch (failure) {
-    LocationFailure.servicesDisabled =>
+    LocationFailure.servicesDisabled => tr(
       'Activez la localisation du téléphone\u00A0: elle vous situe et vous guide.',
-    LocationFailure.permissionDenied =>
+    ),
+    LocationFailure.permissionDenied => tr(
       'Sans votre position, ParkRadar ne peut ni vous situer ni vous guider.',
+    ),
     LocationFailure.permissionDeniedForever =>
       kIsWeb
-          ? 'Autorisez la localisation de ce site dans les réglages du '
-                'navigateur.'
-          : 'Autorisez la localisation de ParkRadar dans les réglages.',
-    LocationFailure.timeout =>
+          ? tr(
+              'Autorisez la localisation de ce site dans les réglages du '
+              'navigateur.',
+            )
+          : tr('Autorisez la localisation de ParkRadar dans les réglages.'),
+    LocationFailure.timeout => tr(
       'La position GPS tarde à arriver. Réessayez à ciel ouvert.',
-    LocationFailure.unavailable => 'Position indisponible pour le moment.',
+    ),
+    LocationFailure.unavailable => tr('Position indisponible pour le moment.'),
     null => '',
   };
 }
@@ -179,11 +185,11 @@ LocationSettings drivingLocationSettings(TargetPlatform platform) {
     TargetPlatform.android => AndroidSettings(
       accuracy: LocationAccuracy.high,
       intervalDuration: const Duration(seconds: 1),
-      foregroundNotificationConfig: const ForegroundNotificationConfig(
-        notificationTitle: 'Trajet en cours',
-        notificationText: 'ParkRadar vous guide jusqu’à l’arrivée.',
-        notificationChannelName: 'Guidage',
-        notificationIcon: AndroidResource(name: 'ic_guidage'),
+      foregroundNotificationConfig: ForegroundNotificationConfig(
+        notificationTitle: tr('Trajet en cours'),
+        notificationText: tr('ParkRadar vous guide jusqu’à l’arrivée.'),
+        notificationChannelName: tr('Guidage'),
+        notificationIcon: const AndroidResource(name: 'ic_guidage'),
         enableWakeLock: true,
         setOngoing: true,
       ),

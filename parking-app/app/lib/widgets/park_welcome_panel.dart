@@ -54,7 +54,7 @@ class ParkWelcomePanel extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Où voulez-vous vous garer\u00A0?',
+            tr('Où voulez-vous vous garer\u00A0?'),
             style: theme.textTheme.titleLarge,
           ),
           // La phrase d'accueil ne sert qu'à la découverte : dès qu'un lieu
@@ -62,8 +62,10 @@ class ParkWelcomePanel extends StatelessWidget {
           if (places.isEmpty && interruptedTrip == null) ...[
             const SizedBox(height: 2),
             Text(
-              'Cherchez une adresse, dans n’importe quelle ville\u00A0: rues, '
-              'parkings et bornes autour d’elle.',
+              tr(
+                'Cherchez une adresse, dans n’importe quelle ville\u00A0: rues, '
+                'parkings et bornes autour d’elle.',
+              ),
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
@@ -91,7 +93,7 @@ class ParkWelcomePanel extends StatelessWidget {
               places.recents.isEmpty &&
               interruptedTrip == null) ...[
             const SizedBox(height: ParkRadarSpacing.md),
-            Text('Voir ce que ça donne', style: theme.textTheme.labelLarge),
+            Text(tr('Voir ce que ça donne'), style: theme.textTheme.labelLarge),
             const SizedBox(height: ParkRadarSpacing.xs),
             _CityRail(onSelect: onSelectCity),
           ],
@@ -131,13 +133,13 @@ class _Actions extends StatelessWidget {
           onPressed: onAroundMe,
           style: style,
           icon: const Icon(Icons.my_location),
-          label: label('Autour de moi'),
+          label: label(tr('Autour de moi')),
         );
         final park = FilledButton.tonalIcon(
           onPressed: onParkHere,
           style: style,
           icon: const Icon(Icons.local_parking),
-          label: label('Je suis garé'),
+          label: label(tr('Je suis garé')),
         );
         return isRow
             ? Row(
@@ -201,7 +203,7 @@ class _ResumeCard extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Reprendre le trajet',
+                            tr('Reprendre le trajet'),
                             style: theme.textTheme.bodyLarge?.copyWith(
                               fontWeight: FontWeight.w700,
                               color: tone.foreground,
@@ -225,7 +227,7 @@ class _ResumeCard extends StatelessWidget {
           ),
           IconButton(
             onPressed: onForget,
-            tooltip: 'Oublier ce trajet',
+            tooltip: tr('Oublier ce trajet'),
             color: tone.foreground,
             icon: const Icon(Icons.close),
           ),

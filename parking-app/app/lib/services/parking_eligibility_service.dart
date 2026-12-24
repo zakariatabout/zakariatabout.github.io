@@ -1,3 +1,4 @@
+import '../l10n/l10n.dart';
 import '../models/parking_spot.dart';
 import '../models/street_segment.dart';
 import 'curb_rules.dart';
@@ -64,7 +65,7 @@ class ParkingEligibilityService {
       segments.add(
         StreetSegment(
           id: _stableNegativeId('$sourceKey-$index'),
-          name: spot.streetName ?? 'Emplacement réglementé',
+          name: spot.streetName ?? tr('Emplacement réglementé'),
           highwayType: 'residential',
           points: spot.points,
           parkingSides: 1,
@@ -125,10 +126,10 @@ class ParkingEligibilityService {
     ParkingUserProfile profile,
   ) {
     if (segment.parkingForbidden || segment.parkingSides == 0) {
-      return const SegmentEligibility(
+      return SegmentEligibility(
         status: EligibilityStatus.ineligible,
         regimes: {ParkingRegime.interdit},
-        reason: 'Stationnement interdit par la voirie',
+        reason: tr('Stationnement interdit par la voirie'),
         nearestDataMeters: 0,
       );
     }
@@ -164,8 +165,8 @@ class ParkingEligibilityService {
         status: EligibilityStatus.unknown,
         regimes: const {},
         reason: sourceKey == null
-            ? 'Régime de bordure non rapproché'
-            : 'Enregistrement source introuvable',
+            ? tr('Régime de bordure non rapproché')
+            : tr('Enregistrement source introuvable'),
         nearestDataMeters: nearest.isFinite ? nearest : null,
       );
     }
@@ -175,7 +176,7 @@ class ParkingEligibilityService {
       return SegmentEligibility(
         status: EligibilityStatus.eligible,
         regimes: regimes,
-        reason: 'Emplacement compatible avec le profil',
+        reason: tr('Emplacement compatible avec le profil'),
         nearestDataMeters: nearest,
       );
     }
@@ -183,14 +184,14 @@ class ParkingEligibilityService {
       return SegmentEligibility(
         status: EligibilityStatus.unknown,
         regimes: regimes,
-        reason: 'Régime non interprété',
+        reason: tr('Régime non interprété'),
         nearestDataMeters: nearest,
       );
     }
     return SegmentEligibility(
       status: EligibilityStatus.ineligible,
       regimes: regimes,
-      reason: 'Emplacements réservés ou interdits pour ce profil',
+      reason: tr('Emplacements réservés ou interdits pour ce profil'),
       nearestDataMeters: nearest,
     );
   }
@@ -234,31 +235,40 @@ class ParkingEligibilityService {
 
     if (profile.vehicleKind == VehicleKind.motorcycle) {
       return spot.regime == ParkingRegime.moto
-          ? verdict(EligibilityStatus.eligible, 'Emplacement deux-roues')
-          : verdict(EligibilityStatus.unknown, 'Règle deux-roues non publiée');
+          ? verdict(EligibilityStatus.eligible, tr('Emplacement deux-roues'))
+          : verdict(
+              EligibilityStatus.unknown,
+              tr('Règle deux-roues non publiée'),
+            );
     }
     if (profile.vehicleKind != VehicleKind.car) {
-      return verdict(EligibilityStatus.unknown, 'Véhicule non pris en charge');
+      return verdict(
+        EligibilityStatus.unknown,
+        tr('Véhicule non pris en charge'),
+      );
     }
     if (spot.regime == ParkingRegime.moto ||
         spot.regime == ParkingRegime.interdit) {
-      return verdict(EligibilityStatus.ineligible, 'Interdit aux voitures');
+      return verdict(EligibilityStatus.ineligible, tr('Interdit aux voitures'));
     }
     if (spot.regime == ParkingRegime.handicap && !profile.hasPmrPermit) {
-      return verdict(EligibilityStatus.ineligible, 'Réservé PMR');
+      return verdict(EligibilityStatus.ineligible, tr('Réservé PMR'));
     }
     final rules = spot.rules;
     if (rules == null) {
-      return verdict(EligibilityStatus.unknown, 'Règle non publiée');
+      return verdict(EligibilityStatus.unknown, tr('Règle non publiée'));
     }
     final timed = [rules.restriction, rules.access];
     if (timed.any((value) => value.hasOpaqueClause) ||
         (arrival == null && timed.any((value) => value.clauses.isNotEmpty))) {
-      return verdict(EligibilityStatus.unknown, 'Règle à lire sur place');
+      return verdict(EligibilityStatus.unknown, tr('Règle à lire sur place'));
     }
     final answer = rules.at(arrival);
     if (!_mayPark(answer.permission)) {
-      return verdict(EligibilityStatus.ineligible, 'Interdit à cette heure');
+      return verdict(
+        EligibilityStatus.ineligible,
+        tr('Interdit à cette heure'),
+      );
     }
     final until = answer.until;
     final next = answer.next;
@@ -267,15 +277,18 @@ class ParkingEligibilityService {
         next != null &&
         !_mayPark(next) &&
         until.difference(arrival) < _minimumStay) {
-      return verdict(EligibilityStatus.ineligible, 'Interdit d’ici une heure');
+      return verdict(
+        EligibilityStatus.ineligible,
+        tr('Interdit d’ici une heure'),
+      );
     }
     final limit = CurbRules.maxStayMinutes(
       arrival == null ? rules.maxStay.base : rules.maxStay.at(arrival),
     );
     if (limit != null && limit < _shortestUsefulStayMinutes) {
-      return verdict(EligibilityStatus.ineligible, 'Arrêt trop court');
+      return verdict(EligibilityStatus.ineligible, tr('Arrêt trop court'));
     }
-    return verdict(EligibilityStatus.eligible, 'Stationnement permis');
+    return verdict(EligibilityStatus.eligible, tr('Stationnement permis'));
   }
 
   static bool _mayPark(CurbPermission permission) => switch (permission) {

@@ -283,10 +283,14 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
             tone: colors.neutral,
             icon: Icons.signpost_outlined,
             label: widget.hasDisabledPermit
-                ? 'Lisez le panneau\u00A0: les droits de votre carte changent d’un '
-                      'pays à l’autre'
-                : 'Lisez le panneau\u00A0: heures payantes et durée maximale y '
-                      'sont affichées',
+                ? tr(
+                    'Lisez le panneau\u00A0: les droits de votre carte changent d’un '
+                    'pays à l’autre',
+                  )
+                : tr(
+                    'Lisez le panneau\u00A0: heures payantes et durée maximale y '
+                    'sont affichées',
+                  ),
           );
 
     final actions = _actions(
@@ -317,7 +321,7 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
               child: Semantics(
                 liveRegion: true,
                 child: Text(
-                  'Stationnement enregistré',
+                  tr('Stationnement enregistré'),
                   style: theme.textTheme.titleLarge,
                 ),
               ),
@@ -365,7 +369,9 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
                               ),
                               if (curb != null)
                                 Text(
-                                  'D’après la carte\u00A0: le panneau fait foi.',
+                                  tr(
+                                    'D’après la carte\u00A0: le panneau fait foi.',
+                                  ),
                                   style: theme.textTheme.bodySmall?.copyWith(
                                     color: tone.foreground,
                                   ),
@@ -381,7 +387,7 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
               if (change != null && !hasTimer && widget.onStreetAlert != null)
                 TextButton(
                   onPressed: () => widget.onStreetAlert!(change.at),
-                  child: const Text('Me prévenir'),
+                  child: Text(tr('Me prévenir')),
                 ),
             ],
           ),
@@ -419,12 +425,12 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
         parkedAt != null && _now.difference(parkedAt) < _justParked;
     final pay = widget.onPay == null || !canPay
         ? null
-        : ParkAction(icon: Icons.euro, label: 'Payer', onTap: widget.onPay);
+        : ParkAction(icon: Icons.euro, label: tr('Payer'), onTap: widget.onPay);
     final walkToCar = widget.onWalkToCar == null
         ? null
         : ParkAction(
             icon: Icons.directions_walk,
-            label: 'Retrouver ma voiture',
+            label: tr('Retrouver ma voiture'),
             onTap: widget.onWalkToCar,
           );
     final destination = widget.destinationLabel;
@@ -435,13 +441,15 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
                 ? Icons.directions_walk
                 : Icons.flag_outlined,
             label: destination,
-            semanticsLabel:
-                'Itinéraire à pied vers votre destination, $destination',
+            semanticsLabel: tr(
+              'Itinéraire à pied vers votre destination, {place}',
+              {'place': destination},
+            ),
             onTap: widget.onWalkToDestination,
           );
     final release = ParkAction(
       icon: Icons.directions_car_filled_outlined,
-      label: 'Je libère ma place',
+      label: tr('Je libère ma place'),
       isBusy: widget.busy,
       onTap: widget.onRelease,
     );
@@ -458,20 +466,20 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
           if (canSetTimer && widget.onSetTimer != null)
             ParkAction(
               icon: Icons.alarm_add,
-              label: 'Fin du ticket',
+              label: tr('Fin du ticket'),
               onTap: widget.onSetTimer,
             ),
           if (widget.timer.note == null && widget.onEditNote != null)
             ParkAction(
               icon: Icons.push_pin_outlined,
-              label: 'Ajouter un repère',
+              label: tr('Ajouter un repère'),
               onTap: widget.onEditNote,
             ),
           if (widget.onShare != null)
             ParkAction(
               icon: Icons.ios_share,
-              label: 'Partager',
-              semanticsLabel: 'Dire à un proche où est garée la voiture',
+              label: tr('Partager'),
+              semanticsLabel: tr('Dire à un proche où est garée la voiture'),
               onTap: widget.onShare,
             ),
           release,
@@ -520,8 +528,8 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
         tone: colors.success,
         icon: Icons.accessible,
         label: paid
-            ? 'Gratuit avec votre carte · Ticket HANDI sur place payante'
-            : 'Gratuit',
+            ? tr('Gratuit avec votre carte · Ticket HANDI sur place payante')
+            : tr('Gratuit'),
       );
     }
     final until = grammar.until(
@@ -639,7 +647,7 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
                   child: TextButton.icon(
                     onPressed: () => widget.onMarketAlert!(notice),
                     icon: const Icon(Icons.notifications_active_outlined),
-                    label: const Text('Me prévenir la veille'),
+                    label: Text(tr('Me prévenir la veille')),
                   ),
                 ),
             ],
@@ -654,8 +662,13 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
     final left = endsAt.difference(_now);
     if (left.isNegative) {
       return left.inMinutes == 0
-          ? ('Ticket terminé à l’instant', null)
-          : ('Ticket dépassé de ${formatStay(-left)}', null);
+          ? (tr('Ticket terminé à l’instant'), null)
+          : (
+              tr('Ticket dépassé de {duration}', {
+                'duration': formatStay(-left),
+              }),
+              null,
+            );
     }
     return (
       tr('Ticket {until}', {'until': _untilClock(endsAt)}),
@@ -738,14 +751,16 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
             if (widget.onSetTimer != null)
               TextButton(
                 onPressed: widget.onSetTimer,
-                child: const Text('Modifier'),
+                child: Text(tr('Modifier')),
               ),
           ],
         ),
         if (!widget.reminderSupported)
           Text(
-            'Sur cet appareil, le rappel ne s’affiche que lorsque l’app est '
-            'ouverte.',
+            tr(
+              'Sur cet appareil, le rappel ne s’affiche que lorsque l’app est '
+              'ouverte.',
+            ),
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
@@ -775,7 +790,7 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
         if (widget.onEditNote != null)
           IconButton(
             onPressed: widget.onEditNote,
-            tooltip: 'Modifier le repère',
+            tooltip: tr('Modifier le repère'),
             icon: const Icon(Icons.edit_outlined),
           ),
       ],
@@ -840,14 +855,18 @@ class ParkTimerSheet extends StatelessWidget {
             ParkRadarSpacing.lg,
           ),
           children: [
-            Text('Fin du ticket', style: theme.textTheme.titleLarge),
+            Text(tr('Fin du ticket'), style: theme.textTheme.titleLarge),
             const SizedBox(height: ParkRadarSpacing.xxs),
             Text(
               reminderSupported
-                  ? 'Choisissez la durée payée\u00A0: ParkRadar vous prévient '
-                        '10 minutes avant la fin, puis à la fin.'
-                  : 'Choisissez la durée payée\u00A0: le compte à rebours '
-                        's’affiche dans l’app.',
+                  ? tr(
+                      'Choisissez la durée payée\u00A0: ParkRadar vous prévient '
+                      '10 minutes avant la fin, puis à la fin.',
+                    )
+                  : tr(
+                      'Choisissez la durée payée\u00A0: le compte à rebours '
+                      's’affiche dans l’app.',
+                    ),
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
@@ -883,17 +902,21 @@ class ParkTimerSheet extends StatelessWidget {
                 onPressed: () =>
                     Navigator.pop(context, const ParkTimerChoice.remove()),
                 icon: const Icon(Icons.alarm_off),
-                label: const Text('Supprimer le rappel'),
+                label: Text(tr('Supprimer le rappel')),
               ),
             const SizedBox(height: ParkRadarSpacing.xs),
             Text(
               isParis
-                  ? 'Les coûts sont des estimations au tarif visiteur\u00A0; '
-                        'ParkRadar ne paie pas à votre place et ne sait pas '
-                        'ce que vous avez réellement réglé. Durée maximale\u00A0: '
-                        '6 heures au même emplacement.'
-                  : 'ParkRadar ne paie pas à votre place. La durée maximale '
-                        'est celle du panneau.',
+                  ? tr(
+                      'Les coûts sont des estimations au tarif visiteur\u00A0; '
+                      'ParkRadar ne paie pas à votre place et ne sait pas '
+                      'ce que vous avez réellement réglé. Durée maximale\u00A0: '
+                      '6 heures au même emplacement.',
+                    )
+                  : tr(
+                      'ParkRadar ne paie pas à votre place. La durée maximale '
+                      'est celle du panneau.',
+                    ),
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),

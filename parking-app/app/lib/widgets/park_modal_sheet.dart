@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../design_system/park_radar_tokens.dart';
+import '../l10n/l10n.dart';
 
 /// Ouvre une fiche par-dessus la carte : elle se tire, défile, et se ferme par
 /// sa croix, d'un toucher à côté ou d'un glissement vers le bas.
@@ -14,7 +15,7 @@ Future<T?> showParkSheet<T>(
     context: context,
     showDragHandle: false,
     isScrollControlled: true,
-    barrierLabel: 'Fermer la fiche',
+    barrierLabel: tr('Fermer la fiche'),
     builder: (context) => Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -51,7 +52,7 @@ class _SheetTop extends StatelessWidget {
           Align(
             alignment: Alignment.centerRight,
             child: IconButton(
-              tooltip: 'Fermer',
+              tooltip: tr('Fermer'),
               onPressed: () => Navigator.maybePop(context),
               icon: DecoratedBox(
                 decoration: BoxDecoration(

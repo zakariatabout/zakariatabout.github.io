@@ -6,6 +6,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../design_system/design_system.dart';
+import '../l10n/l10n.dart';
 
 enum ParkMapPanelPlacement { bottom, side }
 
@@ -570,7 +571,7 @@ class _GrabHandle extends StatelessWidget {
     }
     return Semantics(
       button: true,
-      label: isRaising ? 'Agrandir la fiche' : 'Réduire la fiche',
+      label: isRaising ? tr('Agrandir la fiche') : tr('Réduire la fiche'),
       child: GestureDetector(
         key: const Key('sheet-handle'),
         behavior: HitTestBehavior.opaque,

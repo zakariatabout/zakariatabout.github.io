@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../design_system/design_system.dart';
+import '../l10n/l10n.dart';
 import '../navigation/speed_unit.dart';
 
 /// Compteur de vitesse du guidage et, à côté, le panneau de la rue où l'on
@@ -92,10 +93,15 @@ class _ParkSpeedometerState extends State<ParkSpeedometer> {
       container: true,
       label: [
         speed == null
-            ? 'Vitesse inconnue'
-            : 'Vitesse\u00A0: $speed ${unit.spokenLabel}',
+            ? tr('Vitesse inconnue')
+            : tr('Vitesse\u00A0: {speed} {unit}', {
+                'speed': speed,
+                'unit': unit.spokenLabel,
+              }),
         if (limit != null)
-          _isTooFast ? 'au-dessus de la limite, $limit' : 'limitée à $limit',
+          _isTooFast
+              ? tr('au-dessus de la limite, {limit}', {'limit': limit})
+              : tr('limitée à {limit}', {'limit': limit}),
       ].join(', '),
       child: ExcludeSemantics(
         child: AnimatedContainer(

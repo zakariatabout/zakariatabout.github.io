@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../design_system/design_system.dart';
+import '../l10n/l10n.dart';
 import '../services/app_settings_store.dart';
 import '../services/speech_voice.dart';
 
@@ -69,9 +70,9 @@ class _ParkVoiceSheetState extends State<ParkVoiceSheet> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('Voix du guidage', style: theme.textTheme.titleLarge),
+              Text(tr('Voix du guidage'), style: theme.textTheme.titleLarge),
               const SizedBox(height: ParkRadarSpacing.xxs),
-              Text('Touchez un choix pour l’entendre.', style: muted),
+              Text(tr('Touchez un choix pour l’entendre.'), style: muted),
               const SizedBox(height: ParkRadarSpacing.md),
               SegmentedButton<SpeechPace>(
                 showSelectedIcon: false,
@@ -123,12 +124,15 @@ class _ParkVoiceSheetState extends State<ParkVoiceSheet> {
               RadioListTile<String>(
                 value: _automatic,
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Automatique'),
+                title: Text(tr('Automatique')),
                 subtitle: Text(
                   ofDevice.isEmpty || _isAndroidApp
-                      ? 'La voix réglée sur cet appareil'
-                      : 'La plus naturelle de l’appareil\u00A0: '
-                            '${ofDevice.first.name}',
+                      ? tr('La voix réglée sur cet appareil')
+                      : tr(
+                          'La plus naturelle de l’appareil\u00A0: '
+                          '{name}',
+                          {'name': ofDevice.first.name},
+                        ),
                 ),
               ),
               for (final voice in voices)
@@ -155,15 +159,21 @@ class _ParkVoiceSheetState extends State<ParkVoiceSheet> {
       return null;
     }
     if (_isAppleApp) {
-      return 'Cet appareil n’a que sa voix de base. Vous pouvez en télécharger '
-          'une plus naturelle\u00A0: Réglages › Accessibilité › Lire et énoncer '
-          '(ou Contenu énoncé) › Voix › Français.';
+      return tr(
+        'Cet appareil n’a que sa voix de base. Vous pouvez en télécharger '
+        'une plus naturelle\u00A0: Réglages › Accessibilité › Lire et énoncer '
+        '(ou Contenu énoncé) › Voix › Français.',
+      );
     }
     if (_isAndroidApp) {
-      return 'Pour en ajouter\u00A0: Paramètres › Accessibilité › Sortie de la '
-          'synthèse vocale.';
+      return tr(
+        'Pour en ajouter\u00A0: Paramètres › Accessibilité › Sortie de la '
+        'synthèse vocale.',
+      );
     }
-    return 'Les autres voix sont celles de votre appareil. Celles qui passent par '
-        'Internet ne sont pas proposées.';
+    return tr(
+      'Les autres voix sont celles de votre appareil. Celles qui passent par '
+      'Internet ne sont pas proposées.',
+    );
   }
 }

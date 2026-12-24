@@ -75,14 +75,17 @@ class ParkInsightChips extends StatelessWidget {
         hasDisabledPermit
             ? _InsightChip(
                 icon: Icons.accessible,
-                label: 'Gratuit avec votre carte',
+                label: tr('Gratuit avec votre carte'),
                 tone: colors.success,
                 onTap: () => onOpen(InsightSection.tariff),
               )
             : _InsightChip(
                 icon: paid ? Icons.euro : Icons.check_circle_outline,
                 label: paid && rates.isNotEmpty
-                    ? '${formatEuros(rates.first)}/h · zone\u00A0${tariff.zone}'
+                    ? tr('{price}/h · zone\u00A0{zone}', {
+                        'price': formatEuros(rates.first),
+                        'zone': tariff.zone,
+                      })
                     : tr('Gratuit {until}', {
                         'until': grammar.until(
                           ParisStreetParkingRules.nextChange(at),
@@ -102,7 +105,7 @@ class ParkInsightChips extends StatelessWidget {
         _InsightChip(
           icon: Icons.construction,
           label: closed
-              ? 'Rue barrée à proximité'
+              ? tr('Rue barrée à proximité')
               : trCount(count, '{count} chantier', '{count} chantiers'),
           tone: closed ? colors.danger : colors.warning,
           onTap: () => onOpen(InsightSection.roadworks),
@@ -117,8 +120,8 @@ class ParkInsightChips extends StatelessWidget {
           icon: Icons.storefront,
           label: market.session.isOngoingAt(at)
               ? (arrivalParis == null
-                    ? 'Marché en cours'
-                    : 'Marché à votre arrivée')
+                    ? tr('Marché en cours')
+                    : tr('Marché à votre arrivée'))
               : tr('Marché {when}', {
                   'when': grammar.moment(
                     market.session.start,
@@ -138,8 +141,8 @@ class ParkInsightChips extends StatelessWidget {
         _InsightChip(
           icon: Icons.do_not_disturb_on_outlined,
           label: zone.kind == RestrictedZoneKind.limitedTraffic
-              ? 'Zone à trafic limité'
-              : 'Paris Respire',
+              ? tr('Zone à trafic limité')
+              : tr('Paris Respire'),
           tone: colors.warning,
           onTap: () => onOpen(InsightSection.restrictions),
         ),
@@ -358,7 +361,7 @@ class ParkInsightSheet extends StatelessWidget {
     final meter = insights.meters.isEmpty ? null : insights.meters.first;
 
     return (
-      'Stationnement en voirie · zone\u00A0${tariff.zone}',
+      tr('Stationnement en voirie · zone\u00A0{zone}', {'zone': tariff.zone}),
       [
         DecoratedBox(
           decoration: BoxDecoration(
@@ -420,7 +423,7 @@ class ParkInsightSheet extends StatelessWidget {
                   ),
                   if (onOpenLink != null)
                     IconButton(
-                      tooltip: 'Règles officielles',
+                      tooltip: tr('Règles officielles'),
                       icon: const Icon(Icons.open_in_new),
                       onPressed: () => onOpenLink!(
                         ParisStreetParkingRules.disabledPermitSourceUrl,
@@ -434,7 +437,7 @@ class ParkInsightSheet extends StatelessWidget {
         const SizedBox(height: ParkRadarSpacing.sm),
         Text(
           hasDisabledPermit
-              ? 'Tarif visiteur sans carte, à titre indicatif'
+              ? tr('Tarif visiteur sans carte, à titre indicatif')
               : tr('Si vous vous garez {when} ({vehicle}, tarif visiteur)', {
                   'when': arrival == null
                       ? tr('maintenant')
@@ -468,41 +471,47 @@ class ParkInsightSheet extends StatelessWidget {
                 ParisStreetParkingRules.maxVisitorDuration)
           _note(
             context,
-            'Le stationnement redevient gratuit à 20\u00A0h\u00A0: seules les heures '
-            'payantes sont comptées.',
+            tr(
+              'Le stationnement redevient gratuit à 20\u00A0h\u00A0: seules les heures '
+              'payantes sont comptées.',
+            ),
           ),
         const Divider(height: ParkRadarSpacing.lg),
         if (tariff.hourlyMotorbikeWeekday.isNotEmpty)
           _row(
             context,
-            'Deux-roues motorisé, 1re heure',
+            tr('Deux-roues motorisé, 1re heure'),
             formatEuros(tariff.hourlyMotorbikeWeekday.first),
           ),
         if (tariff.hourlyHeavyVehicle.isNotEmpty)
           _row(
             context,
-            'Véhicule lourd, 1re heure',
+            tr('Véhicule lourd, 1re heure'),
             formatEuros(tariff.hourlyHeavyVehicle.first),
           ),
         _row(
           context,
-          'Durée maximale au même emplacement',
+          tr('Durée maximale au même emplacement'),
           grammar.duration(360),
         ),
-        if (sector != null) _row(context, 'Secteur résidentiel', sector),
+        if (sector != null) _row(context, tr('Secteur résidentiel'), sector),
         if (meter != null)
           _row(
             context,
-            'Horodateur à ${formatDistance(meter.distanceTo(destination))}',
+            tr('Horodateur à {distance}', {
+              'distance': formatDistance(meter.distanceTo(destination)),
+            }),
             meter.paymentModes.isEmpty ? '—' : meter.paymentLabel,
           ),
         _note(
           context,
-          'Payant du lundi au samedi de 9\u00A0h à 20\u00A0h, hors dimanches et jours '
-          'fériés (Ville de Paris). Tarifs issus du jeu de données «\u00A0zones '
-          'tarifaires\u00A0»\u00A0; les horodateurs proviennent d’un relevé de 2024. '
-          'Le prix affiché sur place ou dans l’application de paiement fait '
-          'foi.',
+          tr(
+            'Payant du lundi au samedi de 9\u00A0h à 20\u00A0h, hors dimanches et jours '
+            'fériés (Ville de Paris). Tarifs issus du jeu de données «\u00A0zones '
+            'tarifaires\u00A0»\u00A0; les horodateurs proviennent d’un relevé de 2024. '
+            'Le prix affiché sur place ou dans l’application de paiement fait '
+            'foi.',
+          ),
         ),
       ],
     );
@@ -513,7 +522,7 @@ class ParkInsightSheet extends StatelessWidget {
   (String, List<Widget>) _roadworks(BuildContext context) {
     final colors = context.parkRadarColors;
     return (
-      'Travaux perturbant la circulation',
+      tr('Travaux perturbant la circulation'),
       [
         for (final work in insights.roadworks)
           ListTile(
@@ -529,15 +538,18 @@ class ParkInsightSheet extends StatelessWidget {
               [
                 ?work.impactLabel,
                 ?work.impactDetail,
-                if (work.endDate != null) 'jusqu’au ${_date(work.endDate!)}',
+                if (work.endDate != null)
+                  tr('jusqu’au {date}', {'date': _date(work.endDate!)}),
                 'à ${formatDistance(work.distanceTo(destination))}',
               ].join(' · '),
             ),
           ),
         _note(
           context,
-          'Chantiers déclarés «\u00A0perturbants\u00A0» par la Ville de Paris. '
-          'L’itinéraire ParkRadar ne les contourne pas automatiquement.',
+          tr(
+            'Chantiers déclarés «\u00A0perturbants\u00A0» par la Ville de Paris. '
+            'L’itinéraire ParkRadar ne les contourne pas automatiquement.',
+          ),
         ),
       ],
     );
@@ -547,7 +559,7 @@ class ParkInsightSheet extends StatelessWidget {
 
   (String, List<Widget>) _markets(BuildContext context) {
     return (
-      'Marchés découverts',
+      tr('Marchés découverts'),
       [
         for (final market in insights.markets)
           ListTile(
@@ -574,8 +586,10 @@ class ParkInsightSheet extends StatelessWidget {
           ),
         _note(
           context,
-          'Les jours de marché, le stationnement peut être interdit sur '
-          'l’emprise et autour\u00A0: fiez-vous aux panneaux, pas à la carte.',
+          tr(
+            'Les jours de marché, le stationnement peut être interdit sur '
+            'l’emprise et autour\u00A0: fiez-vous aux panneaux, pas à la carte.',
+          ),
         ),
       ],
     );
@@ -585,7 +599,7 @@ class ParkInsightSheet extends StatelessWidget {
 
   (String, List<Widget>) _restrictions(BuildContext context) {
     return (
-      'Circulation restreinte',
+      tr('Circulation restreinte'),
       [
         for (final zone in insights.restrictedZones)
           ListTile(
@@ -596,16 +610,18 @@ class ParkInsightSheet extends StatelessWidget {
             trailing: zone.url == null || onOpenLink == null
                 ? null
                 : IconButton(
-                    tooltip: 'Ouvrir le document officiel',
+                    tooltip: tr('Ouvrir le document officiel'),
                     icon: const Icon(Icons.open_in_new),
                     onPressed: () => onOpenLink!(zone.url!),
                   ),
           ),
         _note(
           context,
-          'Votre destination se trouve dans un périmètre où la circulation '
-          'est encadrée par la Ville de Paris. Consultez le document '
-          'officiel pour savoir qui peut y entrer et quand.',
+          tr(
+            'Votre destination se trouve dans un périmètre où la circulation '
+            'est encadrée par la Ville de Paris. Consultez le document '
+            'officiel pour savoir qui peut y entrer et quand.',
+          ),
         ),
       ],
     );

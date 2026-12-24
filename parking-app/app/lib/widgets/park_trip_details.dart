@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../design_system/design_system.dart';
+import '../l10n/l10n.dart';
 import '../navigation/maneuver_icon.dart';
 import '../services/routing_service.dart';
 import 'park_sheet_parts.dart';
@@ -50,11 +51,11 @@ class ParkTripDetails extends StatelessWidget {
     children: [
       ParkActionGrid(actions),
       if (steps.isNotEmpty)
-        const Padding(
-          padding: EdgeInsets.only(top: ParkRadarSpacing.md, bottom: 2),
+        Padding(
+          padding: const EdgeInsets.only(top: ParkRadarSpacing.md, bottom: 2),
           child: Text(
-            'Ensuite',
-            style: TextStyle(
+            tr('Ensuite'),
+            style: const TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w700,
               color: ParkRadarNav.barMuted,
@@ -107,9 +108,9 @@ class _StepRow extends StatelessWidget {
                     ),
                   ),
                   if (item.isSearched)
-                    const Text(
-                      'On y cherche une place',
-                      style: TextStyle(
+                    Text(
+                      tr('On y cherche une place'),
+                      style: const TextStyle(
                         fontSize: 14,
                         height: 1.3,
                         fontWeight: FontWeight.w600,

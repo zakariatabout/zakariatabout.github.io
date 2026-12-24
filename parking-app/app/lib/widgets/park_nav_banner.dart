@@ -103,10 +103,10 @@ class ParkNavBanner extends StatelessWidget {
   /// porte déjà l'action ; on ne garde le verbe que lorsqu'il n'y a pas de
   /// nom de voie. Au bout, c'est [arrival] que l'on cherche des yeux.
   static String headline(RouteStep? step, {String? arrival}) {
-    if (step == null) return 'Suivez l’itinéraire';
+    if (step == null) return tr('Suivez l’itinéraire');
     if (step.kind.isArrival) {
       return switch (step.kind) {
-        _ when arrival == null => 'Fin du tour',
+        _ when arrival == null => tr('Fin du tour'),
         ManeuverKind.arriveLeft => tr('{place}, à\u00A0gauche', {
           'place': arrival,
         }),
@@ -135,7 +135,7 @@ class ParkNavBanner extends StatelessWidget {
     final step = this.step;
     final next = nextStep;
     final headlineText = rerouting
-        ? 'Recalcul de l’itinéraire…'
+        ? tr('Recalcul de l’itinéraire…')
         : headline(step, arrival: arrivalLabel);
     final isLast = step?.kind.isArrival ?? false;
     final isOver = hasArrived && isLast && !rerouting;
@@ -152,7 +152,8 @@ class ParkNavBanner extends StatelessWidget {
     final badges = rerouting || step == null || isLast
         ? const <String>[]
         : [
-            if (step.sign?.exit case final exit?) 'Sortie $exit',
+            if (step.sign?.exit case final exit?)
+              tr('Sortie {number}', {'number': exit}),
             ?step.sign?.roads.firstOrNull,
           ];
     final onRepeat = rerouting ? null : this.onRepeat;
@@ -169,15 +170,15 @@ class ParkNavBanner extends StatelessWidget {
       liveRegion: true,
       button: onRepeat != null,
       onTap: onRepeat,
-      onTapHint: onRepeat == null ? null : 'réécouter l’instruction',
+      onTapHint: onRepeat == null ? null : tr('réécouter l’instruction'),
       label: rerouting
-          ? 'Recalcul de l’itinéraire'
+          ? tr('Recalcul de l’itinéraire')
           : [
-              if (isThere) 'Vous êtes arrivé',
+              if (isThere) tr('Vous êtes arrivé'),
               if (distanceLabel != null) _spokenDistance(meters, distanceLabel),
               isLast
                   ? headlineText
-                  : step?.instruction ?? 'Suivez l’itinéraire',
+                  : step?.instruction ?? tr('Suivez l’itinéraire'),
               if (lanes.isNotEmpty) laneSummary(lanes),
             ].join(', '),
       child: ExcludeSemantics(
@@ -299,9 +300,9 @@ class ParkNavBanner extends StatelessWidget {
                           ),
                         ),
                         if (demo)
-                          const Padding(
-                            padding: EdgeInsets.only(left: 8),
-                            child: _BannerTag(label: 'DÉMO'),
+                          Padding(
+                            padding: const EdgeInsets.only(left: 8),
+                            child: _BannerTag(label: tr('DÉMO')),
                           ),
                       ],
                     ),
@@ -532,11 +533,11 @@ class _ArrivedText extends StatelessWidget {
   const _ArrivedText();
 
   @override
-  Widget build(BuildContext context) => const FittedBox(
+  Widget build(BuildContext context) => FittedBox(
     fit: BoxFit.scaleDown,
     child: Text(
-      'Vous êtes arrivé',
-      style: TextStyle(
+      tr('Vous êtes arrivé'),
+      style: const TextStyle(
         fontSize: 28,
         height: 1.2,
         fontWeight: FontWeight.w800,
@@ -565,9 +566,9 @@ class _ThenTab extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text(
-              'Puis',
-              style: TextStyle(
+            Text(
+              tr('Puis'),
+              style: const TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w700,
                 color: ParkRadarNav.onBanner,
@@ -593,21 +594,21 @@ class _NewRouteTab extends StatelessWidget {
   const _NewRouteTab();
 
   @override
-  Widget build(BuildContext context) => const DecoratedBox(
-    decoration: BoxDecoration(
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: const BoxDecoration(
       color: ParkRadarNav.thenTab,
       borderRadius: BorderRadius.vertical(bottom: Radius.circular(14)),
     ),
     child: Padding(
-      padding: EdgeInsets.fromLTRB(12, 5, 12, 6),
+      padding: const EdgeInsets.fromLTRB(12, 5, 12, 6),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.alt_route, size: 17, color: ParkRadarNav.onBanner),
-          SizedBox(width: 5),
+          const Icon(Icons.alt_route, size: 17, color: ParkRadarNav.onBanner),
+          const SizedBox(width: 5),
           Text(
-            'Nouvel itinéraire',
-            style: TextStyle(
+            tr('Nouvel itinéraire'),
+            style: const TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w700,
               color: ParkRadarNav.onBanner,
@@ -731,9 +732,9 @@ class _GpsNotice extends StatelessWidget {
           Expanded(
             child: Text(
               switch (gps) {
-                GpsSignal.lost => 'Signal GPS perdu, recherche en cours',
-                GpsSignal.tunnel => 'Tunnel\u00A0: position estimée',
-                _ => 'GPS imprécis, le trajet s’ajuste',
+                GpsSignal.lost => tr('Signal GPS perdu, recherche en cours'),
+                GpsSignal.tunnel => tr('Tunnel\u00A0: position estimée'),
+                _ => tr('GPS imprécis, le trajet s’ajuste'),
               },
               style: TextStyle(
                 fontSize: 13,
