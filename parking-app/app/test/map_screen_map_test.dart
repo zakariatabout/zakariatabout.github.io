@@ -1055,9 +1055,16 @@ void main() {
 
     await tester.tap(find.byTooltip('Arrêter le guidage'));
     await tester.pump();
-    await tester.pump(const Duration(seconds: 1));
-    await tester.pump(const Duration(seconds: 1));
     expect(map.state.phase, ParkingMapPhase.ready);
+    // D'un seul élan : un second cadrage la ferait hésiter en chemin.
+    var left = double.infinity;
+    for (var frame = 0; frame < 20 && left > 1; frame++) {
+      await tester.pump(const Duration(milliseconds: 100));
+      final meters = _distance(_camera(tester).center, before.center);
+      expect(meters, lessThan(left));
+      left = meters;
+    }
+    await tester.pump(const Duration(seconds: 1));
     final after = _camera(tester);
     expect(_distance(after.center, before.center), lessThan(40));
     expect(after.zoom, closeTo(before.zoom, 0.3));

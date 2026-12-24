@@ -5,6 +5,8 @@ import 'package:latlong2/latlong.dart';
 import 'package:parking_app/services/compass.dart';
 import 'package:parking_app/services/location_service.dart';
 
+import 'routes.dart';
+
 /// Téléphone d'un piéton : on lui dit où il est.
 class WalkingPhone implements LocationService, QuietLocation {
   WalkingPhone(this.position, {this.isAllowed = true});
@@ -62,4 +64,28 @@ class TestCompass implements Compass {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 700));
   }
+}
+
+/// Téléphone d'un conducteur qui file vers l'est depuis la place du Châtelet.
+class DrivingPhone implements LocationService {
+  DrivingPhone([this.start = 0]);
+
+  final double start;
+  final gps = StreamController<LocationSample>.broadcast();
+
+  LocationSample sample(double along, {double speed = 10}) => LocationSample(
+    position: at(along, 0),
+    timestamp: DateTime.now(),
+    accuracyMeters: 5,
+    speedMetersPerSecond: speed,
+    headingDegrees: 90,
+  );
+
+  @override
+  Future<LocationResult> current() async =>
+      LocationResult.success(sample(start, speed: 0));
+  @override
+  Future<bool> openSettings() async => true;
+  @override
+  Stream<LocationSample> watch() => gps.stream;
 }

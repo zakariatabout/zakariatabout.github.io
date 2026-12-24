@@ -13,6 +13,9 @@ enum GeocodingKind {
   /// Point désigné sur la carte : son nom est celui de la rue la plus proche,
   /// connu une fois le quartier chargé.
   mapPoint,
+
+  /// La voiture d'un proche, reçue dans un lien.
+  car,
 }
 
 /// Un lieu trouvé par la recherche, ou choisi sur la carte.

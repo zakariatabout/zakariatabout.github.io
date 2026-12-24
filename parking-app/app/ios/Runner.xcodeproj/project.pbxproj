@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		1045FD3A5E572E654D854779 /* ShareSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACE6B74BFB2C80A619CF37FD /* ShareSheet.swift */; };
 		1050C1869D3F325D723444F0 /* ParkRadarLive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 661936254FABC3D5036F8E25 /* ParkRadarLive.swift */; };
 		1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */ = {isa = PBXBuildFile; fileRef = 1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */; };
 		25A31128A168B9B9539B69FD /* Pods_Runner.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 5BF7256B3F89874BD0E5F81A /* Pods_Runner.framework */; };
@@ -103,6 +104,7 @@
 		97C147001CF9000F007C117D /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		97C147021CF9000F007C117D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A0671E204CBB96F3626668FE /* LaunchRequests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LaunchRequests.swift; sourceTree = "<group>"; };
+		ACE6B74BFB2C80A619CF37FD /* ShareSheet.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ShareSheet.swift; sourceTree = "<group>"; };
 		C68C1E29D55DD2C3DA7EB571 /* LaunchIntents.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LaunchIntents.swift; sourceTree = "<group>"; };
 		CA794A908F3BEA312C0792B4 /* LiveAttributes.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveAttributes.swift; sourceTree = "<group>"; };
 		DE28332EF14172EDDA66FE50 /* LiveStatus.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveStatus.swift; sourceTree = "<group>"; };
@@ -246,6 +248,7 @@
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
 				A0671E204CBB96F3626668FE /* LaunchRequests.swift */,
 				DE28332EF14172EDDA66FE50 /* LiveStatus.swift */,
+				ACE6B74BFB2C80A619CF37FD /* ShareSheet.swift */,
 			);
 			path = Runner;
 			sourceTree = "<group>";
@@ -494,6 +497,7 @@
 				30840077ED2175C250F5E428 /* LaunchIntents.swift in Sources */,
 				874B309107D1C174726A507A /* LiveAttributes.swift in Sources */,
 				9C7D3555748FE9E02C90DFD9 /* LiveStatus.swift in Sources */,
+				1045FD3A5E572E654D854779 /* ShareSheet.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

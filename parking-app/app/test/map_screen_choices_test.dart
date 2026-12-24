@@ -16,9 +16,7 @@ import 'package:parking_app/navigation/route_options.dart';
 import 'package:parking_app/screens/map_screen.dart';
 import 'package:parking_app/services/app_settings_store.dart';
 import 'package:parking_app/services/compass.dart';
-import 'package:parking_app/services/location_service.dart';
 import 'package:parking_app/services/parking_reminder_service.dart';
-import 'package:parking_app/services/parking_session_store.dart';
 import 'package:parking_app/services/parking_timer_store.dart';
 import 'package:parking_app/services/route_options_service.dart';
 import 'package:parking_app/services/saved_places_store.dart';
@@ -27,7 +25,9 @@ import 'package:parking_app/widgets/park_nav_banner.dart';
 import 'package:parking_app/widgets/park_nav_bottom_bar.dart';
 import 'package:parking_app/widgets/park_place_rows.dart';
 
+import 'support/phone.dart';
 import 'support/routes.dart';
+import 'support/session.dart';
 import 'support/speech.dart';
 import 'support/world.dart' as support;
 
@@ -45,29 +45,6 @@ List<LatLng> _around(double north, {double from = 1000}) => [
   at(4000, 0),
 ];
 
-class _Phone implements LocationService {
-  _Phone(this.start);
-
-  final double start;
-  final gps = StreamController<LocationSample>.broadcast();
-
-  LocationSample sample(double along, {double speed = 10}) => LocationSample(
-    position: at(along, 0),
-    timestamp: DateTime.now(),
-    accuracyMeters: 5,
-    speedMetersPerSecond: speed,
-    headingDegrees: 90,
-  );
-
-  @override
-  Future<LocationResult> current() async =>
-      LocationResult.success(sample(start, speed: 0));
-  @override
-  Future<bool> openSettings() async => true;
-  @override
-  Stream<LocationSample> watch() => gps.stream;
-}
-
 /// Deux rues où se garer, au bout.
 final _streets = [
   for (final (id, north) in const [(1, 0.0), (2, 300.0)])
@@ -79,19 +56,6 @@ final _streets = [
       points: [at(3800, north), at(4000, north)],
     ),
 ];
-
-class _NoSession implements ParkingSessionStore {
-  @override
-  Future<void> clear() async {}
-  @override
-  Future<ParkedSession?> load() async => null;
-  @override
-  Future<void> save(
-    LatLng position,
-    DateTime parkedAt, {
-    bool sharedWithCommunity = false,
-  }) async {}
-}
 
 void main() {
   late List<({LatLng from, LatLng to, double? heading, bool avoidsTolls})>
@@ -328,7 +292,7 @@ void main() {
 
   group('écran', () {
     late ParkingMapController map;
-    late _Phone phone;
+    late DrivingPhone phone;
 
     Future<void> settle(WidgetTester tester, {int seconds = 1}) async {
       await tester.pump();
@@ -348,7 +312,7 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       map = world(hasService: hasService, streets: streets);
-      phone = _Phone(from);
+      phone = DrivingPhone(from);
       await tester.pumpWidget(
         MaterialApp(
           theme: ParkRadarTheme.light,
@@ -356,7 +320,7 @@ void main() {
             controller: map,
             locationService: phone,
             compass: const NoCompass(),
-            parkingSessionStore: _NoSession(),
+            parkingSessionStore: InMemoryParkingSessionStore(),
             speechEngine: RecordingSpeech(),
             timerStore: InMemoryParkingTimerStore(),
             reminderScheduler: const NoopParkingReminderScheduler(),

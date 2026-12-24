@@ -157,7 +157,7 @@ class ParkResponsiveMapPanelState extends State<ParkResponsiveMapPanel>
     final target = extent.index.toDouble();
     if (MediaQuery.disableAnimationsOf(context)) {
       _position.value = target;
-      WidgetsBinding.instance.addPostFrameCallback((_) => _onRest());
+      _onRest();
       return;
     }
     _position
@@ -169,11 +169,12 @@ class ParkResponsiveMapPanelState extends State<ParkResponsiveMapPanel>
         .then((_) => _onRest());
   }
 
-  void _onRest() {
+  /// Sa hauteur finale ne se mesure qu'une fois cette image composée.
+  void _onRest() => WidgetsBinding.instance.addPostFrameCallback((_) {
     if (!mounted || widget.extent == _restedAt) return;
     _restedAt = widget.extent;
     widget.onSettled?.call();
-  }
+  });
 
   Timer? _resizing;
 

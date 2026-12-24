@@ -23,6 +23,7 @@ import '../map/scene_layers.dart';
 import '../map/vector_base_map.dart';
 import '../models/city_insights.dart';
 import '../models/saved_place.dart';
+import '../models/shared_place.dart';
 import '../navigation/dead_reckoning.dart';
 import '../navigation/maneuver.dart';
 import '../navigation/nav_pose_animator.dart';
@@ -69,6 +70,7 @@ import '../services/route_options_service.dart';
 import '../services/route_progress_tracker.dart';
 import '../services/routing_service.dart';
 import '../services/saved_places_store.dart';
+import '../services/share_sheet.dart';
 import '../services/place_context.dart';
 import '../services/search_outcome_store.dart';
 import '../services/street_names.dart';
@@ -95,10 +97,13 @@ import '../widgets/park_parked_card.dart';
 import '../widgets/park_route_tag.dart';
 import '../widgets/park_search_list.dart';
 import '../widgets/park_settings_sheet.dart';
+import '../widgets/park_shared_car_panel.dart';
+import '../widgets/park_sheet_parts.dart';
 import '../widgets/nav_countdown.dart';
 import '../widgets/park_voice_sheet.dart';
 import '../widgets/park_speedometer.dart';
 import '../widgets/park_station_sheet.dart';
+import '../widgets/park_trip_details.dart';
 import '../widgets/park_vehicle_arrow.dart';
 import '../widgets/park_walk_panel.dart';
 import '../widgets/park_welcome_panel.dart';
@@ -129,6 +134,8 @@ class MapScreen extends StatefulWidget {
     this.compass,
     this.fetchWalkingRoute,
     this.launchRequests,
+    this.sharedPlaces,
+    this.shareSheet,
     this.tripStore,
     this.liveStatus,
   });
@@ -167,6 +174,12 @@ class MapScreen extends StatefulWidget {
   /// Ce qu'on demande depuis l'icône de l'app ou à Siri (défaut : le
   /// téléphone, sauf sous `flutter test`).
   final LaunchRequests? launchRequests;
+
+  /// Lieux reçus d'un proche dans un lien (défaut : aucun).
+  final Stream<SharedPlace>? sharedPlaces;
+
+  /// Ce qui envoie un message (défaut : la feuille de partage du téléphone).
+  final ShareSheet? shareSheet;
 
   /// Trajet en cours, à reprendre si l'app s'est fermée (défaut : stockage
   /// local de l'appareil).
@@ -211,6 +224,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   final _bannerKey = GlobalKey();
   final _controlsKey = GlobalKey();
   final _guidanceFabKey = GlobalKey();
+  final _guidanceRowKey = GlobalKey();
   final _aboveSheetKey = GlobalKey();
   final _attributionKey = GlobalKey();
 
@@ -359,6 +373,10 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   /// peu, puis assez pour qu'elle revienne sur la voiture.
   _MapCalm _mapCalm = _MapCalm.touched;
   Timer? _mapCalmTimer;
+
+  /// Cran de la fiche de conduite : baissée, elle laisse la place à la route.
+  ParkSheetExtent _tripExtent = ParkSheetExtent.low;
+  Timer? _tripRestTimer;
 
   /// Où l'on en est dans les rues du tour.
   TourProgress _tour = TourProgress.none();
@@ -589,6 +607,10 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         );
       }),
     );
+    _sharedPlacesSubscription = widget.sharedPlaces?.listen((place) {
+      _isOpenedByLink = true;
+      unawaited(_showSharedPlace(place));
+    });
     unawaited(_chooseOpening());
     if (AppConfig.useVectorRenderer && !isFlutterTestEnvironment) {
       // Déjà lancé par main() : ensureLoaded est idempotent. Un seul
@@ -612,6 +634,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     _newRouteTimer?.cancel();
     _hiddenTripTimer?.cancel();
     _mapCalmTimer?.cancel();
+    _tripRestTimer?.cancel();
     _cityTimer?.cancel();
     _celebrationTimer?.cancel();
     _scene?.cover.removeListener(_onSceneCover);
@@ -624,6 +647,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     _walk?.dispose();
     unawaited(_compassReading?.cancel());
     unawaited(_launchSubscription?.cancel());
+    unawaited(_sharedPlacesSubscription?.cancel());
     _heading.dispose();
     WakelockPlus.disable().ignore();
     unawaited(_voiceGuidance.dispose());
@@ -741,9 +765,10 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     }
 
     if (_overview &&
-        (next.choices?.options.length ?? 0) >
-            (previous.choices?.options.length ?? 0)) {
-      _fitOverview();
+        (previous.choices?.options.length, previous.choices?.isComplete) !=
+            (next.choices?.options.length, next.choices?.isComplete)) {
+      // Leurs tracés, et l'avis qui prend plus ou moins de place.
+      _afterMapReady(_fitOverview);
     }
     // Recalcul sous la vue d'ensemble : d'autres itinéraires partent d'ici.
     if (_showsChoices && next.choices == null) _controller.searchChoices();
@@ -857,6 +882,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     _restCompass();
     _cameraFollowing = true;
     _overview = _showsChoices = false;
+    _tripExtent = ParkSheetExtent.low;
     _gps = from == null || from.isUsable(DateTime.now())
         ? GpsSignal.good
         : GpsSignal.rough;
@@ -877,6 +903,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     _newRouteTimer?.cancel();
     _hiddenTripTimer?.cancel();
     _mapCalmTimer?.cancel();
+    _tripRestTimer?.cancel();
     if (_controller.state.parkedPosition == null) unawaited(_forgetNotedCar());
     _isCarNoted = false;
     _forgetTrip();
@@ -1027,6 +1054,106 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     _stopEverything();
     if (place == null) return _startDefiningPlace(kind);
     await _leaveFor(place);
+  }
+
+  // ── Partage ──────────────────────────────────────────────────────────────
+
+  late final ShareSheet _shareSheet = widget.shareSheet ?? ShareSheet.device();
+  StreamSubscription<SharedPlace>? _sharedPlacesSubscription;
+
+  /// Vrai si l'on est venu voir un lieu reçu : la bienvenue attendra.
+  bool _isOpenedByLink = false;
+
+  static const _sharedCarTitle = 'Voiture garée ici';
+
+  Future<void> _showSharedPlace(SharedPlace place) async {
+    if (_settings.onboardingSeen) {
+      Navigator.of(context).popUntil((route) => route.isFirst);
+    }
+    await _mapOpened.future;
+    if (!mounted) return;
+    _stopEverything();
+    final area = WorldCityIndex.shared.areaOf(place.position);
+    await _controller.selectDestination(
+      GeocodingResult(
+        displayName: [
+          if (place.isCar) _sharedCarTitle else place.name ?? _mapPointTitle,
+          ?area?.displayName,
+        ].join(', '),
+        location: place.position,
+        kind: place.isCar
+            ? GeocodingKind.car
+            : place.name == null
+            ? GeocodingKind.mapPoint
+            : GeocodingKind.place,
+      ),
+    );
+  }
+
+  Future<void> _share(String text, {required String title}) async {
+    Haptics.selection();
+    final outcome = await _shareSheet.share(
+      text,
+      title: title,
+      from: _rectOf(_sheetKey),
+    );
+    if (!mounted) return;
+    switch (outcome) {
+      case ShareOutcome.shown:
+        break;
+      case ShareOutcome.copied:
+        _showSnack('Message copié : collez-le où vous voulez.');
+      case ShareOutcome.failed:
+        _showSnack('Le partage n’a pas pu s’ouvrir.');
+    }
+  }
+
+  /// Dit à un proche où est la voiture, et ce qu'il faut savoir pour elle.
+  void _shareCar() {
+    final parked = _controller.state.parkedPosition;
+    if (parked == null) return;
+    final where = _timer.garage?.name ?? _controller.streetNear(parked);
+    final endsAt = _timer.endsAt;
+    unawaited(
+      _share(
+        [
+          where == null ? '$_sharedCarTitle.' : '$_sharedCarTitle ($where).',
+          if (_timer.note case final note?) 'Repère : $note.',
+          if (endsAt != null && endsAt.isAfter(DateTime.now()))
+            'Ticket jusqu’à ${formatClock(endsAt.toLocal())}.',
+          SharedPlace(parked, isCar: true).link,
+        ].join('\n'),
+        title: 'Où est la voiture',
+      ),
+    );
+  }
+
+  /// Dit à ceux qui attendent quand on arrive, et où.
+  void _shareArrival() {
+    final state = _controller.state;
+    final place = state.directTarget ?? state.destination;
+    final next = _nextArrival(state);
+    if (place == null || next == null) return;
+    final title = addressLines(
+      state.directTargetLabel ?? state.destinationLabel ?? _mapPointTitle,
+    ).title;
+    // « Autour de moi » ne dirait rien à personne.
+    final name = _unnamed.contains(title) ? null : title;
+    final where = name == null ? '' : ' ($name)';
+    final hour = _formatEta(next.seconds);
+    unawaited(
+      _share(
+        [
+          state.isDirectGuidance
+              ? 'J’arrive vers $hour$where.'
+              : _tour.searched > 0
+              ? 'Je suis sur place$where, je cherche où me garer.'
+              : 'J’arrive vers $hour$where, le temps de me garer.',
+          SharedPlace(place, name: name).link,
+        ].join('\n'),
+        title: 'Mon heure d’arrivée',
+      ),
+    );
   }
 
   void _stopEverything() {
@@ -1193,7 +1320,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         center: _centerShowing(place, zoom),
         duration: Duration.zero,
       );
-      _onSheetSettled();
+      _reframe();
     });
   }
 
@@ -1238,6 +1365,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         _framedSheetHeight = _sheetHeight;
         action();
       });
+      // Rien d'autre n'en demande peut-être une.
+      WidgetsBinding.instance.ensureVisualUpdate();
     }
   }
 
@@ -1248,7 +1377,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   /// ce que la carte montre.
   void _onSheetResized() {
     _relief?.refresh();
-    if ((_sheetHeight - _framedSheetHeight).abs() > 12) _onSheetSettled();
+    if ((_sheetHeight - _framedSheetHeight).abs() > 12) _reframe();
   }
 
   void _onMapReady() {
@@ -1884,9 +2013,16 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         _distance(_visibleCenter(camera), destination) > 700;
   }
 
+  static const _mapPointTitle = 'Point sur la carte';
+  static const _aroundMeTitle = 'Autour de moi';
+  static const _savedPointTitle = 'Point enregistré';
+
+  /// Titres d'un endroit qui n'a pas, ou pas encore, de nom.
+  static const _unnamed = {_mapPointTitle, _aroundMeTitle, _savedPointTitle};
+
   /// Un point désigné sur la carte devient la destination ; il prendra le nom
   /// de la rue la plus proche une fois le quartier chargé.
-  void _selectMapPoint(LatLng point, {String title = 'Point sur la carte'}) {
+  void _selectMapPoint(LatLng point, {String title = _mapPointTitle}) {
     _searchFocusNode.unfocus();
     final area = WorldCityIndex.shared.areaOf(point);
     unawaited(
@@ -2069,78 +2205,142 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     ], maxZoom: maxZoom)) {
       return;
     }
-    CameraFit fit({double headroom = 0}) => _cameraFit(
-      points,
-      minZoom: minZoom,
-      maxZoom: maxZoom,
-      headroom: headroom,
-      label: label,
+    _camera.animateFit(
+      _cameraFit(
+        points,
+        minZoom: minZoom,
+        maxZoom: maxZoom,
+        label: label,
+        pin: others.length < points.length ? destination : null,
+      ),
     );
-    if (destination == null || others.length == points.length) {
-      _camera.animateFit(fit());
-      return;
-    }
-    // Le repère s'élève au-dessus de son point : tout en haut du cadre, la
-    // recherche et la légende le couvriraient.
-    final tip = fit()
-        .fit(_mapController.camera.withRotation(0))
-        .latLngToScreenOffset(destination)
-        .dy;
-    final highestTip = _coveredTop + 4 + destinationPinHeight;
-    _camera.animateFit(fit(headroom: math.max(0, highestTip - tip)));
   }
 
-  /// Cadrage des [points] dans la partie de la carte que rien ne recouvre.
-  /// Leurs étiquettes, larges et hautes comme [label], y tiennent aussi.
+  /// Cadrage des [points] là où rien ne recouvre la carte, au plus près. Leurs
+  /// étiquettes, larges et hautes comme [label], y tiennent aussi, et le repère
+  /// planté sur [pin].
   CameraFit _cameraFit(
     List<LatLng> points, {
     required double minZoom,
     required double maxZoom,
-    double headroom = 0,
     Size label = Size.zero,
-  }) => CameraFit.coordinates(
-    coordinates: points,
-    minZoom: minZoom,
-    maxZoom: maxZoom,
-    padding: _fitPadding(headroom: headroom, label: label),
-  );
-
-  /// Bas de ce qui couvre le haut de la carte : en route, le bandeau et le
-  /// bouton qui le suit.
-  double get _coveredTop => _controller.state.phase != ParkingMapPhase.guiding
-      ? _topOverlayHeight
-      : math.max(
-          _bottomOf(_bannerKey) ?? 0,
-          _sidePanelLayout ? 0 : _bottomOf(_guidanceFabKey) ?? 0,
-        );
-
-  EdgeInsets _fitPadding({double headroom = 0, Size label = Size.zero}) {
-    final half = label.center(Offset.zero);
-    final covered = _coveredTop;
-    final top = covered + 16 + headroom + half.dy;
-    if (!_sidePanelLayout) {
-      return EdgeInsets.fromLTRB(
-        math.max(40, half.dx + 8),
-        top,
-        // La colonne de boutons, à droite, recouvre aussi la carte.
-        math.max(56, half.dx + 68),
-        math.min(
-          _sheetHeight + _aboveSheetHeight + half.dy,
-          // Il doit rester de quoi montrer la carte.
-          math.max(0, _viewportHeight - covered - 120),
-        ),
-      );
-    }
-    // En route, le compteur et son bouton tiennent le bas de la carte.
-    final buttons = _controller.state.phase == ParkingMapPhase.guiding
-        ? _rectOf(_controlsKey)?.top
-        : null;
-    return EdgeInsets.fromLTRB(
-      _sideInsets.left + 8 + half.dx,
-      top,
-      _sideInsets.right + 4 + half.dx,
-      (buttons == null ? 72 : _viewportHeight - buttons + 8) + half.dy,
+    LatLng? pin,
+  }) {
+    CameraFit fit(EdgeInsets padding) => CameraFit.coordinates(
+      coordinates: points,
+      minZoom: minZoom,
+      maxZoom: maxZoom,
+      padding: padding,
     );
+    final upright = _mapController.camera.withRotation(0);
+    final fits = [
+      for (final (:top, :padding) in _clearFrames(label))
+        if (pin == null)
+          fit(padding)
+        else
+          // Il s'élève au-dessus de son point : tout en haut du cadre, la
+          // recherche et la légende le couvriraient.
+          fit(
+            padding.copyWith(
+              top:
+                  padding.top +
+                  math.max(
+                    0,
+                    top +
+                        4 +
+                        destinationPinHeight -
+                        fit(padding).fit(upright).latLngToScreenOffset(pin).dy,
+                  ),
+            ),
+          ),
+    ];
+    return fits.reduce(
+      (best, next) =>
+          next.fit(upright).zoom > best.fit(upright).zoom ? next : best,
+    );
+  }
+
+  /// Parties de la carte que rien ne recouvre : leur bord haut, et les marges
+  /// d'un cadrage dont les étiquettes mesurent [label]. Téléphone couché et en
+  /// route, il y en a plusieurs.
+  List<({double top, EdgeInsets padding})> _clearFrames([
+    Size label = Size.zero,
+  ]) {
+    final half = label.center(Offset.zero);
+    ({double top, EdgeInsets padding}) frame({
+      required double left,
+      required double top,
+      required double right,
+      required double bottom,
+    }) => (
+      top: top,
+      padding: EdgeInsets.fromLTRB(left, top + 16 + half.dy, right, bottom),
+    );
+
+    final guiding = _controller.state.phase == ParkingMapPhase.guiding;
+    final top = guiding ? _bottomOf(_bannerKey) ?? 0 : _topOverlayHeight;
+    if (!_sidePanelLayout) {
+      // En route, un bouton et son avis suivent le bandeau.
+      final button = guiding ? _bottomOf(_guidanceRowKey) : null;
+      final highest = button ?? top;
+      final side = math.max(40.0, half.dx + 8);
+      return [
+        frame(
+          left: side,
+          top: highest,
+          // La colonne de boutons, à droite, recouvre aussi la carte.
+          right: button == null ? math.max(56, half.dx + 68) : side,
+          bottom: math.min(
+            _sheetHeight +
+                // Le compteur est posé sur la fiche.
+                math.max(
+                  _aboveSheetHeight,
+                  (_rectOf(_aboveSheetKey)?.height ?? 0) + 12,
+                ) +
+                half.dy,
+            // Il doit rester de quoi montrer la carte.
+            math.max(0, _viewportHeight - highest - 120),
+          ),
+        ),
+      ];
+    }
+
+    final sides = _sideInsets;
+    final right = sides.right + 4 + half.dx;
+    final dials = guiding ? _rectOf(_controlsKey) : null;
+    if (dials == null) {
+      return [
+        frame(
+          left: sides.left + 8 + half.dx,
+          top: top,
+          right: right,
+          bottom: 72 + half.dy,
+        ),
+      ];
+    }
+    final banner = _rectOf(_bannerKey)?.right ?? 0;
+    final sheet = _sheetHeight + 8 + half.dy;
+    return [
+      frame(
+        left: math.max(ParkRadarSpacing.sm, _notch.left) + 8 + half.dx,
+        top: top,
+        right: right,
+        bottom: _viewportHeight - dials.top + 8 + half.dy,
+      ),
+      frame(
+        left: dials.right + 8 + half.dx,
+        top: top,
+        right: right,
+        bottom: 32 + half.dy,
+      ),
+      if (_viewportHeight - _notch.top - sheet > 120)
+        frame(
+          left: banner + 8 + half.dx,
+          top: _notch.top,
+          right: math.max(ParkRadarSpacing.sm, _notch.right) + 8 + half.dx,
+          bottom: sheet,
+        ),
+    ];
   }
 
   static FitGroup _pinGroup(LatLng destination) =>
@@ -2157,13 +2357,22 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final scene = _relief;
     if (scene == null || !scene.isReady || !_mapReady) return false;
     final size = _mapController.camera.nonRotatedSize;
-    final view = scene.fit(
-      groups,
-      within: within ?? _fitPadding().deflateRect(Offset.zero & size),
-      free: _sceneInsets().deflateRect(Offset.zero & size),
-      size: size,
-      maxZoom: maxZoom,
-    );
+    final screen = Offset.zero & size;
+    final free = _sceneInsets().deflateRect(screen);
+    FlatView? view;
+    for (final frame
+        in within == null
+            ? _clearFrames().map((frame) => frame.padding.deflateRect(screen))
+            : [within]) {
+      final next = scene.fit(
+        groups,
+        within: frame,
+        free: free,
+        size: size,
+        maxZoom: maxZoom,
+      );
+      if (next != null && next.zoom > (view?.zoom ?? 0)) view = next;
+    }
     if (view == null) return false;
     _camera.animateTo(
       center: view.center,
@@ -2289,9 +2498,15 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     }
   }
 
-  /// La fiche a fini de se baisser ou de se déployer : la carte profite de la
-  /// place, sauf si l'utilisateur a choisi où regarder.
+  /// La fiche a fini de se baisser ou de se déployer.
   void _onSheetSettled() {
+    // Déjà cadrée pour cette hauteur, la carte hésiterait.
+    if ((_sheetHeight - _framedSheetHeight).abs() >= 2) _reframe();
+  }
+
+  /// La carte profite de la place qu'elle a, sauf si l'utilisateur a choisi où
+  /// regarder.
+  void _reframe() {
     if (_mapMovedByUser) return;
     final state = _controller.state;
     if (state.phase == ParkingMapPhase.preview) {
@@ -2883,7 +3098,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     });
     _resumeMap();
     if (_showsChoices) _controller.searchChoices();
-    _fitOverview();
+    _afterMapReady(_fitOverview);
   }
 
   void _fitOverview() {
@@ -3205,7 +3420,10 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     _resetParkingTimer();
     // Ce lieu n'était que celui de la voiture : il part avec elle.
     final isOnlyTheCar =
-        _controller.state.destinationKind == GeocodingKind.mapPoint &&
+        const {
+          GeocodingKind.mapPoint,
+          GeocodingKind.car,
+        }.contains(_controller.state.destinationKind) &&
         _isTheCar(_controller.state.destination!);
     _controller.clearParkedLocally();
     if (!silent && isOnlyTheCar) _controller.clearDestination();
@@ -3745,7 +3963,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     _applySettings(settings, persist: false);
     if (!settings.onboardingSeen) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) unawaited(_showOnboarding());
+        if (mounted && !_isOpenedByLink) unawaited(_showOnboarding());
       });
     }
   }
@@ -4048,7 +4266,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                 top: 0,
                 left: 0,
                 right: 0,
-                height: 120,
+                // Couché, un téléphone n'affiche ni heure ni batterie.
+                height: sidePanel ? 2 * _notch.top : 120,
                 child: IgnorePointer(
                   child: DecoratedBox(
                     decoration: BoxDecoration(
@@ -5178,7 +5397,17 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                         if (state.choices case final choices?
                             when _showsChoices && choices.options.isEmpty) ...[
                           const SizedBox(width: ParkRadarSpacing.sm),
-                          Flexible(
+                          ConstrainedBox(
+                            // Jusqu'à la fiche, pas dessous.
+                            constraints: BoxConstraints(
+                              maxWidth: math.max(
+                                80,
+                                _screenWidth -
+                                    _sidePanelExtent -
+                                    (_rectOf(_guidanceFabKey)?.right ?? 0) -
+                                    2 * ParkRadarSpacing.sm,
+                              ),
+                            ),
                             child: ParkRouteChoicesNote(choices: choices),
                           ),
                         ],
@@ -5399,6 +5628,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
               _visibleNotice(state) == null) ...[
             const SizedBox(height: ParkRadarSpacing.xs),
             Row(
+              key: _guidanceRowKey,
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
                 if (state.choices case final choices? when _showsChoices)
@@ -5529,7 +5759,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
               title: 'Là où je suis',
               onTap: () => unawaited(_defineHere(defining)),
             )
-          : (title: 'Autour de moi', onTap: () => unawaited(_goAroundMe())),
+          : (title: _aroundMeTitle, onTap: () => unawaited(_goAroundMe())),
       places: hasQuestion
           ? places
           : isDefining
@@ -5916,10 +6146,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final guiding = state.phase == ParkingMapPhase.guiding;
     final mode = _layerMode(state);
     final (panelKey, panel) = switch (state.phase) {
-      ParkingMapPhase.guiding => (
-        'guiding',
-        ParkSheetContent(body: _buildGuidingSheet(state)),
-      ),
+      ParkingMapPhase.guiding => ('guiding', _buildGuidingSheet(state)),
       _ when _walk != null => (
         'walk',
         ParkWalkPanel(
@@ -5937,6 +6164,10 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         'parked',
         _buildParkedPanel(state),
       ),
+      _ when state.destinationKind == GeocodingKind.car => (
+        'shared car',
+        _buildSharedCarPanel(state),
+      ),
       // Une fiche neuve par destination : rien de l'ancienne ne reste déplié.
       _ when state.destination != null => (
         'destination ${state.destination}',
@@ -5944,13 +6175,11 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       ),
       _ => ('welcome', _buildWelcomePanel()),
     };
-    // Voiture garée : tout doit rester sous les yeux. En conduite, la fiche ne
-    // bouge pas du tout.
-    final canLower = panelKey != 'parked' && panelKey != 'walk';
+    // Voiture garée : tout doit rester sous les yeux.
+    final canLower = !const {'parked', 'walk', 'shared car'}.contains(panelKey);
     final isFixed =
-        guiding ||
-        _walk != null ||
-        (!canLower && _sheetExtent == ParkSheetExtent.low);
+        _walk != null || (!canLower && _sheetExtent == ParkSheetExtent.low);
+    final hasTrip = guiding && _hasTripDetails;
     return ParkResponsiveMapPanel(
       key: _panelKey,
       // Sur la route, elle est courte : en bas, elle laisse voir devant soi.
@@ -5958,9 +6187,15 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
           ? Alignment.bottomRight
           : Alignment.centerRight,
       sheetKey: _sheetKey,
-      extent: isFixed ? ParkSheetExtent.half : _sheetExtent,
+      extent: guiding
+          ? (hasTrip ? _tripExtent : ParkSheetExtent.low)
+          : isFixed
+          ? ParkSheetExtent.half
+          : _sheetExtent,
       canLower: canLower,
-      onExtentChanged: guiding || _walk != null
+      onExtentChanged: hasTrip
+          ? _openTrip
+          : guiding || _walk != null
           ? null
           : (extent) => setState(() => _sheetExtent = extent),
       onSettled: _onSheetSettled,
@@ -6012,6 +6247,21 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         ),
         child: KeyedSubtree(key: ValueKey(panelKey), child: panel),
       ),
+    );
+  }
+
+  /// La voiture d'un proche, reçue dans un lien.
+  Widget _buildSharedCarPanel(ParkingMapState state) {
+    final car = state.destination!;
+    final me = state.userPosition;
+    return ParkSharedCarPanel(
+      street: addressLines(state.destinationLabel ?? _sharedCarTitle).detail,
+      distanceLabel: me == null || _distance(me, car) < 25
+          ? null
+          : _carLabel(me, car),
+      onWalk: () => unawaited(_startWalk(car, isToCar: false)),
+      onParkNearby: () => _selectMapPoint(car),
+      onKeep: () => unawaited(_parkHere(at: car)),
     );
   }
 
@@ -6207,6 +6457,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
           ? () => unawaited(_startWalk(destination, isToCar: false))
           : null,
       onMarketAlert: (notice) => unawaited(_scheduleMarketAlert(notice)),
+      onShare: _shareCar,
       onRelease: () => unawaited(_reportFreed()),
     );
   }
@@ -6245,7 +6496,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final area = WorldCityIndex.shared.areaOf(position);
     await _controller.selectDestination(
       GeocodingResult(
-        displayName: ['Autour de moi', ?area?.displayName].join(', '),
+        displayName: [_aroundMeTitle, ?area?.displayName].join(', '),
         location: position,
         kind: GeocodingKind.mapPoint,
       ),
@@ -6344,7 +6595,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final area = WorldCityIndex.shared.areaOf(position);
     _chooseSuggestion(
       GeocodingResult(
-        displayName: ['Point enregistré', ?area?.displayName].join(', '),
+        displayName: [_savedPointTitle, ?area?.displayName].join(', '),
         location: position,
         kind: GeocodingKind.mapPoint,
       ),
@@ -6423,12 +6674,108 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     _showSnack(wasFavorite ? 'Retiré des favoris.' : 'Ajouté aux favoris.');
   }
 
-  /// Feuille de conduite : heure d'arrivée, durée et distance restantes,
-  /// arrêt et son à portée de pouce, puis l'action reine.
-  Widget _buildGuidingSheet(ParkingMapState state) {
+  /// Vrai si la suite du trajet se déroule sous la barre de conduite.
+  bool get _hasTripDetails => !_arrived && !_isCarLeft;
+
+  /// Ouvre la fiche de conduite, ou la baisse.
+  void _openTrip(ParkSheetExtent extent) {
+    Haptics.selection();
+    setState(() => _tripExtent = extent);
+    _keepTripOpen();
+  }
+
+  void _toggleTrip() => _openTrip(
+    _tripExtent == ParkSheetExtent.low
+        ? ParkSheetExtent.half
+        : ParkSheetExtent.low,
+  );
+
+  /// On la lit : elle reste encore un peu.
+  void _keepTripOpen([Duration rest = const Duration(seconds: 15)]) {
+    _tripRestTimer?.cancel();
+    if (_tripExtent == ParkSheetExtent.low) return;
+    _tripRestTimer = Timer(rest, () {
+      // La route reprend sa place d'elle-même, sauf si l'on est arrêté.
+      if ((_shownSpeed ?? 3) < 3) {
+        _keepTripOpen(const Duration(seconds: 3));
+      } else {
+        setState(() => _tripExtent = ParkSheetExtent.low);
+      }
+    });
+  }
+
+  Widget _buildGuidingSheet(ParkingMapState state) => ParkSheetContent(
+    header: _isCarLeft ? _buildParkedQuestion(state) : _buildTripBar(state),
+    // De côté, rien ne se replie : la suite n'est là que demandée.
+    body:
+        !_hasTripDetails ||
+            _sidePanelLayout && _tripExtent == ParkSheetExtent.low
+        ? const SizedBox.shrink()
+        : Listener(
+            onPointerDown: (_) => _keepTripOpen(),
+            child: ParkTripDetails(
+              isOpen: _tripExtent != ParkSheetExtent.low,
+              actions: [
+                if (!_simulating)
+                  ParkAction(
+                    icon: Icons.ios_share,
+                    label: 'Partager mon arrivée',
+                    onTap: _nextArrival(state) == null ? null : _shareArrival,
+                  ),
+                ParkAction(
+                  icon: Icons.alt_route,
+                  label: _simulating ? 'Tout le trajet' : 'Autres itinéraires',
+                  onTap: () {
+                    _openTrip(ParkSheetExtent.low);
+                    _showRouteOverview();
+                  },
+                ),
+              ],
+              steps: _nextSteps(state),
+            ),
+          ),
+  );
+
+  List<TripStep> _memoSteps = const [];
+  Object? _memoStepsKey;
+
+  /// Étapes qui suivent celle qu'annonce le bandeau.
+  List<TripStep> _nextSteps(ParkingMapState state) {
+    final route = state.route;
+    final offsets = _routeProgressTracker.stepOffsets;
+    if (route == null || offsets.length != route.steps.length) return const [];
+    final key = (route, _guidanceStepIndex, _tour.searched);
+    if (_memoStepsKey == key) return _memoSteps;
+    final arrival = state.isDirectGuidance
+        ? state.directTargetLabel ?? 'Votre destination'
+        : null;
+    final steps = <TripStep>[];
+    var from = offsets.elementAtOrNull(_guidanceStepIndex) ?? 0;
+    for (final (index, step) in route.steps.indexed) {
+      if (index <= _guidanceStepIndex || step.leavesRoundabout) continue;
+      final legible = _legible(step);
+      steps.add(
+        TripStep(
+          step: legible,
+          title: ParkNavBanner.headline(legible, arrival: arrival),
+          distanceLabel: _formatNavDistance(offsets[index] - from),
+          isSearched: _tour.searchesWithin(
+            offsets[index],
+            offsets.elementAtOrNull(index + 1) ?? double.infinity,
+          ),
+        ),
+      );
+      from = offsets[index];
+    }
+    _memoStepsKey = key;
+    return _memoSteps = steps;
+  }
+
+  /// Heure d'arrivée, durée et distance restantes, arrêt et son à portée de
+  /// pouce, puis l'action du moment.
+  Widget _buildTripBar(ParkingMapState state) {
     final next = _nextArrival(state);
     final direct = state.isDirectGuidance;
-    if (_isCarLeft) return _buildParkedQuestion(state);
     final endOfLoopGarage = _arrived && !direct ? _nearestGarage(state) : null;
 
     String? caption;
@@ -6465,6 +6812,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       onStop: _stopGuidance,
       onToggleMute: _toggleVoiceMuted,
       muted: _voiceMuted,
+      onDetails: _hasTripDetails ? _toggleTrip : null,
+      isOpen: _tripExtent != ParkSheetExtent.low,
       caption: caption,
       primaryLabel: direct ? 'Je suis garé' : 'Place trouvée',
       primaryIcon: Icons.local_parking,

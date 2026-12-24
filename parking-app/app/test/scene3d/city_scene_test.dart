@@ -31,9 +31,11 @@ Future<void> _show(
   void Function(LatLng point, double metersPerPixel)? onTap,
   ValueChanged<LatLng>? onLongPress,
   ValueGetter<List<Rect>>? obstacles,
+  ValueGetter<EdgeInsets>? insets,
+  Size screen = _screen,
 }) async {
   tester.view
-    ..physicalSize = _screen
+    ..physicalSize = screen
     ..devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
@@ -49,6 +51,7 @@ Future<void> _show(
           onTap: onTap,
           onLongPress: onLongPress,
           obstacles: obstacles,
+          insets: insets,
         ),
       ),
     ),
@@ -121,6 +124,25 @@ void main() {
     await tester.pumpAndSettle(image);
     expect(await _look(tester), isNot(named));
     expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
+  testWidgets('téléphone couché, la ville va d’un bord à l’autre', (
+    tester,
+  ) async {
+    const lying = Size(844, 390);
+    for (final (screen, sheet, shown) in [
+      // Debout, ce que la fiche cache ne se dessine pas.
+      (_screen, const EdgeInsets.only(bottom: 400), _screen.width * 444),
+      (lying, const EdgeInsets.only(right: 420), lying.width * lying.height),
+    ]) {
+      final scene = _scene();
+      await _show(tester, scene, screen: screen, insets: () => sheet);
+      scene.look(_view());
+      await tester.pumpAndSettle();
+      final Size(:width, :height) = scene.shown!.size;
+      expect(width * height, shown, reason: '$screen');
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 
   testWidgets('de jour, de nuit, et selon le thème', (tester) async {

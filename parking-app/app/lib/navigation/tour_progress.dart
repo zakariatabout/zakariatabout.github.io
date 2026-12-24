@@ -32,6 +32,14 @@ class TourProgress {
   double? get nextMeters =>
       _stretches.skip(searched).nonNulls.firstOrNull?.fromMeters;
 
+  /// Vrai si l'on roule dans une rue où chercher entre les abscisses [from] et
+  /// [to]. Son milieu tranche : elle commence un peu avant le virage qui y mène.
+  bool searchesWithin(double from, double to) => _stretches
+      .skip(searched)
+      .nonNulls
+      .map((street) => (street.fromMeters + street.toMeters) / 2)
+      .any((middle) => middle >= from && middle < to);
+
   /// Prend en compte l'abscisse [alongMeters] ; vrai si l'on vient d'entrer
   /// dans une rue du tour.
   bool advance(double alongMeters) {

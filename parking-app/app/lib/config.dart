@@ -248,6 +248,9 @@ class AppConfig {
 /// Adresse de l'app, sous laquelle elle se présente aux services publics.
 const String kClientId = 'zakariatabout.github.io/parking';
 
+/// L'app dans un navigateur : c'est elle qu'ouvre un lien envoyé à un proche.
+const String kWebAppUrl = 'https://$kClientId/';
+
 /// En-tête d'identification des appels publics (notamment Overpass).
 const String kUserAgent =
     'ParkRadar/${AppConfig.appVersion} (https://$kClientId)';

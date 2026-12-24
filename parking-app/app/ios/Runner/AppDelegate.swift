@@ -23,6 +23,7 @@ import UserNotifications
     Compass.register(with: engineBridge.applicationRegistrar.messenger())
     LaunchRequests.register(with: engineBridge.applicationRegistrar.messenger())
     LiveStatus.register(with: engineBridge.applicationRegistrar.messenger())
+    ShareSheet.register(with: engineBridge.applicationRegistrar.messenger())
   }
 
   override func userNotificationCenter(

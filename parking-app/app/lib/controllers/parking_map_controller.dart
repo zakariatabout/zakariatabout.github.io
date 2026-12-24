@@ -746,36 +746,47 @@ class ParkingMapController extends ChangeNotifier {
     _startCommunityPolling(generation);
   }
 
-  /// Au-delà, la rue la plus proche ne dit plus où l'on est.
-  static const _namingRadiusMeters = 80.0;
-
-  /// Un point désigné sur la carte prend le nom de la rue la plus proche.
-  void _nameMapPoint() {
-    final destination = _state.destination;
-    final label = _state.destinationLabel;
-    if (_state.destinationKind != GeocodingKind.mapPoint ||
-        destination == null ||
-        label == null) {
-      return;
-    }
+  /// Rue connue la plus proche de [place] ; `null` si elle est trop loin pour
+  /// dire où l'on est.
+  String? streetNear(LatLng place) {
     String? nearest;
-    var best = _namingRadiusMeters;
+    var best = 80.0;
     for (final segment in _state.rawSegments) {
       final name = segment.name.trim();
       if (name.isEmpty || name == StreetSegment.unnamed) continue;
-      final meters = segment.distanceTo(destination);
+      final meters = segment.distanceTo(place);
       if (meters < best) {
         best = meters;
         nearest = name;
       }
     }
-    if (nearest == null) return;
-    final name = prettyStreetName(nearest).replaceAll(',', ' ');
+    return nearest == null
+        ? null
+        : prettyStreetName(nearest).replaceAll(',', ' ');
+  }
+
+  /// Un point désigné sur la carte prend le nom de la rue la plus proche ;
+  /// une voiture reçue dans un lien reste une voiture, dans cette rue.
+  void _nameMapPoint() {
+    final destination = _state.destination;
+    final label = _state.destinationLabel;
+    final isCar = _state.destinationKind == GeocodingKind.car;
+    if (!isCar && _state.destinationKind != GeocodingKind.mapPoint ||
+        destination == null ||
+        label == null) {
+      return;
+    }
+    final name = streetNear(destination);
+    if (name == null) return;
+    final [title, ...area] = label.split(',');
+    if (isCar && area.firstOrNull?.trim() == name) return;
     _emit(
       _state.copyWith(
-        query: name,
-        // Le titre change, le secteur (« Berlin, Allemagne ») reste.
-        destinationLabel: [name, ...label.split(',').skip(1)].join(','),
+        query: isCar ? null : name,
+        destinationLabel: isCar
+            ? [title, ' $name', ...area].join(',')
+            // Le titre change, le secteur (« Berlin, Allemagne ») reste.
+            : [name, ...area].join(','),
       ),
     );
   }

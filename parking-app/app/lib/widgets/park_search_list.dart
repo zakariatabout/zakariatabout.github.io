@@ -110,7 +110,7 @@ class ParkSearchList extends StatelessWidget {
     GeocodingKind.street => Icons.signpost_outlined,
     GeocodingKind.station => Icons.train_outlined,
     GeocodingKind.airport => Icons.flight_outlined,
-    GeocodingKind.parking => Icons.local_parking,
+    GeocodingKind.parking || GeocodingKind.car => Icons.local_parking,
     GeocodingKind.place || GeocodingKind.mapPoint => Icons.place_outlined,
   };
 }

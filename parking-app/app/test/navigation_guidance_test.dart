@@ -673,13 +673,56 @@ void main() {
         );
       }
 
+      final caption = find.text('Gratuit · 3\u00a0min à pied');
       await show(const Size(320, 568));
-      expect(find.text('Gratuit · 3 min à pied'), findsNothing);
+      expect(caption, findsNothing);
       expect(find.text('18 h 42'), findsOneWidget);
       // Couché, la barre est à côté de la route.
       for (final size in const [Size(390, 844), Size(844, 390)]) {
         await show(size);
-        expect(find.text('Gratuit · 3 min à pied'), findsOneWidget);
+        expect(caption, findsOneWidget);
+      }
+    });
+
+    testWidgets('en grands caractères, la barre basse ne coupe rien', (
+      tester,
+    ) async {
+      tester.view
+        ..physicalSize = const Size(390, 844)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      tester.platformDispatcher.textScaleFactorTestValue = 2.4;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      const name = 'Parking Indigo Tour Eiffel – Avenue de Suffren';
+      for (final isThere in const [false, true]) {
+        await tester.pumpWidget(
+          host(
+            ParkNavBottomBar(
+              arrivalLabel: isThere ? 'Arrivé' : null,
+              etaLabel: '18 h 42',
+              remainingLabel: isThere ? name : '1 h 15 min · 112 km',
+              onStop: () {},
+              onToggleMute: () {},
+              muted: false,
+              onDetails: isThere ? null : () {},
+              primaryLabel: 'Place trouvée',
+              primaryIcon: Icons.local_parking,
+              onPrimary: () {},
+            ),
+          ),
+        );
+        final text = find.text(isThere ? name : '1 h 15 min · 112 km');
+        final line = tester.renderObject<RenderParagraph>(
+          find.descendant(of: text, matching: find.byType(RichText)),
+        );
+        expect(line.didExceedMaxLines, isThere);
+        // Un nom trop long garde sa taille ; une durée se lit en entier.
+        final shown = tester.getRect(text);
+        final close = tester.getRect(find.byTooltip('Arrêter le guidage'));
+        final voice = tester.getRect(find.byTooltip('Couper le guidage vocal'));
+        expect(shown.left, greaterThanOrEqualTo(close.right));
+        expect(shown.right, lessThanOrEqualTo(voice.left));
+        expect(shown.height, greaterThan(isThere ? 60 : 12));
       }
     });
 

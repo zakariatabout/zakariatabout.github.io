@@ -1022,6 +1022,8 @@ void main() {
 /// bouton de libération peut se trouver sous la ligne de flottaison.
 Future<void> _tapRelease(WidgetTester tester) async {
   final button = find.text('Je libère ma place');
+  // La fiche de la voiture se déplie.
+  await tester.pump(const Duration(milliseconds: 500));
   await tester.ensureVisible(button);
   await tester.pump();
   await tester.tap(button);

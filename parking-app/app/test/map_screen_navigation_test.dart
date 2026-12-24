@@ -1506,6 +1506,8 @@ void main() {
     }
 
     final cancelsBefore = reminders.marketCancels;
+    // La fiche de la voiture se déplie.
+    await tester.pump(const Duration(milliseconds: 500));
     await tester.ensureVisible(find.text('Je libère ma place'));
     await tester.pump();
     await tester.tap(find.text('Je libère ma place'));

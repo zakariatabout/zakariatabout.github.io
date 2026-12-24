@@ -157,6 +157,7 @@ class ParkParkedCard extends StatefulWidget {
     this.destinationLabel,
     this.onWalkToDestination,
     this.onMarketAlert,
+    this.onShare,
     this.clock,
   });
 
@@ -202,6 +203,9 @@ class ParkParkedCard extends StatefulWidget {
   /// n'apparaît que si le système sait notifier et que la veille est encore
   /// à venir.
   final ValueChanged<ParkedMarketNotice>? onMarketAlert;
+
+  /// Dire à un proche où elle est.
+  final VoidCallback? onShare;
   final DateTime Function()? clock;
 
   @override
@@ -452,6 +456,13 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
               icon: Icons.push_pin_outlined,
               label: 'Ajouter un repère',
               onTap: widget.onEditNote,
+            ),
+          if (widget.onShare != null)
+            ParkAction(
+              icon: Icons.ios_share,
+              label: 'Partager',
+              semanticsLabel: 'Dire à un proche où est garée la voiture',
+              onTap: widget.onShare,
             ),
           release,
         ])

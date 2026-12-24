@@ -1,6 +1,7 @@
 package fr.zakariatabout.parking_app
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ShortcutInfo
@@ -40,6 +41,14 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
         EventChannel(messenger, "parkradar/compass").setStreamHandler(Compass(this))
+        // `lib/services/share_sheet.dart` : `share` { text, title } → Boolean,
+        // faux si la feuille de partage n'a pas pu s'ouvrir.
+        MethodChannel(messenger, "parkradar/share").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "share" -> result.success(share(call.argument("text"), call.argument("title")))
+                else -> result.notImplemented()
+            }
+        }
         pending = requestOf(intent)
         isHeard = false
         launches = MethodChannel(messenger, "parkradar/launch").apply {
@@ -72,6 +81,19 @@ class MainActivity : FlutterActivity() {
         val request = intent.getStringExtra(REQUEST)
         intent.removeExtra(REQUEST)
         return request
+    }
+
+    private fun share(text: String?, title: String?): Boolean {
+        val message = Intent(Intent.ACTION_SEND)
+            .setType("text/plain")
+            .putExtra(Intent.EXTRA_TEXT, text ?: return false)
+            .putExtra(Intent.EXTRA_SUBJECT, title)
+        return try {
+            startActivity(Intent.createChooser(message, title))
+            true
+        } catch (_: ActivityNotFoundException) {
+            false
+        }
     }
 
     private fun offer(items: List<*>) {

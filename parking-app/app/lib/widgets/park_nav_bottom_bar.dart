@@ -27,6 +27,8 @@ class ParkNavBottomBar extends StatelessWidget {
     this.onSecondary,
     this.tertiaryLabel,
     this.onTertiary,
+    this.onDetails,
+    this.isOpen = false,
   });
 
   /// « 18 h 42 », ou null tant qu'aucune position n'a été reçue.
@@ -56,12 +58,24 @@ class ParkNavBottomBar extends StatelessWidget {
   final String? tertiaryLabel;
   final VoidCallback? onTertiary;
 
+  /// Ouvre ou referme la suite du trajet, d'un appui sur l'heure ; null s'il
+  /// n'y en a pas.
+  final VoidCallback? onDetails;
+  final bool isOpen;
+
   static const _titleStyle = TextStyle(
     fontSize: 30,
     height: 1.05,
     fontWeight: FontWeight.w800,
     color: ParkRadarNav.onBar,
     letterSpacing: -0.5,
+    fontFeatures: [FontFeature.tabularFigures()],
+  );
+
+  static const _remainingStyle = TextStyle(
+    fontSize: 15,
+    fontWeight: FontWeight.w600,
+    color: ParkRadarNav.barMuted,
     fontFeatures: [FontFeature.tabularFigures()],
   );
 
@@ -84,37 +98,68 @@ class ParkNavBottomBar extends StatelessWidget {
             Expanded(
               child: Semantics(
                 container: true,
+                button: onDetails != null,
+                expanded: onDetails == null ? null : isOpen,
+                onTap: onDetails,
+                onTapHint: isOpen
+                    ? 'refermer la suite du trajet'
+                    : 'voir la suite du trajet',
                 label: arrivalLabel != null
                     ? [arrivalLabel, ?remainingLabel].join(', ')
                     : etaLabel == null
                     ? 'Calcul de l’heure d’arrivée'
                     : 'Arrivée à $etaLabel, ${remainingLabel ?? ''}',
                 child: ExcludeSemantics(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: arrivalLabel != null
-                            ? Text(arrivalLabel!, style: _titleStyle)
-                            : ParkRollingText(
-                                etaLabel ?? '—',
-                                style: _titleStyle,
-                              ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        remainingLabel ?? 'Calcul en cours…',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                          color: ParkRadarNav.barMuted,
-                          fontFeatures: [FontFeature.tabularFigures()],
+                  child: InkWell(
+                    onTap: onDetails,
+                    borderRadius: ParkRadarRadii.control,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: arrivalLabel != null
+                              ? Text(arrivalLabel!, style: _titleStyle)
+                              : ParkRollingText(
+                                  etaLabel ?? '—',
+                                  style: _titleStyle,
+                                ),
                         ),
-                      ),
-                    ],
+                        const SizedBox(height: 2),
+                        if (arrivalLabel != null)
+                          Text(
+                            remainingLabel ?? '',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: _remainingStyle,
+                          )
+                        else
+                          // Rapetissé plutôt que coupé : la distance est au
+                          // bout.
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Row(
+                              children: [
+                                Text(
+                                  remainingLabel ?? 'Calcul en cours…',
+                                  style: _remainingStyle,
+                                ),
+                                if (onDetails != null)
+                                  AnimatedRotation(
+                                    turns: isOpen ? 0.5 : 0,
+                                    duration: ParkRadarMotion.standard,
+                                    child: const Icon(
+                                      Icons.keyboard_arrow_up,
+                                      size: 20,
+                                      color: ParkRadarNav.barMuted,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -132,7 +177,11 @@ class ParkNavBottomBar extends StatelessWidget {
         if (caption case final caption? when !isCramped) ...[
           const SizedBox(height: ParkRadarSpacing.xs),
           Text(
-            caption,
+            // Un nombre ne quitte pas son unité en fin de ligne.
+            caption.replaceAllMapped(
+              RegExp(r'(\d) (?=[^\s·])'),
+              (match) => '${match[1]}\u00a0',
+            ),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,

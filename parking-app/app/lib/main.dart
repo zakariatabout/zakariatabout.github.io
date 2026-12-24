@@ -7,10 +7,12 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'config.dart';
 import 'design_system/design_system.dart';
 import 'map/vector_base_map.dart';
+import 'models/shared_place.dart';
 import 'screens/map_screen.dart';
 import 'services/calibration_store.dart';
 import 'services/flutter_test_environment.dart';
 import 'services/probability_calibrator.dart';
+import 'services/shared_links.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -23,16 +25,25 @@ Future<void> main() async {
   // Calibration supervisée : chargée si des paramètres ont été appris,
   // sinon calibrateur identité (comportement honnêtement non calibré).
   final calibrator = await CalibrationStore().load();
-  runApp(ParkingApp(calibrator: calibrator));
+  runApp(
+    ParkingApp(
+      calibrator: calibrator,
+      sharedPlaces: SharedLinks.watch().received,
+    ),
+  );
 }
 
 class ParkingApp extends StatelessWidget {
   const ParkingApp({
     super.key,
     this.calibrator = const IdentityProbabilityCalibrator(),
+    this.sharedPlaces,
   });
 
   final ProbabilityCalibrator calibrator;
+
+  /// Lieux reçus d'un proche dans un lien.
+  final Stream<SharedPlace>? sharedPlaces;
 
   @override
   Widget build(BuildContext context) {
@@ -54,7 +65,7 @@ class ParkingApp extends StatelessWidget {
       scrollBehavior: const MaterialScrollBehavior().copyWith(
         dragDevices: PointerDeviceKind.values.toSet(),
       ),
-      home: MapScreen(calibrator: calibrator),
+      home: MapScreen(calibrator: calibrator, sharedPlaces: sharedPlaces),
     );
   }
 }
