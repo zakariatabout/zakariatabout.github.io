@@ -30,8 +30,9 @@ Les chemins sont relatifs à `parking-app/app/` sauf mention contraire.
 
 ## 0 ter. Mise à jour 1.7.0 (24 décembre 2026) — guidage écran verrouillé
 
-Un seul hôte nouveau, `valhalla1.openstreetmap.de` (limitations de vitesse et
-chemin à pied, plus bas). Ce qui change [V] :
+Un seul hôte nouveau appelé par l'app, `valhalla1.openstreetmap.de` (limitations
+de vitesse, chemin à pied, autres itinéraires) ; sur iPhone, les photos des rues
+passent en plus par Plans d'Apple. Ce qui change [V] :
 
 - **Position en arrière-plan** : pendant un trajet, et seulement alors, la
   position se lit encore écran verrouillé ou derrière une autre app
@@ -91,6 +92,21 @@ chemin à pied, plus bas). Ce qui change [V] :
   serveur OSRM calcule ensuite chaque chemin retenu (deux demandes en général,
   espacées de 1,1 s). On ne redemande qu'un kilomètre plus loin, s'il n'en
   reste aucun. Sans réponse, l'écran ne montre que l'itinéraire suivi.
+- **Photos des rues** (`lib/services/street_photos.dart`,
+  `ios/Runner/StreetPhotos.swift` ; iPhone, iOS 16 et plus) : à l'ouverture de
+  la fiche d'un parking, d'une borne ou d'une rue, ses coordonnées passent à
+  MapKit (`MKLookAroundSceneRequest`), et iOS demande la photo à Apple. **La
+  position de l'utilisateur n'y figure pas.** L'image reste en mémoire le temps
+  de la fiche. Rien sur Android ni sur le web, rien pour une fiche qu'on n'ouvre
+  pas. Les hôtes contactés par iOS et ce qu'Apple conserve n'ont pas été relevés
+  [H].
+- **Partage** (`lib/models/shared_place.dart`, `_shareArrival` et `_shareCar`
+  dans `lib/screens/map_screen.dart`, `ios/Runner/ShareSheet.swift`) : à la
+  demande seulement, l'app remet au système un texte et un lien vers
+  `/parking/#lieu=…` ou `#voiture=…`, à 5 décimales. Ce qui suit `#` n'est pas
+  envoyé au serveur du site par le navigateur. Ni position du moment, ni nom, ni
+  suivi. Celui qui ouvre le lien charge les données de cet endroit comme pour
+  une destination.
 - **Autorisations** : iOS, modes d'arrière-plan `location` et `audio`
   (`ios/Runner/Info.plist`) ; Android, `FOREGROUND_SERVICE`,
   `FOREGROUND_SERVICE_LOCATION` et `WAKE_LOCK`.

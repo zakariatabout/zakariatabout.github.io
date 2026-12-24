@@ -74,6 +74,7 @@ import '../services/share_sheet.dart';
 import '../services/place_context.dart';
 import '../services/search_outcome_store.dart';
 import '../services/street_names.dart';
+import '../services/street_photos.dart';
 import '../services/street_rules_service.dart';
 import '../services/trip_store.dart';
 import '../services/voice_guidance_service.dart';
@@ -103,6 +104,7 @@ import '../widgets/nav_countdown.dart';
 import '../widgets/park_voice_sheet.dart';
 import '../widgets/park_speedometer.dart';
 import '../widgets/park_station_sheet.dart';
+import '../widgets/park_street_photo.dart';
 import '../widgets/park_trip_details.dart';
 import '../widgets/park_vehicle_arrow.dart';
 import '../widgets/park_walk_panel.dart';
@@ -136,6 +138,7 @@ class MapScreen extends StatefulWidget {
     this.launchRequests,
     this.sharedPlaces,
     this.shareSheet,
+    this.streetPhotos,
     this.tripStore,
     this.liveStatus,
   });
@@ -180,6 +183,9 @@ class MapScreen extends StatefulWidget {
 
   /// Ce qui envoie un message (défaut : la feuille de partage du téléphone).
   final ShareSheet? shareSheet;
+
+  /// La rue en photo (défaut : celles du téléphone, s'il en a).
+  final StreetPhotos? streetPhotos;
 
   /// Trajet en cours, à reprendre si l'app s'est fermée (défaut : stockage
   /// local de l'appareil).
@@ -608,7 +614,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       }),
     );
     _sharedPlacesSubscription = widget.sharedPlaces?.listen((place) {
-      _isOpenedByLink = true;
+      _linkedPlace = place.position;
       unawaited(_showSharedPlace(place));
     });
     unawaited(_chooseOpening());
@@ -1059,10 +1065,13 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   // ── Partage ──────────────────────────────────────────────────────────────
 
   late final ShareSheet _shareSheet = widget.shareSheet ?? ShareSheet.device();
+  late final StreetPhotos _streetPhotos =
+      widget.streetPhotos ?? StreetPhotos.device();
   StreamSubscription<SharedPlace>? _sharedPlacesSubscription;
 
-  /// Vrai si l'on est venu voir un lieu reçu : la bienvenue attendra.
-  bool _isOpenedByLink = false;
+  /// Lieu reçu que l'on est venu voir : la carte s'ouvre sur lui, et la
+  /// bienvenue attendra.
+  LatLng? _linkedPlace;
 
   static const _sharedCarTitle = 'Voiture garée ici';
 
@@ -1444,7 +1453,9 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     );
     if (!mounted) return;
     final state = _controller.state;
+    final linked = _linkedPlace;
     final familiar =
+        linked ??
         state.parkedPosition ??
         here?.position ??
         (_savedPlaces.recents.firstOrNull ??
@@ -1455,12 +1466,17 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         ? (target: _homeCity(), zoom: _relief == null ? _cityZoom : _streetZoom)
         : (
             target: familiar,
-            zoom: state.parkedPosition == null ? _aroundZoom : 17.0,
+            zoom: linked != null || state.parkedPosition == null
+                ? _aroundZoom
+                : 17.0,
           );
     setState(() {
       _opening = opening;
       _zoomStep = opening.zoom;
-      _isMapOnMe = state.destination == null && state.parkedPosition == null;
+      _isMapOnMe =
+          linked == null &&
+          state.destination == null &&
+          state.parkedPosition == null;
     });
     _awaitCity();
     if (isLate) {
@@ -3963,7 +3979,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     _applySettings(settings, persist: false);
     if (!settings.onboardingSeen) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && !_isOpenedByLink) unawaited(_showOnboarding());
+        if (mounted && _linkedPlace == null) unawaited(_showOnboarding());
       });
     }
   }
@@ -4903,6 +4919,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         vehicle: _tariffVehicle,
         hasDisabledPermit: _settings.hasPmrPermit,
         tariffs: _controller.state.insights?.tariffs ?? const [],
+        photo: ParkStreetLink(photos: _streetPhotos, place: spot.anchor),
         onGo: () {
           Navigator.pop(sheetContext);
           unawaited(_startDirectGuidance(spot.anchor, label));
@@ -5208,6 +5225,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         now: DateTime.now(),
         vehicle: _tariffVehicle,
         hasDisabledPermit: _settings.hasPmrPermit,
+        photo: _streetPhoto(garage.position, garage.name),
         onGo: () {
           Navigator.pop(sheetContext);
           unawaited(_startDirectGuidance(garage.position, garage.name));
@@ -5229,6 +5247,9 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     );
   }
 
+  Widget _streetPhoto(LatLng place, String name) =>
+      ParkStreetPhoto(photos: _streetPhotos, place: place, name: name);
+
   /// Fiche d'une station de recharge touchée sur la carte.
   Future<void> _openStation(ChargingStation station) {
     final state = _controller.state;
@@ -5242,6 +5263,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         sourceLabel: state.isParis
             ? 'Ville de Paris (Belib’)'
             : 'OpenStreetMap',
+        photo: _streetPhoto(station.position, station.address),
         onGo: () {
           Navigator.pop(sheetContext);
           _goToStation(station);
@@ -6285,6 +6307,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       onGoToGarage: (summary) => unawaited(
         _startDirectGuidance(summary.garage.position, summary.garage.name),
       ),
+      onOpenStation: (station) => unawaited(_openStation(station)),
       onGoToStation: _goToStation,
       onGoToDestination: () => unawaited(
         _startDirectGuidance(

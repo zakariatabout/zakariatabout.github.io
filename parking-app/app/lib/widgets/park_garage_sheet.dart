@@ -15,6 +15,7 @@ class ParkGarageSheet extends StatelessWidget {
     required this.now,
     this.vehicle = TariffVehicle.car,
     this.hasDisabledPermit = false,
+    this.photo,
     this.onGo,
     this.onDemo,
     this.onOpenLink,
@@ -28,6 +29,9 @@ class ParkGarageSheet extends StatelessWidget {
 
   /// Titulaire d'une carte mobilité inclusion : le tarif PMR est montré.
   final bool hasDisabledPermit;
+
+  /// L'entrée, vue de la rue.
+  final Widget? photo;
   final VoidCallback? onGo;
   final VoidCallback? onDemo;
 
@@ -87,6 +91,7 @@ class ParkGarageSheet extends StatelessWidget {
                 const SizedBox(height: ParkRadarSpacing.sm),
                 state,
               ],
+              ?photo,
               const SizedBox(height: ParkRadarSpacing.md),
               ..._pricing(context),
               const SizedBox(height: ParkRadarSpacing.sm),

@@ -33,6 +33,7 @@ class ParkDestinationPanel extends StatefulWidget {
     required this.onOpenStreet,
     required this.onOpenGarage,
     required this.onGoToGarage,
+    required this.onOpenStation,
     required this.onGoToStation,
     required this.onGoToDestination,
     required this.onStart,
@@ -60,6 +61,7 @@ class ParkDestinationPanel extends StatefulWidget {
   final ValueChanged<StreetOption> onOpenStreet;
   final ValueChanged<GarageSummary> onOpenGarage;
   final ValueChanged<GarageSummary> onGoToGarage;
+  final ValueChanged<ChargingStation> onOpenStation;
   final ValueChanged<ChargingStation> onGoToStation;
 
   /// Aller à l'adresse elle-même, quand aucune place n'est à conseiller.
@@ -405,6 +407,7 @@ class _ParkDestinationPanelState extends State<ParkDestinationPanel> {
         row: (index) => ParkChargingRow(
           station: stations[index],
           distanceMeters: stations[index].distanceTo(destination),
+          onTap: () => widget.onOpenStation(stations[index]),
           onGo: () => widget.onGoToStation(stations[index]),
         ),
       ),

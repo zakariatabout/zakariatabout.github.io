@@ -274,6 +274,7 @@ class ParkSpotSheet extends StatelessWidget {
     this.vehicle = TariffVehicle.car,
     this.hasDisabledPermit = false,
     this.tariffs = const [],
+    this.photo,
     this.onGo,
     this.onPay,
   });
@@ -293,6 +294,9 @@ class ParkSpotSheet extends StatelessWidget {
 
   /// Grilles des zones tarifaires : le prix est celui de la zone de la place.
   final List<StreetParkingTariff> tariffs;
+
+  /// De quoi voir la rue et ses panneaux.
+  final Widget? photo;
 
   /// « Y aller » : guidage jusqu'à l'emplacement.
   final VoidCallback? onGo;
@@ -560,6 +564,7 @@ class ParkSpotSheet extends StatelessWidget {
             if (facts.isNotEmpty) ParkFact(Icons.local_parking, facts),
             for (final (icon, note) in _notes(kind, status))
               ParkFact(icon, note),
+            ?photo,
             const SizedBox(height: ParkRadarSpacing.sm),
             Text(
               _source,

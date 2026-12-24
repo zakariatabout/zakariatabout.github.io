@@ -86,7 +86,7 @@ void main() {
 
       // 2. Vos données : quelques puces factuelles.
       expect(find.text('Vos données'), findsOneWidget);
-      expect(ParkAboutSheet.dataFacts.length, inInclusiveRange(4, 7));
+      expect(ParkAboutSheet.dataFacts.length, inInclusiveRange(4, 9));
       for (final fact in ParkAboutSheet.dataFacts) {
         expect(find.text(fact), findsOneWidget);
       }
@@ -178,6 +178,18 @@ void main() {
         findsOneWidget,
       );
       expect(find.textContaining('Retrouver ma voiture'), findsOneWidget);
+      // Les photos de rue : ce qu'Apple reçoit, et ce qu'il ne reçoit pas.
+      final photos = ParkAboutSheet.dataFacts.singleWhere(
+        (fact) => fact.contains('Apple'),
+      );
+      expect(photos, startsWith('Sur iPhone'));
+      expect(photos, contains('Votre position n’y est pas jointe'));
+      expect(find.textContaining('pas les places libres'), findsOneWidget);
+      // Le partage ne part que d'un geste, sans la position du moment.
+      expect(
+        find.textContaining('ni votre position du moment, ni votre nom'),
+        findsOneWidget,
+      );
     });
 
     test('les sources pointent vers des adresses https distinctes', () {

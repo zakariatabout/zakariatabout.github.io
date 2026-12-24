@@ -74,7 +74,8 @@ class ParkAboutSheet extends StatelessWidget {
         'arrondie elle aussi, avec votre sens de marche si vous roulez. '
         'Pendant le guidage, le tracé de la route part vers un autre serveur '
         'de la même association, Valhalla, qui rend les limitations de '
-        'vitesse et les tunnels.',
+        'vitesse et les tunnels. Si vous regardez tout le trajet, il propose '
+        'aussi d’autres itinéraires, à partir de votre position.',
     'Votre recherche part vers le service d’adresses de l’IGN et, pour le '
         'reste du monde, vers Photon et Postpass, avec votre région arrondie '
         'à une dizaine de kilomètres pour classer les réponses.',
@@ -94,6 +95,13 @@ class ParkAboutSheet extends StatelessWidget {
         'mètre, avec votre position, il va à ce serveur Valhalla, qui rend le '
         'chemin à pied\u00A0; de même pour une destination rejointe à pied. '
         'La boussole, elle, ne quitte pas votre téléphone.',
+    'Partager votre heure d’arrivée ou l’endroit de la voiture, c’est vous '
+        'qui le faites, à qui vous voulez. Le lien porte ce lieu et rien '
+        'd’autre\u00A0: ni votre position du moment, ni votre nom. '
+        'ParkRadar n’en garde aucune trace.',
+    'Sur iPhone, ouvrir la fiche d’un parking, d’une borne ou d’une rue '
+        'demande à Apple la photo de cet endroit. Votre position n’y est pas '
+        'jointe.',
     'Communauté, à Paris seulement\u00A0: pour afficher les signalements '
         'd’autres conducteurs, l’app envoie au serveur de ParkRadar une zone '
         'large autour de votre destination, pas le point exact. Partager '
@@ -202,6 +210,14 @@ class ParkAboutSheet extends StatelessWidget {
       url: 'https://photon.komoot.io/',
     ),
     ParkAboutSource(
+      name: 'Apple Plans',
+      notice:
+          'Photos des rues, sur iPhone. Ce sont des photos d’archive, à la '
+          'date écrite dessous\u00A0: elles montrent l’endroit, pas les places '
+          'libres.',
+      url: 'https://www.apple.com/legal/internet-services/maps/',
+    ),
+    ParkAboutSource(
       name: 'Los Angeles · LADOT',
       notice:
           'Parcmètres de la ville et état de leurs capteurs, publiés par le '
@@ -268,8 +284,10 @@ class ParkAboutSheet extends StatelessWidget {
         'pas encore été vérifié par des relevés de terrain.',
     'Les places libres en direct ne sont connues que dans les parkings et sur '
         'les places équipées de capteurs des villes citées ci-dessus.',
-    'Pas de trafic en direct ni de limitations de vitesse\u00A0; '
-        'l’itinéraire ne contourne pas les travaux.',
+    'Pas de trafic en direct\u00A0: l’heure d’arrivée ne compte pas les '
+        'bouchons, et l’itinéraire ne contourne pas les travaux.',
+    'Les limitations de vitesse ne sont pas connues partout, et peuvent avoir '
+        'changé\u00A0: seul le panneau de la rue compte.',
     'Tarifs et horaires indicatifs\u00A0: le prix affiché sur place ou dans '
         'l’application de paiement fait foi.',
     'Même officielles, les données peuvent être incomplètes ou '

@@ -114,6 +114,13 @@ que le service répond, et cesse après trois échecs.
 OpenFreeMap déclare ne pas enregistrer les adresses IP dans ses journaux
 d'accès et supprimer ses journaux après 7 jours.
 
+**Photos des rues (iPhone, iOS 16 et plus).** Quand vous ouvrez la fiche d'un
+parking, d'une borne ou d'une rue, l'app demande à Plans d'Apple la photo de
+cet endroit. Apple reçoit les **coordonnées de cet endroit**, pas les vôtres,
+et l'adresse IP de votre connexion ; ses propres règles s'appliquent. L'image
+n'est pas enregistrée par l'app. `[À COMPLÉTER : relire les conditions d'Apple
+Plans avant publication]`
+
 ### 3.5 Le partage avec la communauté — **[SI COMMUNAUTÉ ACTIVE]**
 
 Ce partage est **facultatif**. Quand vous indiquez avoir trouvé une place et
@@ -139,7 +146,7 @@ locales ou désinstalliez l'app.
 
 ### 3.6 Ce que l'app ne traite pas
 
-Nom, e-mail, téléphone, contacts, photos, micro, identifiant publicitaire,
+Nom, e-mail, téléphone, contacts, vos photos, micro, identifiant publicitaire,
 moyens de paiement : l'app n'y accède pas. Le stationnement ne se paie pas
 dans l'app : le bouton « Payer » ouvre la page officielle de la Ville de
 Paris dans votre navigateur.
@@ -169,7 +176,7 @@ tout.
 à inclure les emplacements réservés et à afficher la gratuité qui vous
 concerne. Il n'est transmis à aucun service.
 
-**L'endroit où vous êtes garé** ne quitte votre appareil que dans trois cas,
+**L'endroit où vous êtes garé** ne quitte votre appareil que dans quatre cas,
 tous à votre initiative :
 
 - si vous touchez « Je suis garé », cet endroit, arrondi comme une destination,
@@ -180,8 +187,17 @@ tous à votre initiative :
   qui transmet ce point à l'application de cartes de votre téléphone (Plans
   d'Apple sur iPhone, Google Maps sur les autres appareils), selon ses propres
   règles ;
+- si vous l'envoyez vous-même à un proche, par l'application que vous
+  choisissez : le message contient un lien avec ce point, arrondi au mètre, et
+  votre repère s'il y en a un ;
 - **[SI COMMUNAUTÉ ACTIVE]** si vous choisissez « Partager la zone », sous la
   forme arrondie décrite au § 3.5.
+
+**Partager son arrivée.** Pendant un trajet, le message que vous envoyez donne
+l'heure prévue et l'endroit où vous allez, avec un lien vers cet endroit. Il
+ne contient ni votre position du moment ni votre nom, et ne se met pas à jour.
+Le lieu est écrit dans la partie du lien qu'un navigateur n'envoie pas au
+serveur du site : ParkRadar ne sait pas que vous l'avez partagé.
 
 **Siri, recherche de l'iPhone et appui long sur l'icône.** Ces raccourcis ne
 transmettent à l'app que le geste demandé (« retrouver ma voiture »,
@@ -218,6 +234,7 @@ services qui répondent aux demandes de l'app :
 | Fondation OpenStreetMap | fond de carte de secours | portions de carte affichées, adresse IP |
 | Supabase `[À COMPLÉTER]` | serveur communautaire de ParkRadar | zone élargie autour de la destination, adresse IP ; **[SI COMMUNAUTÉ ACTIVE]** en cas de partage : zone arrondie, identifiant aléatoire |
 | Application de cartes du téléphone (Apple ou Google) | itinéraire en transports vers une voiture lointaine | l'endroit où vous êtes garé, à votre demande |
+| Apple — Plans (iPhone seulement) | photo d'archive d'un parking, d'une borne ou d'une rue | coordonnées de cet endroit, adresse IP |
 
 Ces services ne reçoivent pas votre identité. Chacun applique sa propre
 politique de conservation ; l'éditeur ne la maîtrise pas.

@@ -84,6 +84,7 @@ Future<void> _pump(
             onOpenStreet: (street) => _taps.add('rue ${street.name}'),
             onOpenGarage: (garage) => _taps.add('fiche ${garage.garage.name}'),
             onGoToGarage: (garage) => _taps.add('vers ${garage.garage.name}'),
+            onOpenStation: (station) => _taps.add('fiche ${station.address}'),
             onGoToStation: (station) => _taps.add('vers ${station.address}'),
             onGoToDestination: () => _taps.add('vers l’adresse'),
             onStart: () => _taps.add('tour'),
@@ -243,6 +244,7 @@ void main() {
     expect(find.text('1 station de recharge'), findsOneWidget);
     expect(find.textContaining('sans état en direct'), findsOneWidget);
     await tester.tap(find.text('Aller à la borne la plus proche'));
+    await tester.tap(find.byType(ParkChargingRow));
     expect(_taps, [
       'vers l’adresse',
       'onglet garages',
@@ -250,6 +252,7 @@ void main() {
       'fiche Shibuya Flag Parking',
       'onglet charging',
       'vers Dogen-zaka Street',
+      'fiche Dogen-zaka Street',
     ]);
   });
 

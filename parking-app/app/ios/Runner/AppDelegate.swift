@@ -24,6 +24,7 @@ import UserNotifications
     LaunchRequests.register(with: engineBridge.applicationRegistrar.messenger())
     LiveStatus.register(with: engineBridge.applicationRegistrar.messenger())
     ShareSheet.register(with: engineBridge.applicationRegistrar.messenger())
+    StreetPhotos.register(with: engineBridge.applicationRegistrar.messenger())
   }
 
   override func userNotificationCenter(

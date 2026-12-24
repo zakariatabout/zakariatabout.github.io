@@ -13,6 +13,7 @@ class ParkStationSheet extends StatelessWidget {
     required this.distanceMeters,
     required this.now,
     required this.sourceLabel,
+    this.photo,
     required this.onGo,
   });
 
@@ -24,6 +25,9 @@ class ParkStationSheet extends StatelessWidget {
 
   /// « Ville de Paris (Belib’) », « OpenStreetMap ».
   final String sourceLabel;
+
+  /// La station, vue de la rue.
+  final Widget? photo;
   final VoidCallback onGo;
 
   @override
@@ -49,6 +53,7 @@ class ParkStationSheet extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             ParkChargingRow(station: station, distanceMeters: distanceMeters),
+            ?photo,
             const SizedBox(height: ParkRadarSpacing.xs),
             Text(
               [

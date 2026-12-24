@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:parking_app/config.dart';
@@ -251,6 +252,18 @@ void main() {
       );
       // Un nom d'adresse n'est pas « ma voiture est ici ».
       expect(find.text('Ma voiture est ici'), findsNothing);
+    });
+
+    testWidgets('la carte s’ouvre sur lui, pas autour de soi', (tester) async {
+      LatLng opening() => tester
+          .widget<FlutterMap>(find.byType(FlutterMap))
+          .options
+          .initialCenter;
+      await open(tester);
+      expect(opening(), _here);
+      await tester.pumpWidget(const SizedBox());
+      await open(tester, link: SharedPlace(_car), parked: _here);
+      expect(opening(), _car);
     });
 
     testWidgets('sans nom, il prend celui de la rue', (tester) async {

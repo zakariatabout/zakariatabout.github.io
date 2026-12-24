@@ -111,6 +111,12 @@ stratégique et technique 2026 est dans
 - **Rues, parkings, bornes** : un seul de ces trois points de vue à la fois
   sur la carte et dans la liste, avec les mêmes couleurs partout (vert
   gratuit, bleu payant, violet prix inconnu).
+- **Voir l'endroit avant d'y aller** (iPhone, iOS 16 et plus ;
+  `ios/Runner/StreetPhotos.swift`) : la fiche d'un parking ou d'une borne montre
+  la photo de Plans d'Apple prise devant, souvent son entrée ; celle d'une rue
+  s'ouvre pour en lire les panneaux. Rien ne s'affiche là où Apple n'a pas de
+  photo. C'est une photo d'archive, et l'app l'écrit : elle ne dit rien des
+  places libres.
 - **Ville en 3D** (`lib/scene3d/`) : moteur écrit pour ParkRadar, en Dart et
   Canvas, le même sur iPhone, Android et web. Immeubles à leur hauteur, rues,
   eau, parcs et arbres viennent des tuiles OpenFreeMap (OpenStreetMap) ; l'ombre
@@ -133,9 +139,9 @@ stratégique et technique 2026 est dans
   réduire les animations. À l'arrêt, plus rien ne se redessine.
 - **Itinéraire** : route OSRM, étapes de manœuvre structurées. Le suivi retient
   à quel passage du tour on en est, ce qui compte quand le tour repasse par la
-  même rue. Un nouvel itinéraire est demandé après un écart réel ou une marche à
-  contresens, au plus toutes les 10 secondes ; en roulant, il part dans le sens
-  de la marche, trois secondes devant la voiture.
+  même rue. Un nouvel itinéraire se prépare dès le premier doute et remplace
+  l'ancien quand l'écart se confirme ; en roulant, il part dans le sens de la
+  marche, trois secondes devant la voiture.
 - **Départ sans GPS précis** : si la première position est vague, l'app attend
   au plus cinq secondes une mesure à 45 m près, puis part de la meilleure
   qu'elle ait, jusqu'à 1 km près, et l'écrit (« GPS imprécis, le trajet
@@ -148,22 +154,27 @@ stratégique et technique 2026 est dans
   restantes, vue d'ensemble et recentrage. Le parking visé flotte au-dessus de
   la voiture à l'arrivée. L'heure d'arrivée suit la durée de chaque rue, pas la
   distance qui reste.
+  Ronds-points avec rang de sortie, virages légers ou serrés, fourches et
+  bretelles sont distingués à l'écran et à la voix. À l'approche d'un
+  carrefour, le bandeau montre ses voies, celles à prendre en blanc, et la voix
+  dit la file à tenir ; sur une bretelle, il donne le numéro de sortie, la
+  route et les directions du panneau. Des voies qui contredisent la manœuvre ne
+  sont pas montrées. La voix enchaîne deux manœuvres rapprochées (« …, puis
+  tournez à gauche »), annonce l'entrée dans chaque rue de la boucle et la fin
+  d'itinéraire ; toucher le bandeau la fait répéter.
+- **Limitation de vitesse** : le panneau de la rue, là où OpenStreetMap la
+  connaît (serveur Valhalla), avec le compteur qui rougit au-dessus. Rien ne
+  s'affiche là où elle n'est pas relevée ; seul le panneau de la rue compte.
+- **Suite du trajet et partage** : la barre du bas se déplie sur les prochaines
+  étapes, l'heure d'arrivée à partager et la voix. Le lien reçu ouvre l'endroit
+  dans ParkRadar, sur le web, sans rien installer. La fiche « voiture garée » se
+  partage de la même façon.
 - **Autres itinéraires** : la vue d'ensemble les montre en gris, avec le temps
   en plus et la présence d'un péage. Toucher le trait ou son étiquette suffit
   pour en changer ; la carte revient aussitôt sur la voiture. Valhalla propose
   les chemins, OSRM les recalcule : le trait gris est exactement ce que l'on
   suivra, et les durées se comparent. En roulant, la carte revient seule sur la
   voiture après quinze secondes, six si un virage approche.
-  Ronds-points avec rang de sortie, virages légers ou serrés, fourches et
-  bretelles sont distingués à l'écran et à la voix. À l'approche d'un
-  carrefour, le bandeau montre ses voies, celles à prendre en blanc, et la voix
-  dit la file à tenir ; sur une bretelle, il donne le numéro de sortie, la
-  route et les directions du panneau. Des voies qui contredisent la manœuvre ne
-  sont pas montrées. La voix enchaîne deux
-  manœuvres rapprochées (« …, puis tournez à gauche »), annonce l'entrée dans
-  chaque rue de la boucle et la fin d'itinéraire ; toucher le bandeau la fait
-  répéter. Aucune limitation de vitesse
-  n'est affichée : aucune source ouverte fiable ne la fournit rue par rue.
 - **Guidage direct** : « Y aller » vers un parking couvert (ou toute cible
   choisie), sans boucle de recherche. En fin de boucle infructueuse, l'app
   propose de refaire un tour ou de rejoindre le parking couvert le plus proche.
@@ -197,7 +208,8 @@ stratégique et technique 2026 est dans
   point connu du trajet s'il a moins de dix minutes, et l'app le dit.
   ParkRadar n'envoie cette position nulle part de lui-même : elle
   ne quitte l'appareil que sur une action explicite (« Retrouver ma voiture »
-  l'envoie, au mètre près, au service qui rend le chemin à pied ; le partage
+  l'envoie, au mètre près, au service qui rend le chemin à pied ; « Dire à un
+  proche où est garée la voiture » la met dans le lien partagé ; le partage
   communautaire en envoie une version bien plus arrondie). La grille tarifaire de la zone est mémorisée au
   moment de se garer, pour ne pas avoir à la redemander. Repartir en guidage
   libère la place.
@@ -312,6 +324,8 @@ parking-app/
 | Paris Data — inventaire | Inventaire de régimes et capacités déclarées | Garde-fou incomplet et évolutif ; absence de donnée ≠ stationnement autorisé |
 | Paris Data — dénominations des voies | Orthographe officielle des rues de Paris | Confort de lecture : une panne laisse le nom de l'inventaire |
 | OSRM | Itinéraire, manœuvres, temps de conduite entre rues | Le serveur public n'est pas un SLA de production ; il ne fournit pas les limitations de vitesse |
+| Valhalla (FOSSGIS) | Limitations de vitesse, tunnels, chemin à pied, autres itinéraires | Serveur public à usage raisonnable, une demande par seconde ; l'exploitant demande qu'une application publiée s'annonce sur son forum |
+| Apple Plans (iPhone) | Photo d'un parking, d'une borne, d'une rue | Photos d'archive, absentes de nombreuses villes ; jamais un état des places |
 | Paris Data — zones tarifaires | Prix marginal de chaque heure visiteur (voiture, deux-roues, véhicule lourd) | Les horaires payants (lundi–samedi 9 h–20 h, hors dimanches et fériés) viennent de paris.fr ; le prix affiché sur place fait foi |
 | Paris Data — stationnement en ouvrage | Parkings concédés : exploitant, places, grille tarifaire, horaires, hauteur, page de l'exploitant | Tarifs déclarés par les exploitants, datés ; le nombre de places libres n'est pas publié ; 41 parcs sur 125 sont réservés aux abonnés |
 | OpenStreetMap — parkings | Nom, exploitant, capacité, accès, entrées ; à Paris, ceux qui sont hors concession | Données de contributeurs ; presque jamais de tarif (affiché « non publié ») ; une panne n'empêche pas les parkings de la Ville |

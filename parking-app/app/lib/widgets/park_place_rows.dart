@@ -75,6 +75,7 @@ class _PlaceRow extends StatelessWidget {
         Expanded(
           child: Semantics(
             button: onTap != null,
+            onTap: onTap,
             label: semanticLabel,
             child: ExcludeSemantics(
               child: InkWell(
@@ -372,11 +373,13 @@ class ParkChargingRow extends StatelessWidget {
     super.key,
     required this.station,
     required this.distanceMeters,
+    this.onTap,
     this.onGo,
   });
 
   final ChargingStation station;
   final double distanceMeters;
+  final VoidCallback? onTap;
   final VoidCallback? onGo;
 
   @override
@@ -419,6 +422,7 @@ class ParkChargingRow extends StatelessWidget {
         if (primary.isNotEmpty) primary,
         secondary,
       ].join(', '),
+      onTap: onTap,
       onGo: onGo,
       goTooltip: 'Aller à ${station.address}',
     );
