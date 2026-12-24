@@ -286,7 +286,7 @@ const portugueseTexts = <String, String>{
   'Recentrer sur ma position': 'Centralizar na minha localização',
   'Adresse de votre domicile': 'Endereço da sua casa',
   'Adresse de votre travail': 'Endereço do seu trabalho',
-  'Où allez-vous\u00A0?': 'Para onde você vai?',
+  'Où allez-vous\u00A0?': 'Para onde?',
   'Réessayer': 'Tentar de novo',
   'Fond de carte partiellement indisponible':
       'Fundo do mapa parcialmente indisponível',

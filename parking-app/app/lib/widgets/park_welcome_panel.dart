@@ -109,17 +109,41 @@ class ParkWelcomePanel extends StatelessWidget {
 class _Actions extends StatelessWidget {
   const _Actions({required this.onAroundMe, required this.onParkHere});
 
-  static const double _sideBySideWidth = 304;
+  /// Marges, icône et espace qui la suit.
+  static const double _besideLabel = 3 * ParkRadarSpacing.sm + 24;
 
   final VoidCallback onAroundMe;
   final VoidCallback onParkHere;
 
   @override
   Widget build(BuildContext context) {
+    final aroundMe = tr('Autour de moi');
+    final parkHere = tr('Je suis garé');
+    final theme = Theme.of(context);
+    final textStyle =
+        theme.filledButtonTheme.style?.textStyle?.resolve({}) ??
+        theme.textTheme.labelLarge;
+    double widthFor(String text) {
+      final painter = TextPainter(
+        text: TextSpan(text: text, style: textStyle),
+        textScaler: MediaQuery.textScalerOf(context),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      final width = painter.width.ceil() + _besideLabel;
+      painter.dispose();
+      return width;
+    }
+
+    // La place se partage selon la longueur des mots, d'une langue à l'autre.
+    final searchWidth = widthFor(aroundMe);
+    final parkWidth = widthFor(parkHere);
     final isWide = MediaQuery.textScalerOf(context).scale(1) <= 1.05;
     return LayoutBuilder(
       builder: (context, constraints) {
-        final isRow = isWide && constraints.maxWidth >= _sideBySideWidth;
+        final isRow =
+            isWide &&
+            constraints.maxWidth >=
+                searchWidth + ParkRadarSpacing.xs + parkWidth;
         final style = isRow
             ? FilledButton.styleFrom(
                 padding: const EdgeInsets.symmetric(
@@ -133,21 +157,20 @@ class _Actions extends StatelessWidget {
           onPressed: onAroundMe,
           style: style,
           icon: const Icon(Icons.my_location),
-          label: label(tr('Autour de moi')),
+          label: label(aroundMe),
         );
         final park = FilledButton.tonalIcon(
           onPressed: onParkHere,
           style: style,
           icon: const Icon(Icons.local_parking),
-          label: label(tr('Je suis garé')),
+          label: label(parkHere),
         );
         return isRow
             ? Row(
                 children: [
-                  // « Autour de moi » est un peu plus long.
-                  Expanded(flex: 10, child: search),
+                  Expanded(flex: searchWidth.round(), child: search),
                   const SizedBox(width: ParkRadarSpacing.xs),
-                  Expanded(flex: 9, child: park),
+                  Expanded(flex: parkWidth.round(), child: park),
                 ],
               )
             : Column(

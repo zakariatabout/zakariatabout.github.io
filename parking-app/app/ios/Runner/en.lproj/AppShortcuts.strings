@@ -1,0 +1,17 @@
+/* Phrases dites à Siri (Runner/LaunchRequests.swift). */
+"Retrouve ma voiture avec ${applicationName}" = "Find my car with ${applicationName}";
+"Retrouver ma voiture avec ${applicationName}" = "Where is my car with ${applicationName}";
+"Où est ma voiture avec ${applicationName}" = "Where did I park with ${applicationName}";
+"Où est garée ma voiture avec ${applicationName}" = "Take me to my car with ${applicationName}";
+"Je suis garé avec ${applicationName}" = "I parked with ${applicationName}";
+"Je suis garée avec ${applicationName}" = "I’m parked with ${applicationName}";
+"Je me suis garé avec ${applicationName}" = "I just parked with ${applicationName}";
+"Je me suis garée avec ${applicationName}" = "Save my parking spot with ${applicationName}";
+"Note ma place avec ${applicationName}" = "Remember where I parked with ${applicationName}";
+"Trouve une place avec ${applicationName}" = "Find parking with ${applicationName}";
+"Où me garer avec ${applicationName}" = "Where can I park with ${applicationName}";
+"Je cherche une place avec ${applicationName}" = "Find a parking spot with ${applicationName}";
+"Rentrer à la maison avec ${applicationName}" = "Take me home with ${applicationName}";
+"Ramène-moi à la maison avec ${applicationName}" = "Drive home with ${applicationName}";
+"Aller au travail avec ${applicationName}" = "Take me to work with ${applicationName}";
+"Emmène-moi au travail avec ${applicationName}" = "Drive to work with ${applicationName}";

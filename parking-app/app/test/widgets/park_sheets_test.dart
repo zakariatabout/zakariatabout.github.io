@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:parking_app/l10n/l10n.dart';
 import 'package:parking_app/design_system/design_system.dart';
 import 'package:parking_app/models/city_insights.dart';
 import 'package:parking_app/models/geocoding_result.dart';
@@ -450,6 +452,43 @@ void main() {
         onSelectCity: onSelectCity ?? (_) {},
       ),
     );
+
+    testWidgets('les deux grands boutons tiennent dans chaque langue', (
+      tester,
+    ) async {
+      final arrangements = <bool>{};
+      for (final language in AppLanguage.values) {
+        useLanguage(language);
+        for (final width in [320.0, 390.0, 480.0, 560.0, 700.0]) {
+          await _pump(
+            tester,
+            KeyedSubtree(
+              key: ValueKey((language, width)),
+              child: welcome(const SavedPlaces()),
+            ),
+            size: Size(width, 900),
+          );
+          final labels = [
+            for (final text in ['Autour de moi', 'Je suis garé'])
+              tester.renderObject<RenderParagraph>(find.text(tr(text))),
+          ];
+          final isRow =
+              labels.first.localToGlobal(Offset.zero).dy ==
+              labels.last.localToGlobal(Offset.zero).dy;
+          arrangements.add(isRow);
+          // L'un sous l'autre, un libellé long passe à la ligne.
+          if (!isRow) continue;
+          for (final label in labels) {
+            expect(
+              label.size.width + 0.5,
+              greaterThan(label.getMaxIntrinsicWidth(double.infinity)),
+              reason: '${label.text.toPlainText()} à $width points',
+            );
+          }
+        }
+      }
+      expect(arrangements, {true, false});
+    });
 
     testWidgets('première ouverture : une ville à essayer', (tester) async {
       var around = 0;

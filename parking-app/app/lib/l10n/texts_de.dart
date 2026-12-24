@@ -88,7 +88,7 @@ const germanTexts = <String, String>{
   'Destination': 'Ziel',
   'Point sur la carte': 'Punkt auf der Karte',
   'Autour de moi': 'In meiner Nähe',
-  'Point enregistré': 'Gespeicherter Punkt',
+  'Point enregistré': 'Gespeichert',
   'Voiture garée ici': 'Hier geparktes Auto',
   'Ma voiture': 'Mein Auto',
   'Domicile': 'Zuhause',
@@ -179,7 +179,7 @@ const germanTexts = <String, String>{
   'voies {ranks} sur {total}, depuis la gauche':
       'Spuren {ranks} von {total}, von links gezählt',
   'Aucune voiture notée pour le moment.': 'Noch kein Auto gespeichert.',
-  'Je suis garé': 'Ich habe geparkt',
+  'Je suis garé': 'Geparkt',
   'Message copié\u00A0: collez-le où vous voulez.':
       'Nachricht kopiert: Fügen Sie sie ein, wo Sie möchten.',
   'Le partage n’a pas pu s’ouvrir.': 'Das Teilen ließ sich nicht öffnen.',
