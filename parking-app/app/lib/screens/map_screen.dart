@@ -4371,10 +4371,70 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
           : SystemUiOverlayStyle.dark,
       child: Theme(
         data: guiding ? ParkRadarTheme.dark : theme,
-        child: scaffold,
+        child: ListenableBuilder(
+          listenable: _searchFocusNode,
+          builder: (context, child) => PopScope(
+            canPop: !_canGoBack(state),
+            onPopInvokedWithResult: (hasLeft, _) {
+              if (!hasLeft) _goBack();
+            },
+            child: child!,
+          ),
+          child: scaffold,
+        ),
       ),
     );
   }
+
+  /// Vrai s'il reste quelque chose à refermer avant de quitter l'app.
+  bool _canGoBack(ParkingMapState state) =>
+      _searchFocusNode.hasFocus ||
+      _definingPlace != null ||
+      switch (_layerMode(state)) {
+        _MapLayerMode.route ||
+        _MapLayerMode.walk ||
+        _MapLayerMode.spots => true,
+        // La fiche de la voiture est l'accueil tant qu'on est garé.
+        _MapLayerMode.parked => false,
+        _MapLayerMode.overview => state.destination != null,
+      };
+
+  /// « Retour » d'Android, ou du navigateur : referme ce qui est ouvert, du
+  /// dernier au premier.
+  void _goBack() {
+    final state = _controller.state;
+    if (_searchFocusNode.hasFocus) return _leaveSearch();
+    if (state.phase == ParkingMapPhase.guiding) return _goBackWhileDriving();
+    switch (_layerMode(state)) {
+      case _MapLayerMode.route:
+        _controller.stopGuidance();
+      case _MapLayerMode.walk:
+        _stopWalk();
+      case _MapLayerMode.spots:
+        _controller.toggleLegalLayer();
+      case _MapLayerMode.parked || _MapLayerMode.overview:
+        _clearSearch();
+    }
+  }
+
+  void _goBackWhileDriving() {
+    if (_tripExtent != ParkSheetExtent.low) {
+      return _openTrip(ParkSheetExtent.low);
+    }
+    if (!_cameraFollowing || _overview) return _recenterOnVehicle();
+    // Un trajet ne se perd pas d'un geste malheureux.
+    final last = _lastBackWhileDriving;
+    final now = DateTime.now();
+    if (_arrived || last != null && now.difference(last).inSeconds < 4) {
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      _lastBackWhileDriving = null;
+      return _stopGuidance();
+    }
+    _lastBackWhileDriving = now;
+    _showSnack('Encore une fois pour arrêter le trajet.');
+  }
+
+  DateTime? _lastBackWhileDriving;
 
   /// Vrai si la carte est sombre. En conduite, elle suit l'heure qu'il est, en
   /// ville comme à plat : passer à la vue d'ensemble n'éteint pas la lumière.
@@ -4528,6 +4588,13 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     // Abandonnée avant sa réponse, elle n'a pas « rien trouvé ».
     _typedQuery = null;
     _controller.dismissSuggestions();
+  }
+
+  /// Plus de destination, ni de question.
+  void _clearSearch() {
+    _typedQuery = null;
+    if (_definingPlace != null) setState(() => _definingPlace = null);
+    _controller.clearDestination();
   }
 
   /// Toucher la ville ouvre la règle du trottoir le plus proche.
@@ -5590,13 +5657,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                 }
               },
               onClose: _leaveSearch,
-              onClear: () {
-                _typedQuery = null;
-                if (_definingPlace != null) {
-                  setState(() => _definingPlace = null);
-                }
-                _controller.clearDestination();
-              },
+              onClear: _clearSearch,
               isLoading: state.searching,
               suggestions: _buildSearchList(state),
               // Jusqu'au clavier : c'est tout ce que l'on regarde.
@@ -6653,6 +6714,10 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
 
   /// Le clavier refermé sans rien chercher : on renonce à définir le lieu.
   void _onSearchFocusChanged() {
+    // On cherche autre chose : l'ancien message cacherait les réponses.
+    if (_searchFocusNode.hasFocus) {
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    }
     final question = _searchController.text;
     if (_searchFocusNode.hasFocus && _typedQuery == null) {
       if (_controller.state.destination != null) {

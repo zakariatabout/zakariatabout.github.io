@@ -418,7 +418,7 @@ void main() {
       expect(find.byType(ParkLaneGuide), findsOneWidget);
       expect(
         find.bySemanticsLabel(
-          '300 m, Tournez à droite sur Rue Oberkampf, '
+          'à moins de 500 m, Tournez à droite sur Rue Oberkampf, '
           'voie 2 sur 2, depuis la gauche',
         ),
         findsOneWidget,

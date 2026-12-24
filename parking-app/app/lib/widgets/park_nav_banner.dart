@@ -89,6 +89,15 @@ class ParkNavBanner extends StatelessWidget {
     ParkRadarNav.arrivalBanner,
   ];
 
+  /// Distance dite par un lecteur d'écran, qui relit le bandeau dès qu'elle
+  /// change : par paliers, pas tous les dix mètres.
+  static String _spokenDistance(double? meters, String label) {
+    if (meters == null || meters > 2000) return label;
+    if (meters > 1000) return 'à moins de 2 km';
+    final step = const [50, 100, 200, 500, 1000].firstWhere((s) => meters <= s);
+    return step == 1000 ? 'à moins de 1 km' : 'à moins de $step m';
+  }
+
   /// Ce qu'on lit en premier : la voie sur laquelle on s'engage. La flèche
   /// porte déjà l'action ; on ne garde le verbe que lorsqu'il n'y a pas de
   /// nom de voie. Au bout, c'est [arrival] que l'on cherche des yeux.
@@ -157,7 +166,7 @@ class ParkNavBanner extends StatelessWidget {
           ? 'Recalcul de l’itinéraire'
           : [
               if (isThere) 'Vous êtes arrivé',
-              ?distanceLabel,
+              if (distanceLabel != null) _spokenDistance(meters, distanceLabel),
               isLast
                   ? headlineText
                   : step?.instruction ?? 'Suivez l’itinéraire',
