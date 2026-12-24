@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:parking_app/controllers/parking_map_controller.dart';
 import 'package:parking_app/design_system/design_system.dart';
+import 'package:parking_app/models/geocoding_result.dart';
 import 'package:parking_app/models/parking_spot.dart';
 import 'package:parking_app/models/saved_place.dart';
 import 'package:parking_app/models/street_segment.dart';
@@ -433,6 +434,28 @@ void main() {
       await tester.tap(find.text('Annuler'));
       await settle(tester);
       expect(screen.ticket, isNotNull);
+      await close(tester);
+    });
+
+    testWidgets('garé ailleurs, celle d’avant s’en va', (tester) async {
+      await open(
+        tester,
+        isParked: true,
+        timer: ParkingTimer(endsAt: end, note: 'Rue d’avant'),
+      );
+      expect(screen.ticket, isNotNull);
+      await map.selectDestination(
+        GeocodingResult(
+          displayName: 'Point sur la carte',
+          location: _north(900),
+          kind: GeocodingKind.mapPoint,
+        ),
+      );
+      await settle(tester);
+      await tester.tap(find.text('Ma voiture est ici'));
+      await settle(tester);
+      expect(map.state.parkedPosition, _north(900));
+      expect(screen.ticket, isNull);
       await close(tester);
     });
 

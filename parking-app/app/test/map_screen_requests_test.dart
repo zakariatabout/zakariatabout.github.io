@@ -7,11 +7,14 @@ import 'package:parking_app/controllers/parking_map_controller.dart';
 import 'package:parking_app/design_system/design_system.dart';
 import 'package:parking_app/models/city_insights.dart';
 import 'package:parking_app/models/geocoding_result.dart';
+import 'package:parking_app/models/parking_spot.dart';
 import 'package:parking_app/models/saved_place.dart';
 import 'package:parking_app/screens/map_screen.dart';
 import 'package:parking_app/services/app_settings_store.dart';
 import 'package:parking_app/services/compass.dart';
+import 'package:parking_app/services/curb_rules.dart';
 import 'package:parking_app/services/launch_requests.dart';
+import 'package:parking_app/services/parked_curb.dart';
 import 'package:parking_app/services/parking_reminder_service.dart';
 import 'package:parking_app/services/parking_session_store.dart';
 import 'package:parking_app/services/parking_timer_store.dart';
@@ -100,13 +103,14 @@ void main() {
     bool hasHome = false,
     List<SavedPlace> recents = const [],
     Future<CityInsights>? insights,
+    List<ParkingSpot> spots = const [],
   }) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     map = controller(
       streets: (_) async => [],
-      spots: (_) async => [],
+      spots: (_) async => spots,
       insights: insights == null ? null : (_) => insights,
       route: (waypoints, {course}) async => DrivingRoute(
         points: waypoints,
@@ -214,6 +218,90 @@ void main() {
       expect(map.state.parkedAt, since);
       expect(timers.timer.note, 'Devant la boulangerie');
       expect(find.text('Stationnement enregistré'), findsOneWidget);
+    });
+
+    testWidgets('corrigée d’une rue à l’autre : les règles de la bonne', (
+      tester,
+    ) async {
+      const berlin = LatLng(52.5070, 13.4400);
+      final other = _distance.offset(berlin, 80, 0);
+      ParkingSpot curb(LatLng middle, String fee) => ParkingSpot(
+        regime: ParkingRegime.payant,
+        origin: StreetRulesOrigin.openStreetMap,
+        points: [
+          _distance.offset(middle, 50, 270),
+          _distance.offset(middle, 50, 90),
+        ],
+        streetName: 'Simon-Dach-Straße',
+        timeZoneId: 'Europe/Berlin',
+        rules: CurbRules.fromTags((tag) => {'fee:conditional': fee}[tag]),
+      );
+      final before = ParkedCurb(
+        curb(berlin, 'yes @ (Mo-Su 09:00-20:00); no @ (Mo-Su 20:00-09:00)'),
+      );
+      final after = curb(
+        other,
+        'yes @ (Mo-Su 07:00-22:00); no @ (Mo-Su 22:00-07:00)',
+      );
+      // Cette nuit, la première rue redevient payante à 9 h.
+      final paidAgain = StreetChange.after(
+        DateTime.utc(2026, 12, 22, 23),
+        curb: before,
+      )!.at;
+      for (final (endsAt, isKept, reason) in [
+        (paidAgain, false, '« payant dès 9 h » ne vaut plus'),
+        (paidAgain.add(const Duration(hours: 2)), true, 'un ticket reste'),
+      ]) {
+        await open(
+          tester,
+          parked: berlin,
+          timer: ParkingTimer(
+            endsAt: endsAt,
+            note: 'Devant la boulangerie',
+            curb: before,
+          ),
+          spots: [after],
+        );
+        await map.selectDestination(
+          GeocodingResult(
+            displayName: 'Point sur la carte',
+            location: other,
+            kind: GeocodingKind.mapPoint,
+          ),
+        );
+        await settle(tester);
+        await tap(tester, find.text('Ma voiture est ici'));
+        expect(session.parked!.position, other);
+        expect(timers.timer.curb!.spot.rules!.toJson(), after.rules!.toJson());
+        expect(timers.timer.note, 'Devant la boulangerie');
+        expect(timers.timer.endsAt, isKept ? endsAt : isNull, reason: reason);
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+    });
+
+    testWidgets('corrigée près d’un parking, elle y reste ; plus loin, non', (
+      tester,
+    ) async {
+      for (final (meters, name) in [(80.0, 'Indigo Rivoli'), (160.0, null)]) {
+        await open(
+          tester,
+          parked: _distance.offset(_here, 900, 0),
+          timer: const ParkingTimer(
+            garage: ParkedGarage(name: 'Indigo Rivoli'),
+          ),
+        );
+        await map.selectDestination(
+          GeocodingResult(
+            displayName: 'Point sur la carte',
+            location: _distance.offset(_here, 900 + meters, 0),
+            kind: GeocodingKind.mapPoint,
+          ),
+        );
+        await settle(tester);
+        await tap(tester, find.text('Ma voiture est ici'));
+        expect(timers.timer.garage?.name, name, reason: 'à $meters m');
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
     });
 
     testWidgets('garé ailleurs sans l’avoir dit : une nouvelle place', (

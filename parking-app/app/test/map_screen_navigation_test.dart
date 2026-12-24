@@ -95,6 +95,9 @@ class _ScriptedDetector extends ParkingDetector {
   ParkingGuess next = ParkingGuess.none;
   LocationSample? left;
   bool isOver = false;
+
+  /// Vrai une fois que l'écran n'écoute plus le GPS.
+  bool isAway = false;
   ParkingGuess _said = ParkingGuess.none;
 
   @override
@@ -102,6 +105,15 @@ class _ScriptedDetector extends ParkingDetector {
 
   @override
   LocationSample? get car => left;
+
+  @override
+  bool isCarHidden = false;
+
+  @override
+  void lookAway() => isAway = true;
+
+  @override
+  void stayAwake(DateTime now) => isOver = false;
 
   @override
   ParkingGuess read(LocationSample sample, {required bool isOnRoute}) =>
@@ -882,6 +894,47 @@ void main() {
       await close(tester);
     });
 
+    testWidgets('signal perdu, puis écran éteint : on l’écoute encore', (
+      tester,
+    ) async {
+      await drive(tester);
+      Future<void> wait(int seconds) async {
+        for (var second = 0; second < seconds; second++) {
+          await tester.pump(const Duration(seconds: 1));
+          await tester.runAsync(() async {});
+        }
+      }
+
+      final lost = find.textContaining('Signal GPS perdu');
+      while (lost.evaluate().isEmpty) {
+        await wait(1);
+      }
+      await wait(4);
+      expect(phone.listens, 2, reason: 'à l’écran, on le relance');
+      // De nouveau muet : l'écran s'éteint pendant qu'on attend de le relancer.
+      await wait(12);
+      await _hide(tester);
+      await wait(120);
+      expect(phone.listens, 2, reason: 'il ne repartirait pas');
+      phone.controller.add(at(850));
+      await _settleAsync(tester);
+      expect(voice.spoken.last, matches('Dans [34]00 mètres, tournez'));
+      await close(tester);
+    });
+
+    testWidgets('une longue attente l’app ouverte n’est pas un oubli', (
+      tester,
+    ) async {
+      await drive(tester);
+      detector.isOver = true;
+      await _hide(tester);
+      await tester.pump(const Duration(minutes: 2));
+      expect(phone.controller.hasListener, isTrue);
+      expect(store.session, isNull);
+      expect(detector.isAway, isFalse);
+      await close(tester);
+    });
+
     testWidgets('garé sans rien toucher : un geste suffit', (tester) async {
       await drive(tester);
       detector
@@ -1034,6 +1087,7 @@ void main() {
       await _settleAsync(tester);
       expect(store.session, isNotNull);
       expect(phone.controller.hasListener, isFalse);
+      expect(detector.isAway, isTrue, reason: 'ce silence est le nôtre');
 
       await _show(tester);
       expect(map.state.phase, ParkingMapPhase.guiding);
@@ -1495,6 +1549,125 @@ void main() {
 
     unawaited(location.controller.close());
     await _dispose(tester, reopened);
+  });
+
+  testWidgets('parti pour un parking, garé dans la rue : c’est dans la rue', (
+    tester,
+  ) async {
+    for (final (:kind, :meters, :isHidden, :isInside) in [
+      // Complet : la voiture est restée à deux rues, le GPS l'a suivie.
+      (kind: null, meters: 100, isHidden: false, isInside: false),
+      (
+        kind: GarageKind.underground,
+        meters: 40,
+        isHidden: false,
+        isInside: false,
+      ),
+      // La rampe descend, le téléphone se tait.
+      (kind: null, meters: 100, isHidden: true, isInside: true),
+      // Tout près de l'entrée, et là où le ciel se voit du parking.
+      (kind: null, meters: 20, isHidden: false, isInside: true),
+      (kind: GarageKind.surface, meters: 100, isHidden: false, isInside: true),
+      (kind: GarageKind.rooftop, meters: 50, isHidden: false, isInside: true),
+      (kind: GarageKind.rooftop, meters: 90, isHidden: false, isInside: false),
+      (kind: null, meters: 200, isHidden: true, isInside: false),
+    ]) {
+      final reason = '$kind à $meters m, ${isHidden ? 'sans' : 'avec'} GPS';
+      final controller = await _readyController(
+        fetchInsights: (_) async => CityInsights(
+          garages: [
+            ParkingGarage(
+              id: 'g1',
+              name: 'Parking Bastille',
+              position: _garagePosition,
+              isPublic: true,
+              isFree: false,
+              price1h: 4.4,
+              kind: kind,
+              isParkAndRide: false,
+              notes: const [],
+            ),
+          ],
+        ),
+        route: _routeThrough,
+        selectDestination: false,
+      );
+      final location = _ScriptedLocation();
+      final detector = _ScriptedDetector();
+      final reminders = _RecordingReminders();
+      final timers = InMemoryParkingTimerStore(
+        ParkingTimer(
+          endsAt: DateTime.now().add(const Duration(hours: 1)),
+          note: 'Rue d’avant',
+        ),
+      );
+      final store = _MemoryStore(
+        ParkedSession(
+          position: _destination,
+          parkedAt: DateTime.now().subtract(const Duration(hours: 2)),
+        ),
+      );
+      await _pump(
+        tester,
+        controller: controller,
+        store: store,
+        location: location,
+        timerStore: timers,
+        reminders: reminders,
+        detectParking: (_) => detector,
+      );
+      await tester.pump();
+      await controller.selectDestination(
+        GeocodingResult(
+          displayName: 'Rue de Test, Paris',
+          location: _destination,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await _openBastille(tester);
+      await tester.tap(find.text('Y aller').last);
+      await tester.pumpAndSettle();
+      expect(controller.state.isDirectGuidance, isTrue, reason: reason);
+      // Partir, c'est quitter sa place : ni voiture, ni ticket, ni rappel.
+      expect(controller.state.parkedPosition, isNull, reason: reason);
+      expect(store.session, isNull, reason: reason);
+      expect(timers.timer.isEmpty, isTrue, reason: reason);
+      expect(reminders.cancels, greaterThan(0), reason: reason);
+
+      LocationSample near(double meters) => LocationSample(
+        position: LatLng(
+          _garagePosition.latitude + meters / 111195,
+          _garagePosition.longitude,
+        ),
+        timestamp: DateTime.now(),
+        accuracyMeters: 5,
+        speedMetersPerSecond: 1.4,
+      );
+      // Passer à pied devant l'entrée n'y met pas la voiture.
+      location.controller.add(near(3));
+      await _settleAsync(tester);
+      final car = near(meters.toDouble());
+      detector
+        ..next = ParkingGuess.likely
+        ..left = car
+        ..isCarHidden = isHidden;
+      location.controller.add(near(5));
+      await _settleAsync(tester);
+      await tester.tap(find.text('Oui, garder la place'));
+      await _settleAsync(tester);
+      expect(
+        timers.timer.garage?.name,
+        isInside ? 'Parking Bastille' : null,
+        reason: reason,
+      );
+      expect(
+        store.session!.position,
+        isInside ? _garagePosition : car.position,
+        reason: reason,
+      );
+      unawaited(location.controller.close());
+      await _dispose(tester, controller);
+    }
   });
 
   testWidgets('« Voir les places autour de moi » : la position devient la '

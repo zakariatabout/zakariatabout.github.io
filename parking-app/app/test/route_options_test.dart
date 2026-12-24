@@ -8,6 +8,7 @@ import 'package:parking_app/models/route_via.dart';
 import 'package:parking_app/navigation/route_options.dart';
 import 'package:parking_app/services/polyline_codec.dart';
 import 'package:parking_app/services/route_options_finder.dart';
+import 'package:parking_app/services/network_client.dart';
 import 'package:parking_app/services/route_options_service.dart';
 import 'package:parking_app/services/route_progress_tracker.dart';
 import 'package:parking_app/services/routing_service.dart';
@@ -112,23 +113,26 @@ void main() {
       routed = 0;
     });
 
+    Stream<RouteOption> options({DrivingRoute? current, double startsAt = 0}) =>
+        findRouteOptions(
+          current: current ?? routeBy(_straight),
+          startsAt: startsAt,
+          towards: at(4000, 0),
+          fetchPaths: ({avoidsTolls = false}) async {
+            asked.add(avoidsTolls);
+            return avoidsTolls ? free : paths;
+          },
+          fetchRoute: (through) async {
+            routed++;
+            return answer(through);
+          },
+          pace: Duration.zero,
+        );
+
     Future<List<RouteOption>> search({
       DrivingRoute? current,
       double startsAt = 0,
-    }) => findRouteOptions(
-      current: current ?? routeBy(_straight),
-      startsAt: startsAt,
-      towards: at(4000, 0),
-      fetchPaths: ({avoidsTolls = false}) async {
-        asked.add(avoidsTolls);
-        return avoidsTolls ? free : paths;
-      },
-      fetchRoute: (through) async {
-        routed++;
-        return answer(through);
-      },
-      pace: Duration.zero,
-    ).toList();
+    }) => options(current: current, startsAt: startsAt).toList();
 
     test('rend ce qu’on suivra vraiment, et ce qu’il coûte', () async {
       final option = (await search(startsAt: 1000)).single;
@@ -144,8 +148,6 @@ void main() {
     });
 
     test('écarte ce que personne ne prendrait', () async {
-      answer = (_) => null;
-      expect(await search(), isEmpty, reason: 'pas de réponse');
       answer = (_) => routeBy(_straight);
       expect(await search(), isEmpty, reason: 'le même itinéraire');
       answer = (_) => routeBy(_detour(200), speed: 5);
@@ -176,6 +178,18 @@ void main() {
         ],
       );
       expect(await search(), isEmpty, reason: 'un demi-tour de plus');
+    });
+
+    test('sans réponse, donne ce qu’il a et dit qu’il en manque', () async {
+      paths = [RoadPath(_detour(200)), RoadPath(_detour(-200))];
+      answer = (through) => through.first.position.latitude > at(0, 0).latitude
+          ? null
+          : routeBy(_detour(-200));
+      final found = <RouteOption>[];
+      Object? error;
+      await options().handleError((Object e) => error = e).forEach(found.add);
+      expect(found, hasLength(1));
+      expect(error, isNotNull);
     });
 
     test(
@@ -369,17 +383,17 @@ void main() {
       expect(paths.last.points, hasLength(6));
     });
 
-    test('une panne ne propose rien', () async {
-      for (final (answer, status) in [
-        ({'error': 'No path could be found'}, 400),
-        ('en panne', 200),
-        (<String, Object?>{}, 200),
-      ]) {
-        final paths = await service(
-          answer,
-          status: status,
-        ).between(at(0, 0), at(4000, 0));
-        expect(paths, isEmpty);
+    test('aucun chemin n’est pas une panne', () async {
+      Future<List<RoadPath>> ask(Object answer, int status) =>
+          service(answer, status: status).between(at(0, 0), at(4000, 0));
+      expect(await ask({'error': 'No path could be found'}, 400), isEmpty);
+      expect(await ask(<String, Object?>{}, 200), isEmpty);
+      for (final (answer, status) in [('en panne', 200), ('en panne', 503)]) {
+        await expectLater(
+          ask(answer, status),
+          throwsA(isA<NetworkException>()),
+          reason: '$status',
+        );
       }
     });
   });

@@ -36,8 +36,8 @@ class RouteOptionsService {
   final Uri _endpoint;
   final NetworkClient _network;
 
-  /// Le meilleur chemin d'abord, puis deux autres au plus ; vide si le service
-  /// ne répond pas.
+  /// Le meilleur chemin d'abord, puis deux autres au plus ; vide s'il n'y en a
+  /// aucun, une [NetworkException] si le service ne répond pas.
   ///
   /// [headingDegrees] : cap de la voiture si elle roule déjà.
   Future<List<RoadPath>> between(
@@ -46,46 +46,43 @@ class RouteOptionsService {
     double? headingDegrees,
     bool avoidsTolls = false,
   }) async {
-    try {
-      final response = await _network.post(
-        _endpoint,
-        headers: const {
-          ...kIdentity,
-          'Content-Type': 'application/json',
-          // Demandé par l'exploitant aux applications publiées.
-          'X-Client-Id': kClientId,
-        },
-        body: jsonEncode({
-          'locations': [
-            {
-              ..._rounded(from),
-              if (headingDegrees != null)
-                'heading': headingDegrees.round() % 360,
-            },
-            _rounded(to),
-          ],
-          'costing': 'auto',
-          if (avoidsTolls)
-            'costing_options': {
-              'auto': {'use_tolls': 0},
-            }
-          else
-            'alternates': 2,
-          'directions_type': 'none',
-        }),
-      );
-      _network.requireSuccess(response, _endpoint);
-      final body = _network.decodeObject(response, _endpoint);
-      final others = body['alternates'];
-      return [
-        ?_read(body['trip']),
-        if (others is List)
-          for (final other in others)
-            if (other is Map) ?_read(other['trip']),
-      ];
-    } on NetworkException {
-      return const [];
-    }
+    final response = await _network.post(
+      _endpoint,
+      headers: const {
+        ...kIdentity,
+        'Content-Type': 'application/json',
+        // Demandé par l'exploitant aux applications publiées.
+        'X-Client-Id': kClientId,
+      },
+      body: jsonEncode({
+        'locations': [
+          {
+            ..._rounded(from),
+            if (headingDegrees != null) 'heading': headingDegrees.round() % 360,
+          },
+          _rounded(to),
+        ],
+        'costing': 'auto',
+        if (avoidsTolls)
+          'costing_options': {
+            'auto': {'use_tolls': 0},
+          }
+        else
+          'alternates': 2,
+        'directions_type': 'none',
+      }),
+    );
+    // Sa façon de dire qu'aucun chemin n'y mène.
+    if (response.statusCode == 400) return const [];
+    _network.requireSuccess(response, _endpoint);
+    final body = _network.decodeObject(response, _endpoint);
+    final others = body['alternates'];
+    return [
+      ?_read(body['trip']),
+      if (others is List)
+        for (final other in others)
+          if (other is Map) ?_read(other['trip']),
+    ];
   }
 
   /// Au mètre près, comme pour l'itinéraire.

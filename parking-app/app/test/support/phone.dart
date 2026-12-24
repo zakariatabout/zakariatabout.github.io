@@ -13,6 +13,9 @@ class WalkingPhone implements LocationService, QuietLocation {
 
   LatLng position;
   final bool isAllowed;
+
+  /// Âge de ses mesures : trop vieilles, elles ne valent plus rien.
+  Duration age = Duration.zero;
   StreamController<LocationSample>? _steps;
 
   /// Suivis demandés, « de près » ou non.
@@ -20,7 +23,7 @@ class WalkingPhone implements LocationService, QuietLocation {
 
   LocationSample get _sample => LocationSample(
     position: position,
-    timestamp: DateTime.now(),
+    timestamp: DateTime.now().subtract(age),
     accuracyMeters: 5,
   );
 
@@ -54,10 +57,16 @@ class WalkingPhone implements LocationService, QuietLocation {
 class TestCompass implements Compass {
   final needle = StreamController<double>.broadcast();
 
+  /// Où on lui a dit être, à chaque lecture.
+  final placed = <LatLng?>[];
+
   @override
   bool get needsTap => false;
   @override
-  Stream<double> headings({LatLng? around}) => needle.stream;
+  Stream<double> headings({LatLng? around}) {
+    placed.add(around);
+    return needle.stream;
+  }
 
   Future<void> face(WidgetTester tester, double heading) async {
     needle.add(heading);

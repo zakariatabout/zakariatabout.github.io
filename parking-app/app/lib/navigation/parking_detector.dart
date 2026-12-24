@@ -65,7 +65,11 @@ class ParkingDetector {
   /// Mesures d'affilée où le téléphone se dit à l'arrêt.
   final _halted = <LocationSample>[];
 
+  /// Vrai si l'on a cessé d'écouter le GPS depuis la dernière mesure.
+  bool _isAway = false;
+
   LocationSample? _rest;
+  bool _isHidden = false;
   double _restSeconds = 0;
   double _walkSeconds = 0;
   double _awaySeconds = 0;
@@ -78,11 +82,20 @@ class ParkingDetector {
   LocationSample? get car =>
       _restSeconds + _awaySeconds >= _shortestRest ? _rest : null;
 
+  /// Vrai si le téléphone, écouté tout du long, s'est tu en y arrivant : elle
+  /// est sous un toit.
+  bool get isCarHidden => _isHidden;
+
+  /// On cesse d'écouter le GPS : son silence ne dira rien de la voiture.
+  void lookAway() => _isAway = true;
+
   /// [isOnRoute] : le téléphone suit l'itinéraire. Un bouchon aussi : il en
   /// faut alors plus pour croire à un piéton.
   ParkingGuess read(LocationSample sample, {required bool isOnRoute}) {
     final last = _last;
+    final wasAway = _isAway;
     _last = sample;
+    _isAway = false;
     if (last == null) return _guess;
     final gap =
         sample.timestamp.difference(last.timestamp).inMilliseconds / 1000;
@@ -108,6 +121,7 @@ class ParkingDetector {
     if (_walkSeconds == 0 && (hasStayed || gap >= _underground)) {
       _rest ??= last;
       _restSeconds += gap;
+      _isHidden = _isHidden || gap >= _underground && !wasAway;
     }
     // Une seule mesure peut mentir.
     _fast = speed > _brisk ? _fast + 1 : 0;
@@ -135,6 +149,10 @@ class ParkingDetector {
           (hasArrived ? _longestArrival : _longestStop) ||
       now.difference(_droveAt) >=
           (hasArrived ? _longestArrival : _longestStroll);
+
+  /// On a l'app sous les yeux : le trajet n'est pas oublié, si longtemps que la
+  /// voiture attende.
+  void stayAwake(DateTime now) => _movedAt = _droveAt = now;
 
   /// « Non, je continue » : ne redemande rien avant que la voiture reparte.
   void dismiss() {
@@ -165,6 +183,7 @@ class ParkingDetector {
 
   void _forget() {
     _rest = null;
+    _isHidden = false;
     _restSeconds = 0;
     _walkSeconds = 0;
     _awaySeconds = 0;

@@ -605,7 +605,9 @@ void main() {
       expect(find.text('Indigo Bastille, à\u00A0droite'), findsOneWidget);
       expect(find.textContaining('0', findRichText: true), findsNothing);
       expect(
-        find.bySemanticsLabel('Vous êtes arrivé, Indigo Bastille, à\u00A0droite'),
+        find.bySemanticsLabel(
+          'Vous êtes arrivé, Indigo Bastille, à\u00A0droite',
+        ),
         findsOneWidget,
       );
     });

@@ -61,13 +61,15 @@ void main() {
   Future<WalkingPhone> open(
     WidgetTester tester, {
     LatLng? from,
+    Duration age = Duration.zero,
     bool isAllowed = true,
     bool hasCompass = true,
   }) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final phone = WalkingPhone(from ?? _at(-200, -100), isAllowed: isAllowed);
+    final phone = WalkingPhone(from ?? _at(-200, -100), isAllowed: isAllowed)
+      ..age = age;
     map = controller(streets: (_) async => [], spots: (_) async => []);
     compass = TestCompass();
     asked = [];
@@ -232,6 +234,58 @@ void main() {
     final car = placeOf(tester, _car);
     expect(car.dx, closeTo(195, 40));
     expect(car.dy, inInclusiveRange(80, sheetTop(tester)));
+    await close(tester);
+  });
+
+  testWidgets('une position d’avant ne dit pas la voiture au loin', (
+    tester,
+  ) async {
+    final phone = await open(
+      tester,
+      from: _at(-12000, 0),
+      age: const Duration(seconds: 19),
+    );
+    await phone.walkTo(tester, _at(-12000, 10));
+    expect(map.state.userPosition, _at(-12000, 10));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 1200)),
+    );
+    phone
+      ..position = _at(-200, -100)
+      ..age = Duration.zero;
+    await start(tester);
+    expect(find.byType(ParkWalkPanel), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('loin, mais on ne l’apprend qu’en route : pas de marche', (
+    tester,
+  ) async {
+    final phone = await open(
+      tester,
+      from: _at(-12000, 0),
+      age: const Duration(hours: 1),
+    );
+    expect(map.state.userPosition, isNull);
+    phone.age = Duration.zero;
+    await start(tester);
+    expect(find.byType(ParkWalkPanel), findsNothing);
+    expect(asked, isEmpty);
+    expect(find.text('Voiture à 12,0 km au nord.'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('la boussole apprend où l’on est dès la première mesure', (
+    tester,
+  ) async {
+    final phone = await open(tester, age: const Duration(hours: 1));
+    expect(compass.placed, [null]);
+    phone.age = Duration.zero;
+    await phone.walkTo(tester, _at(-190, -100));
+    expect(compass.placed, [null, _at(-190, -100)]);
+    await phone.walkTo(tester, _at(-150, -100));
+    expect(compass.placed, hasLength(2));
+    await compass.face(tester, 90);
     await close(tester);
   });
 

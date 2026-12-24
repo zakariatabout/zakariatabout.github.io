@@ -13,6 +13,7 @@ import 'package:parking_app/models/street_segment.dart';
 import 'package:parking_app/screens/map_screen.dart';
 import 'package:parking_app/services/app_settings_store.dart';
 import 'package:parking_app/services/compass.dart';
+import 'package:parking_app/services/paris_parking_rules.dart';
 import 'package:parking_app/services/parking_reminder_service.dart';
 import 'package:parking_app/services/parking_session_store.dart';
 import 'package:parking_app/services/parking_timer_store.dart';
@@ -128,7 +129,10 @@ void main() {
       final [where, note, ticket, link] = sheet.shared.single.text.split('\n');
       expect(where, 'Voiture garée ici (Indigo Rivoli).');
       expect(note, 'Repère\u00A0: Niveau -2, place 214.');
-      expect(ticket, matches(RegExp(r'^Ticket jusqu’à \d+ h( \d\d)?\.$')));
+      expect(
+        ticket,
+        matches(RegExp(r'^Ticket jusqu’à (demain )?(\d+ h( \d\d)?|minuit)\.$')),
+      );
       expect(link, startsWith('$kWebAppUrl#voiture='));
       final read = SharedPlace.read(Uri.parse(link).fragment)!;
       expect(_distance(read.position, _car), lessThan(1.5));
@@ -146,6 +150,25 @@ void main() {
       expect(
         sheet.shared.single.text,
         startsWith('Voiture garée ici (Rue de Richelieu).\n'),
+      );
+    });
+
+    testWidgets('une rue bientôt payante n’est pas un ticket', (tester) async {
+      var paid = ParisStreetParkingRules.paidAgainAfter(DateTime.now());
+      for (var hour = 1; paid == null; hour++) {
+        paid = ParisStreetParkingRules.paidAgainAfter(
+          DateTime.now().add(Duration(hours: hour)),
+        );
+      }
+      await open(
+        tester,
+        parked: _car,
+        timer: ParkingTimer(endsAt: paid),
+      );
+      await tap(tester, find.text('Partager'));
+      expect(
+        sheet.shared.single.text.split('\n')[1],
+        matches(RegExp(r'^Payant dès ([a-z]+ )?9 h\.$')),
       );
     });
 

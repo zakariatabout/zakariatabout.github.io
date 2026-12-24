@@ -64,6 +64,7 @@ void main() {
   late List<RoadPath> paths;
   late Completer<void>? pending;
   late double fork;
+  late bool isDown;
 
   ParkingMapController world({
     bool hasService = true,
@@ -74,6 +75,7 @@ void main() {
     paths = [RoadPath(_main), RoadPath(_around(400)), RoadPath(_around(-400))];
     pending = null;
     fork = 1000;
+    isDown = false;
     return support.controller(
       streets: (_) async => streets,
       spots: (_) async => [
@@ -100,6 +102,7 @@ void main() {
                 avoidsTolls: avoidsTolls,
               ));
               await pending?.future;
+              if (isDown) throw StateError('en panne');
               return paths;
             },
       routeThrough:
@@ -542,6 +545,19 @@ void main() {
       await tester.tap(overview);
       await settle(tester, seconds: 2);
       expect(find.text('Pas d’autre itinéraire utile'), findsOneWidget);
+      await close(tester);
+
+      await leave(tester);
+      isDown = true;
+      await drive(tester, 100, speed: 0);
+      await tester.tap(overview);
+      await settle(tester, seconds: 2);
+      expect(find.text('Autres itinéraires indisponibles'), findsOneWidget);
+      // Le réseau revenu, on cherche de nouveau sans attendre.
+      isDown = false;
+      map.searchChoices();
+      await settle(tester, seconds: 5);
+      expect(find.text('Touchez un trait gris pour changer'), findsOneWidget);
       await close(tester);
 
       await leave(tester, hasService: false);

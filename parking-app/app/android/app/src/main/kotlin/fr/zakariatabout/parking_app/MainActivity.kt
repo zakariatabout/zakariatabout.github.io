@@ -1,9 +1,11 @@
 package fr.zakariatabout.parking_app
 
+import android.Manifest
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
 import android.graphics.drawable.Icon
@@ -13,6 +15,7 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.Build
+import android.os.Bundle
 import android.view.Surface
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -37,6 +40,15 @@ class MainActivity : FlutterActivity() {
     /** Vrai une fois que Flutter a pris la première demande : il écoute. */
     private var isHeard = false
 
+    override fun onCreate(savedInstanceState: Bundle?) {
+        // Rouverte par Android, ou depuis les apps récentes, l'app ne rejoue pas
+        // la demande qui l'avait ouverte : la voiture serait notée ailleurs.
+        val flags = intent?.flags ?: 0
+        val isFromHistory = (flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
+        if (savedInstanceState != null || isFromHistory) intent?.removeExtra(REQUEST)
+        super.onCreate(savedInstanceState)
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
@@ -46,6 +58,16 @@ class MainActivity : FlutterActivity() {
         MethodChannel(messenger, "parkradar/share").setMethodCallHandler { call, result ->
             when (call.method) {
                 "share" -> result.success(share(call.argument("text"), call.argument("title")))
+                else -> result.notImplemented()
+            }
+        }
+        // `lib/services/live_status.dart` : `allow`, au premier trajet.
+        MethodChannel(messenger, "parkradar/live").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "allow" -> {
+                    askToNotify()
+                    result.success(null)
+                }
                 else -> result.notImplemented()
             }
         }
@@ -81,6 +103,15 @@ class MainActivity : FlutterActivity() {
         val request = intent.getStringExtra(REQUEST)
         intent.removeExtra(REQUEST)
         return request
+    }
+
+    /** Android 13 cache sans cela la notification du trajet. Un refus suffit. */
+    private fun askToNotify() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val permission = Manifest.permission.POST_NOTIFICATIONS
+        if (checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) return
+        if (shouldShowRequestPermissionRationale(permission)) return
+        requestPermissions(arrayOf(permission), NOTIFICATIONS)
     }
 
     private fun share(text: String?, title: String?): Boolean {
@@ -126,6 +157,7 @@ class MainActivity : FlutterActivity() {
 
     private companion object {
         const val REQUEST = "parkradar.request"
+        const val NOTIFICATIONS = 7301
     }
 }
 

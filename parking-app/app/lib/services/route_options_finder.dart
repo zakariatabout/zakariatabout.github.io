@@ -15,6 +15,9 @@ import 'routing_service.dart';
 ///
 /// [current] : ce qui reste de l'itinéraire suivi, depuis l'abscisse
 /// [startsAt].
+///
+/// Finit par une erreur si un service n'a pas répondu : il en existe alors
+/// peut-être d'autres.
 Stream<RouteOption> findRouteOptions({
   required DrivingRoute current,
   required double startsAt,
@@ -27,6 +30,7 @@ Stream<RouteOption> findRouteOptions({
   final seconds = current.durationSeconds;
   final found = <PathLine>[];
   var isFirst = true;
+  var hasMissed = false;
 
   Future<RouteOption?> along(RoadPath path, {required bool? hasToll}) async {
     final line = PathLine(path.points);
@@ -36,7 +40,10 @@ Stream<RouteOption> findRouteOptions({
     if (!isFirst) await Future<void>.delayed(pace);
     isFirst = false;
     final route = await fetchRoute(vias);
-    if (route == null || route.points.length < 2) return null;
+    if (route == null || route.points.length < 2) {
+      hasMissed = true;
+      return null;
+    }
     final extra = route.durationSeconds - seconds;
     if (extra > _mostExtraSeconds(seconds, avoidsToll: hasToll == false) ||
         _uTurnsOf(route) > _uTurnsOf(current)) {
@@ -72,11 +79,13 @@ Stream<RouteOption> findRouteOptions({
       yield option;
     }
   }
-  if (!hasTolls || paths.any((path) => !path.hasToll)) return;
-  for (final path in await fetchPaths(avoidsTolls: true)) {
-    if (path.hasToll) continue;
-    if (await along(path, hasToll: false) case final option?) yield option;
+  if (hasTolls && paths.every((path) => path.hasToll)) {
+    for (final path in await fetchPaths(avoidsTolls: true)) {
+      if (path.hasToll) continue;
+      if (await along(path, hasToll: false) case final option?) yield option;
+    }
   }
+  if (hasMissed) throw StateError('Un itinéraire n’a pas répondu.');
 }
 
 /// Vrai si ce qui les sépare compte dans le trajet : sur l'autoroute, une

@@ -120,10 +120,12 @@ class TicketStatus {
 /// Island des iPhone, et de là Apple Watch et CarPlay. Rien ne passe par un
 /// serveur.
 abstract interface class LiveStatus {
-  factory LiveStatus.device() =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS
-      ? NativeLiveStatus()
-      : const NoLiveStatus();
+  factory LiveStatus.device() => switch (defaultTargetPlatform) {
+    _ when kIsWeb => const NoLiveStatus(),
+    TargetPlatform.iOS => NativeLiveStatus(),
+    TargetPlatform.android => AndroidLiveStatus(),
+    _ => const NoLiveStatus(),
+  };
 
   /// Montre [status], ou retire le trajet s'il est `null`.
   void showTrip(TripStatus? status);
@@ -141,6 +143,21 @@ class NoLiveStatus implements LiveStatus {
 
   @override
   void showTicket(TicketStatus? status) {}
+}
+
+/// Android montre lui-même la notification du trajet, tant que le GPS est lu ;
+/// encore faut-il qu'on l'ait permise (`MainActivity.kt`).
+class AndroidLiveStatus extends NoLiveStatus {
+  static const _channel = MethodChannel('parkradar/live');
+
+  bool _hasAsked = false;
+
+  @override
+  void showTrip(TripStatus? status) {
+    if (status == null || _hasAsked) return;
+    _hasAsked = true;
+    _channel.invokeMethod<void>('allow').ignore();
+  }
 }
 
 /// Activités en direct d'iOS (`ios/Runner/LiveStatus.swift`).

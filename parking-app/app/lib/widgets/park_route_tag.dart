@@ -134,6 +134,8 @@ class ParkRouteChoicesNote extends StatelessWidget {
     final isSearching = choices.options.isEmpty && !choices.isComplete;
     final text = isSearching
         ? 'Autres itinéraires…'
+        : choices.options.isEmpty && choices.hasFailed
+        ? 'Autres itinéraires indisponibles'
         : choices.options.isEmpty
         ? 'Pas d’autre itinéraire utile'
         : 'Touchez un trait gris pour changer';

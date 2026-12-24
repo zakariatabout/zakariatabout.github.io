@@ -734,11 +734,13 @@ class ParkingMapController extends ChangeNotifier {
         : _state.phase == ParkingMapPhase.loading;
     if (failed) {
       _emit(
-        _state.copyWith(
-          phase: ParkingMapPhase.failure,
-          streetStatus: DataLayerStatus.unavailable,
-          notice: streetsFailedNotice,
-        ),
+        _isOnTrip
+            ? _state.copyWith(streetStatus: DataLayerStatus.unavailable)
+            : _state.copyWith(
+                phase: ParkingMapPhase.failure,
+                streetStatus: DataLayerStatus.unavailable,
+                notice: streetsFailedNotice,
+              ),
       );
       return;
     }
@@ -902,7 +904,7 @@ class ParkingMapController extends ChangeNotifier {
       _streets = segments;
       _emit(
         _state.copyWith(
-          phase: ParkingMapPhase.ready,
+          phase: _phaseOnceKnown,
           rawSegments: segments,
           streetStatus: DataLayerStatus.fresh,
         ),
@@ -927,7 +929,7 @@ class ParkingMapController extends ChangeNotifier {
     final fallbackNotice = _state.notice == officialFallbackNotice;
     _emit(
       _state.copyWith(
-        phase: ParkingMapPhase.ready,
+        phase: _phaseOnceKnown,
         rawSegments: segments,
         streetStatus: DataLayerStatus.fresh,
         notice: fallbackNotice ? null : _state.notice,
@@ -935,6 +937,15 @@ class ParkingMapController extends ChangeNotifier {
     );
     _recompute();
   }
+
+  bool get _isOnTrip =>
+      _state.phase == ParkingMapPhase.guiding ||
+      _state.phase == ParkingMapPhase.preview;
+
+  /// Les rues arrivent parfois une fois parti vers un parking : le trajet
+  /// continue.
+  ParkingMapPhase get _phaseOnceKnown =>
+      _isOnTrip ? _state.phase : ParkingMapPhase.ready;
 
   void _applyLegalLayer(
     _Captured<List<ParkingSpot>> result, {
@@ -949,7 +960,7 @@ class ParkingMapController extends ChangeNotifier {
       }
       _emit(
         _state.copyWith(
-          phase: ParkingMapPhase.ready,
+          phase: _phaseOnceKnown,
           curbSpots: spots,
           // La source ne date pas ses règles : jamais présentées comme
           // fraîches. Une liste vide n'est pas une panne, elle dit que
@@ -1007,7 +1018,7 @@ class ParkingMapController extends ChangeNotifier {
         : DataLayerStatus.stale;
     _emit(
       _state.copyWith(
-        phase: ParkingMapPhase.ready,
+        phase: _phaseOnceKnown,
         rawSegments: segments,
         curbSpots: spots,
         legalDataAsOf: legalDataAsOf,
@@ -1599,7 +1610,7 @@ class ParkingMapController extends ChangeNotifier {
     if (_state.choices case final known?
         when !known.isComplete ||
             known.options.isNotEmpty ||
-            along - _choicesAskedAt < _leastReach) {
+            !known.hasFailed && along - _choicesAskedAt < _leastReach) {
       return;
     }
     final position = fix?.position ?? route.points.first;
@@ -1650,7 +1661,7 @@ class ParkingMapController extends ChangeNotifier {
         ).listen(
           (option) => update((choices) => choices.plus(option)),
           // Un service qui se tait n'empêche pas de rouler.
-          onError: (Object _) {},
+          onError: (Object _) => update((choices) => choices.failed),
           onDone: () => update((choices) => choices.complete),
         );
   }

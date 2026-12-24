@@ -138,12 +138,39 @@ void main() {
     });
   });
 
-  test('seul l’iPhone a cet écran', () {
+  test('Android montre déjà le trajet : on demande qu’il le puisse', () async {
+    final live = AndroidLiveStatus()
+      ..showTrip(null)
+      ..showTicket(TicketStatus.of(DateTime(2026, 12, 22, 14, 30)));
+    expect(calls, isEmpty);
+    live
+      ..showTrip(turn)
+      ..showTrip(null)
+      ..showTrip(turn);
+    expect(calls.single.method, 'allow');
+    expect(
+      File(
+        'android/app/src/main/kotlin/fr/zakariatabout/parking_app/'
+        'MainActivity.kt',
+      ).readAsStringSync(),
+      allOf(contains('"parkradar/live"'), contains('"allow" ->')),
+    );
+    expect(
+      File('android/app/src/main/AndroidManifest.xml').readAsStringSync(),
+      contains('android.permission.POST_NOTIFICATIONS'),
+    );
+
+    messenger.setMockMethodCallHandler(channel, null);
+    AndroidLiveStatus().showTrip(turn);
+    await pumpEventQueue();
+  });
+
+  test('à chaque téléphone son écran', () {
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     expect(LiveStatus.device(), isA<NativeLiveStatus>());
 
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
-    expect(LiveStatus.device(), isA<NoLiveStatus>());
+    expect(LiveStatus.device(), isA<AndroidLiveStatus>());
   });
 }

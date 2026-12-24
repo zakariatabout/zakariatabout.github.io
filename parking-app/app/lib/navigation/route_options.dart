@@ -41,6 +41,7 @@ class RouteChoices {
   const RouteChoices({
     this.options = const [],
     this.isComplete = false,
+    this.hasFailed = false,
     this.firstStop = 0,
   });
 
@@ -48,6 +49,9 @@ class RouteChoices {
 
   /// Faux tant qu'on cherche.
   final bool isComplete;
+
+  /// Vrai si l'on n'a pas pu tout chercher : il en existe peut-être d'autres.
+  final bool hasFailed;
 
   /// Rang de la première rue du tour où ils passent.
   final int firstStop;
@@ -58,6 +62,7 @@ class RouteChoices {
   );
 
   RouteChoices get complete => _with(isComplete: true);
+  RouteChoices get failed => _with(hasFailed: true);
 
   /// Sans ceux qui se séparent de l'itinéraire suivi avant [along] mètres.
   RouteChoices beyond(double along) =>
@@ -70,12 +75,16 @@ class RouteChoices {
           ],
         );
 
-  RouteChoices _with({List<RouteOption>? options, bool? isComplete}) =>
-      RouteChoices(
-        options: options ?? this.options,
-        isComplete: isComplete ?? this.isComplete,
-        firstStop: firstStop,
-      );
+  RouteChoices _with({
+    List<RouteOption>? options,
+    bool? isComplete,
+    bool? hasFailed,
+  }) => RouteChoices(
+    options: options ?? this.options,
+    isComplete: isComplete ?? this.isComplete,
+    hasFailed: hasFailed ?? this.hasFailed,
+    firstStop: firstStop,
+  );
 }
 
 /// Portion d'un tracé qui s'écarte d'un autre.

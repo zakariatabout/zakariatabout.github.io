@@ -188,6 +188,37 @@ void main() {
       ..go(1.4, 40, heading: 130);
     expect(phone.detector.guess, ParkingGuess.likely);
     expect(phone.gapTo(entrance), lessThan(5));
+    expect(phone.detector.isCarHidden, isTrue);
+  });
+
+  test('entendue tout du long, ou plus écoutée : rien ne la dit sous un '
+      'toit', () {
+    final heard = _Phone()
+      ..go(9, 60)
+      ..go(0, 60)
+      ..go(1.4, 40, heading: 130);
+    expect(heard.detector.guess, ParkingGuess.likely);
+    expect(heard.detector.isCarHidden, isFalse);
+
+    final asleep = _Phone()
+      ..go(9, 60)
+      ..go(0, 30);
+    asleep.detector.lookAway();
+    asleep
+      ..silence(const Duration(minutes: 20))
+      ..go(1.4, 40, heading: 130);
+    expect(asleep.detector.guess, ParkingGuess.likely);
+    expect(asleep.detector.isCarHidden, isFalse);
+
+    // Écoutée de nouveau, son silence redit quelque chose.
+    asleep
+      ..go(9, 60)
+      ..silence(const Duration(minutes: 4))
+      ..go(1.4, 40, heading: 130);
+    expect(asleep.detector.isCarHidden, isTrue);
+    // Repartie, elle n'y est plus.
+    asleep.go(9, 5);
+    expect(asleep.detector.isCarHidden, isFalse);
   });
 
   group('fin du trajet qu’on ne regarde plus', () {
@@ -203,6 +234,19 @@ void main() {
       expect(isIdle(phone, hasArrived: true), isTrue);
       expect(isIdle(phone), isFalse);
       phone.go(0, 720);
+      expect(isIdle(phone), isTrue);
+    });
+
+    test('l’app sous les yeux, l’attente se compte de nouveau', () {
+      final phone = _Phone()
+        ..go(9, 60)
+        ..go(0, 40 * 60);
+      expect(isIdle(phone), isTrue);
+      phone.detector.stayAwake(phone.now);
+      expect(isIdle(phone, hasArrived: true), isFalse);
+      phone.go(0, 14 * 60);
+      expect(isIdle(phone), isFalse);
+      phone.go(0, 61);
       expect(isIdle(phone), isTrue);
     });
 

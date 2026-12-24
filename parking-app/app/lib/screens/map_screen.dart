@@ -1127,14 +1127,23 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final parked = _controller.state.parkedPosition;
     if (parked == null) return;
     final where = _timer.garage?.name ?? _controller.streetNear(parked);
+    final now = DateTime.now();
     final endsAt = _timer.endsAt;
+    final limit = endsAt == null || !endsAt.isAfter(now)
+        ? null
+        : switch (_timer.changeAt(endsAt, isParis: _isOnParisStreet)) {
+            null =>
+              'Ticket jusqu’à ${formatRelativeHour(endsAt.toLocal(), now)}.',
+            final change =>
+              '${change.isBan ? 'Interdit' : 'Payant'} dès '
+                  '${formatRelativeHour(change.localTime, _timer.curb?.localTime(now) ?? atParis(now))}.',
+          };
     unawaited(
       _share(
         [
           where == null ? '$_sharedCarTitle.' : '$_sharedCarTitle ($where).',
           if (_timer.note case final note?) 'Repère\u00A0: $note.',
-          if (endsAt != null && endsAt.isAfter(DateTime.now()))
-            'Ticket jusqu’à ${formatClock(endsAt.toLocal())}.',
+          ?limit,
           SharedPlace(parked, isCar: true).link,
         ].join('\n'),
         title: 'Où est la voiture',
@@ -1559,6 +1568,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       _controller.updateUserPosition(sample.position);
       _keepMeInView(sample.position);
     }
+    if (_compassReading != null && !_compass.needsTap) _readCompass();
     walk?.moveTo(sample);
   }
 
@@ -1587,6 +1597,12 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       unawaited(_stopPositionTracking());
       return;
     }
+    // Écran éteint, un GPS qu'on arrête ne repart plus : celui-ci reste ouvert.
+    _gpsRetryTimer?.cancel();
+    // On vient de regarder l'app : une longue attente n'est pas un oubli.
+    _parkingDetector.stayAwake(DateTime.now());
+    // Un navigateur caché n'entend plus le GPS.
+    if (kIsWeb) _parkingDetector.lookAway();
     _hiddenTripTimer?.cancel();
     _hiddenTripTimer = Timer.periodic(
       const Duration(minutes: 1),
@@ -2734,6 +2750,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       return;
     }
     Haptics.medium();
+    if (!demo) _releaseForNewTrip();
     _enterGuidanceSideEffects(from: measured);
     _controller.updateUserPosition(origin);
     _placeVehicleAtStart(origin);
@@ -3190,6 +3207,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
 
   Future<void> _stopPositionTracking() async {
     _restCompass();
+    _parkingDetector.lookAway();
     _trackingGeneration++;
     final subscription = _positionSubscription;
     _positionSubscription = null;
@@ -3229,14 +3247,33 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   ParkedGarage? get _garageEntered {
     final garage = _targetGarage;
     final entrance = _controller.state.directTarget;
-    if (garage == null || entrance == null || _arrived) return garage;
-    final (last, reach) = _isCarLeft
-        ? (_parkingDetector.car, 120)
-        : (_freshSample == null ? _lastSample : null, 250);
+    if (garage == null || entrance == null) return null;
+    final LocationSample? last;
+    final double reach;
+    if (_isCarLeft) {
+      last = _parkingDetector.car;
+      reach = _garageReach;
+    } else if (_arrived) {
+      return garage;
+    } else {
+      last = _freshSample == null ? _lastSample : null;
+      reach = 250;
+    }
     return last != null && _distance(last.position, entrance) < reach
         ? garage
         : null;
   }
+
+  /// Jusqu'où de l'entrée la voiture qu'on a laissée est encore au parking.
+  /// Entendue tout du long, elle est plus sûrement dans la rue, faute de place :
+  /// la croire au parking priverait d'un ticket.
+  double get _garageReach => _parkingDetector.isCarHidden
+      ? 120
+      : switch (_controller.state.targetGarage?.kind) {
+          GarageKind.surface => 120,
+          GarageKind.multiStorey || GarageKind.rooftop => 60,
+          _ => 30,
+        };
 
   /// Où est la voiture qu'on vient de garer. Le GPS se tait en sous-sol : on
   /// la note alors là où il s'est arrêté, l'entrée du parking le plus souvent.
@@ -3360,6 +3397,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         ? _streetTimerAt(position)
         : ParkingTimer(garage: garage);
     unawaited(_timerStore.save(_timer).catchError((Object _) {}));
+    _showLiveTicket();
     unawaited(_reminders.cancel().catchError((Object _) {}));
     unawaited(_reminders.cancelMarketAlert().catchError((Object _) {}));
     _controller.rememberParkedLocally(position, parkedAt: parkedAt);
@@ -3426,8 +3464,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final before = _controller.state;
     if (before.parkedAt case final since?
         when _controller.isSameStay(position)) {
-      // Le GPS l'avait mal placée : son ticket et son repère restent.
-      _controller.rememberParkedLocally(position, parkedAt: since);
+      _correctCar(position, since);
       _showSnack('Votre voiture est maintenant ici.');
       return _saveCar(position, since);
     }
@@ -3439,6 +3476,31 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     }
     await _keepCar(position, parkedAt: DateTime.now());
     if (measured != null && measured.accuracyMeters > 45) _tellRough(measured);
+  }
+
+  /// Le GPS l'avait mal placée : son ticket et son repère restent, les règles
+  /// sont celles de la bonne rue.
+  void _correctCar(LatLng position, DateTime since) {
+    final before = _controller.state.parkedPosition!;
+    _controller.rememberParkedLocally(position, parkedAt: since);
+    // Un parking s'étend, et sa sortie des piétons est parfois loin.
+    if (_timer.garage != null && _distance(before, position) < 120) return;
+    final endsAt = _timer.endsAt;
+    bool isAlert() =>
+        endsAt != null &&
+        _timer.changeAt(endsAt, isParis: _isOnParisStreet) != null;
+    final wasAlert = isAlert();
+    _saveTimer(
+      _streetTimerAt(position)
+          .withEnd(endsAt)
+          .withNote(_timer.note)
+          .withMarketAlert(_timer.marketAlertAt),
+    );
+    if (wasAlert && !isAlert()) {
+      // « Payant dès 9 h » ne valait que pour l'autre rue.
+      _saveTimer(_timer.withEnd(null));
+      unawaited(_reminders.cancel().catchError((Object _) {}));
+    }
   }
 
   static const _carTitle = 'Ma voiture';
@@ -3847,11 +3909,20 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   /// Vers où est tourné le téléphone ; null sans boussole.
   final ValueNotifier<double?> _heading = ValueNotifier(null);
 
+  /// Vrai si la boussole sait où l'on est. Sans cela, celle d'un Android montre
+  /// le nord des aimants, à plus de dix degrés du vrai dans certains pays.
+  bool _isCompassPlaced = false;
+
   void _readCompass() {
-    if (_compassReading != null) return;
+    final me = _controller.state.userPosition;
+    if (_compassReading case final reading?) {
+      if (_isCompassPlaced || me == null) return;
+      unawaited(reading.cancel());
+    }
+    _isCompassPlaced = me != null;
     final needle = SteadyNeedle();
     _compassReading = _compass
-        .headings(around: _controller.state.userPosition)
+        .headings(around: me)
         .listen((heading) => _heading.value = needle.read(heading));
   }
 
@@ -3867,10 +3938,15 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   /// Conduit à pied jusqu'à [target], sans quitter l'app.
   Future<void> _startWalk(LatLng target, {required bool isToCar}) async {
     Haptics.medium();
-    final me = _controller.state.userPosition;
-    if (me != null && _distance(me, target) > _longestWalk) {
-      _showFarAway(me, target, isToCar: isToCar);
-      return;
+    // Une position d'avant le trajet dirait encore la voiture au loin.
+    final known = switch (_lastSample) {
+      final sample? when sample.isUsable(DateTime.now()) => sample,
+      _ => null,
+    };
+    bool isTooFar(LocationSample me) =>
+        _distance(me.position, target) > _longestWalk;
+    if (known != null && isTooFar(known)) {
+      return _showFarAway(known.position, target, isToCar: isToCar);
     }
     // Tout de suite : un navigateur ne prête sa boussole que pendant l'appui.
     _readCompass();
@@ -3889,18 +3965,15 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       _sheetExtent = ParkSheetExtent.half;
     });
     WakelockPlus.enable().ignore();
-    if (_lastSample case final sample? when sample.isUsable(DateTime.now())) {
-      walk.moveTo(sample);
-    } else {
-      final sample = await _locate(_LocationUse.look);
-      if (!mounted || _walk != walk) return;
-      if (sample == null) {
-        // [_locate] a dit pourquoi.
-        _stopWalk();
-        return;
-      }
-      walk.moveTo(sample);
+    final sample = known ?? await _locate(_LocationUse.look);
+    if (!mounted || _walk != walk) return;
+    // [_locate] a dit pourquoi il ne trouve rien.
+    if (sample == null) return _stopWalk();
+    if (isTooFar(sample)) {
+      _stopWalk();
+      return _showFarAway(sample.position, target, isToCar: isToCar);
     }
+    walk.moveTo(sample);
     // Le GPS mesure maintenant chaque pas.
     await _followMe();
   }

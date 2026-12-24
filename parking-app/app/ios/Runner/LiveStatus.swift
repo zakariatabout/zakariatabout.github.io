@@ -14,6 +14,9 @@ enum LiveStatus {
     guard #available(iOS 16.2, *) else { return }
     let screen = LiveScreen()
     screen.clearTrips()
+    NotificationCenter.default.addObserver(
+      forName: UIApplication.willTerminateNotification, object: nil, queue: nil
+    ) { _ in LiveScreen.leave() }
     FlutterMethodChannel(name: "parkradar/live", binaryMessenger: messenger)
       .setMethodCallHandler { call, result in
         let values = call.arguments as? [String: Any]
@@ -51,6 +54,19 @@ private final class LiveScreen {
     for left in Activity<TripAttributes>.activities {
       Task { await left.end(nil, dismissalPolicy: .immediate) }
     }
+  }
+
+  /// L'app qu'on ferme d'un geste ne laisse pas de flèche derrière elle. iOS ne
+  /// lui donne que quelques instants : on attend qu'il ait bien reçu l'ordre.
+  nonisolated static func leave() {
+    let isDone = DispatchSemaphore(value: 0)
+    Task.detached(priority: .userInitiated) {
+      for trip in Activity<TripAttributes>.activities {
+        await trip.end(nil, dismissalPolicy: .immediate)
+      }
+      isDone.signal()
+    }
+    _ = isDone.wait(timeout: .now() + 2)
   }
 
   func showTrip(_ values: [String: Any]?) {
@@ -95,6 +111,8 @@ private final class LiveScreen {
       // Retirée d'un geste, elle ne revient pas avant le prochain trajet.
       Task { await trip.update(content) }
     } else {
+      // Le dernier mot du trajet d'avant y est peut-être encore.
+      clearTrips()
       trip = request(TripAttributes(), content)
     }
   }

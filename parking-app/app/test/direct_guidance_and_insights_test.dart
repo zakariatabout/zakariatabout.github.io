@@ -37,6 +37,7 @@ DrivingRoute _routeFor(List<LatLng> waypoints) => DrivingRoute(
 ParkingMapController _controller({
   RouteFetcher? fetchRoute,
   InsightsFetcher? fetchInsights,
+  Future<void> Function()? beforeStreets,
   DateTime Function()? clock,
 }) {
   final segment = StreetSegment(
@@ -48,14 +49,20 @@ ParkingMapController _controller({
   );
   return ParkingMapController(
     searchAddresses: (_) async => const [],
-    fetchSegments: (_) async => [segment],
-    fetchSpots: (_) async => [
-      ParkingSpot(
-        regime: ParkingRegime.payant,
-        points: segment.points,
-        capacity: 12,
-      ),
-    ],
+    fetchSegments: (_) async {
+      await beforeStreets?.call();
+      return [segment];
+    },
+    fetchSpots: (_) async {
+      await beforeStreets?.call();
+      return [
+        ParkingSpot(
+          regime: ParkingRegime.payant,
+          points: segment.points,
+          capacity: 12,
+        ),
+      ];
+    },
     fetchEvents: (_) async => const [],
     fetchRoute:
         fetchRoute ?? (waypoints, {course}) async => _routeFor(waypoints),
@@ -116,6 +123,36 @@ void main() {
       expect(map.state.phase, ParkingMapPhase.idle);
       expect(map.state.isDirectGuidance, isFalse);
       expect(map.state.notice, contains('Itinéraire indisponible'));
+    });
+
+    test('les rues arrivées en chemin ne l’arrêtent pas', () async {
+      for (final isDown in [false, true]) {
+        final streets = Completer<void>();
+        final map = _controller(beforeStreets: () => streets.future);
+        addTearDown(map.dispose);
+        final loading = map.selectDestination(
+          GeocodingResult(displayName: 'Bastille, Paris', location: _paris),
+        );
+        await pumpEventQueue();
+        expect(map.state.phase, ParkingMapPhase.loading);
+        await map.startDirectGuidance(_paris, _garagePosition, label: 'P');
+        expect(map.state.phase, ParkingMapPhase.guiding);
+
+        isDown
+            ? streets.completeError(StateError('en panne'))
+            : streets.complete();
+        await loading;
+        await pumpEventQueue();
+        final reason = isDown ? 'en panne' : 'arrivées';
+        expect(map.state.phase, ParkingMapPhase.guiding, reason: reason);
+        expect(map.state.isDirectGuidance, isTrue, reason: reason);
+        // Au pire, un mot que la fiche dira au retour.
+        expect([
+          null,
+          ...ParkingMapController.sheetNotices,
+        ], contains(map.state.notice));
+        expect(map.state.rawSegments.isEmpty, isDown, reason: reason);
+      }
     });
 
     test('refuse une coordonnée invalide', () async {
