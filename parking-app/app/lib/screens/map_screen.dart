@@ -1247,8 +1247,9 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     if (_sidePanelLayout) {
       final sides = _sideInsets;
       if (!guiding) return sides.copyWith(top: 8, bottom: 8);
-      // La voiture roule entre le compteur, ses boutons et la fiche.
-      final buttons = _rectOf(_controlsKey)?.right ?? 0;
+      // La voiture roule entre le compteur, son bouton et la fiche. L'avis qui
+      // s'ajoute au bout de la rangée ne compte pas : il ne laisserait rien.
+      final buttons = _rectOf(_guidanceFabKey)?.right ?? 0;
       return sides.copyWith(
         left: math.max(sides.left, buttons + ParkRadarSpacing.xs),
         top: _bottomOf(_bannerKey) ?? 0,
@@ -2360,7 +2361,12 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       ];
     }
     final banner = _rectOf(_bannerKey)?.right ?? 0;
+    final button = _rectOf(_guidanceFabKey)?.right ?? dials.right;
     final sheet = _sheetHeight + 8 + half.dy;
+    // À la suite du bouton, un avis dit qu'on cherche d'autres itinéraires, ou
+    // qu'il n'y en a pas.
+    final hasNote =
+        _showsChoices && (_controller.state.choices?.options.isEmpty ?? false);
     return [
       frame(
         left: math.max(ParkRadarSpacing.sm, _notch.left) + 8 + half.dx,
@@ -2368,12 +2374,13 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         right: right,
         bottom: _viewportHeight - dials.top + 8 + half.dy,
       ),
-      frame(
-        left: dials.right + 8 + half.dx,
-        top: top,
-        right: right,
-        bottom: 32 + half.dy,
-      ),
+      if (!hasNote)
+        frame(
+          left: button + 8 + half.dx,
+          top: top,
+          right: right,
+          bottom: 32 + half.dy,
+        ),
       if (_viewportHeight - _notch.top - sheet > 120)
         frame(
           left: banner + 8 + half.dx,

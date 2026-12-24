@@ -716,9 +716,10 @@ void main() {
         ),
       );
 
+      /// Se gare [silence] après un dernier point vieux de [age].
       Future<ParkedSession?> parkAfter(
         WidgetTester tester,
-        LocationSample last, {
+        Duration age, {
         LocationResult? then,
         Duration silence = Duration.zero,
       }) async {
@@ -732,7 +733,8 @@ void main() {
         );
         await leave(tester);
         await tester.pump();
-        samples.add(last);
+        // Daté au dernier moment : monter l'écran peut prendre du temps.
+        samples.add(lastPoint(age));
         await tester.pump();
         await tester.runAsync(() => Future<void>.delayed(silence));
         await tester.ensureVisible(find.text('Place trouvée'));
@@ -751,7 +753,7 @@ void main() {
       ) async {
         final session = await parkAfter(
           tester,
-          lastPoint(const Duration(milliseconds: 19500)),
+          const Duration(milliseconds: 19500),
           silence: const Duration(milliseconds: 600),
         );
         expect(session?.position, entrance);
@@ -763,7 +765,7 @@ void main() {
       ) async {
         final session = await parkAfter(
           tester,
-          lastPoint(const Duration(seconds: 8)),
+          const Duration(seconds: 8),
           then: at(const LatLng(48.8608, 2.3490), 120),
         );
         expect(session?.position, entrance);
@@ -776,7 +778,7 @@ void main() {
         const beyond = LatLng(48.8690, 2.3488);
         final session = await parkAfter(
           tester,
-          lastPoint(const Duration(seconds: 8)),
+          const Duration(seconds: 8),
           then: at(beyond, 120),
         );
         expect(session?.position, beyond);

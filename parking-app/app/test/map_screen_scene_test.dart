@@ -11,6 +11,7 @@ import 'package:parking_app/design_system/design_system.dart';
 import 'package:parking_app/models/city_insights.dart';
 import 'package:parking_app/models/course.dart';
 import 'package:parking_app/models/parking_spot.dart';
+import 'package:parking_app/models/route_via.dart';
 import 'package:parking_app/models/street_segment.dart';
 import 'package:parking_app/scene3d/city_scene.dart';
 import 'package:parking_app/scene3d/city_scene_controller.dart';
@@ -26,6 +27,7 @@ import 'package:parking_app/services/routing_service.dart';
 import 'package:parking_app/services/saved_places_store.dart';
 import 'package:parking_app/widgets/park_compass_needle.dart';
 import 'package:parking_app/widgets/park_nav_banner.dart';
+import 'package:parking_app/widgets/park_route_tag.dart';
 import 'package:parking_app/widgets/park_sheet_parts.dart';
 import 'package:parking_app/widgets/park_speedometer.dart';
 import 'package:parking_app/widgets/widgets.dart';
@@ -159,6 +161,9 @@ class _World {
       ];
     },
     route: _route,
+    paths: (from, to, {headingDegrees, avoidsTolls = false}) async => [],
+    routeThrough:
+        (waypoints, {course, List<RouteVia> through = const []}) async => null,
     insights: (_) async {
       await places?.future;
       return const CityInsights(
@@ -659,6 +664,48 @@ void main() {
           isTrue,
           reason: '$size',
         );
+      }
+      await world.close(tester);
+    });
+
+    testWidgets('téléphone couché : la vue d’ensemble tient tout entière', (
+      tester,
+    ) async {
+      const size = Size(844, 390);
+      final world = _World();
+      await world.show(tester, size: size);
+      await start(tester, world);
+      world.gps.moveTo(onRoute(0.1), speed: 0);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Voir tout l’itinéraire'));
+      await tester.pumpAndSettle();
+
+      expect(world.scene.isFollowing, isFalse);
+      final taken = [
+        for (final widget in [
+          ParkNavBanner,
+          ParkMapPanelSurface,
+          ParkSpeedometer,
+          // Il arrive après coup, au bout de la rangée.
+          ParkRouteChoicesNote,
+        ])
+          tester.getRect(find.byType(widget)),
+        tester.getRect(find.byTooltip('Recentrer sur ma position')),
+      ];
+      for (final point in [onRoute(0.1), onRoute(0.5), onRoute(1), _garage]) {
+        final place = world.placeOf(tester, point);
+        expect(
+          (Offset.zero & size).deflate(12).contains(place),
+          isTrue,
+          reason: '$point : $place',
+        );
+        for (final rect in taken) {
+          expect(
+            rect.contains(place),
+            isFalse,
+            reason: '$point : $place, $rect',
+          );
+        }
       }
       await world.close(tester);
     });
