@@ -37,6 +37,7 @@ DrivingRoute turnInTheStreet(DrivingRoute route) {
     steps.add(
       RouteStep(
         instruction: maneuverInstruction('continue', 'uturn', out.streetName),
+        brief: maneuverWords('continue', 'uturn'),
         maneuver: 'continue:uturn',
         location: step.location,
         durationSeconds:

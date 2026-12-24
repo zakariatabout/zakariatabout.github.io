@@ -3,11 +3,11 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
+import '../l10n/l10n.dart';
 import '../controllers/walk_controller.dart';
 import '../design_system/design_system.dart';
 import '../navigation/foot_guide.dart';
 import '../services/compass.dart';
-import '../services/walking.dart';
 import '../services/walking_route_service.dart';
 import 'park_motion.dart';
 import 'park_responsive_map_panel.dart';
@@ -251,14 +251,14 @@ class ParkWalkPanel extends StatelessWidget {
       detail: null,
     ),
     _ when turn == null => (
-      title: formatWalkDistance(direction.meters),
+      title: formatDistance(direction.meters),
       hint: 'Faites quelques pas',
-      detail:
-          'La flèche s’orientera. '
-          'C’est vers ${compassName(direction.bearing)}.',
+      detail: tr('La flèche s’orientera. C’est vers {side}.', {
+        'side': compassName(direction.bearing),
+      }),
     ),
     _ => (
-      title: formatWalkDistance(direction.meters),
+      title: formatDistance(direction.meters),
       hint: _turnWords(turn),
       detail: null,
     ),
@@ -275,32 +275,53 @@ class ParkWalkPanel extends StatelessWidget {
         direction.metersToTurn > 250) {
       return null;
     }
-    final (icon, move) = switch (turn.move) {
-      WalkingMove.left => (Icons.turn_left, 'à gauche'),
-      WalkingMove.right => (Icons.turn_right, 'à droite'),
-      WalkingMove.back => (Icons.u_turn_left, 'demi-tour'),
-      WalkingMove.stairs => (Icons.stairs, 'escaliers'),
-      WalkingMove.lift => (Icons.elevator, 'ascenseur'),
+    final (icon, move, spoken) = switch (turn.move) {
+      WalkingMove.left => (
+        Icons.turn_left,
+        tr('à gauche'),
+        tr('puis à gauche'),
+      ),
+      WalkingMove.right => (
+        Icons.turn_right,
+        tr('à droite'),
+        tr('puis à droite'),
+      ),
+      WalkingMove.back => (
+        Icons.u_turn_left,
+        tr('demi-tour'),
+        tr('puis demi-tour'),
+      ),
+      WalkingMove.stairs => (
+        Icons.stairs,
+        tr('escaliers'),
+        tr('puis escaliers'),
+      ),
+      WalkingMove.lift => (
+        Icons.elevator,
+        tr('ascenseur'),
+        tr('puis ascenseur'),
+      ),
     };
-    final when =
-        'Dans ${formatWalkDistance(math.max(10, direction.metersToTurn))}';
+    final distance = formatDistance(math.max(10, direction.metersToTurn));
     final street = turn.street;
     return (
       icon: icon,
-      text: street == null ? '$when, $move' : '$when\u00A0: $street',
-      spoken: ['puis $move', ?street].join(', '),
+      text: street == null
+          ? tr('Dans {distance}, {move}', {'distance': distance, 'move': move})
+          : tr('Dans {distance}\u00A0: {street}', {
+              'distance': distance,
+              'street': street,
+            }),
+      spoken: [spoken, ?street].join(', '),
     );
   }
 
-  static String _turnWords(double turn) {
-    final side = turn < 0 ? 'à gauche' : 'à droite';
-    return switch (turn.abs()) {
-      <= WalkController.aheadDegrees => 'Tout droit',
-      <= 55 => 'Un peu $side',
-      <= 135 => 'À ${side.substring(2)}',
-      _ => 'Demi-tour',
-    };
-  }
+  static String _turnWords(double turn) => switch (turn.abs()) {
+    <= WalkController.aheadDegrees => tr('Tout droit'),
+    <= 55 => tr(turn < 0 ? 'Un peu à gauche' : 'Un peu à droite'),
+    <= 135 => tr(turn < 0 ? 'À gauche' : 'À droite'),
+    _ => tr('Demi-tour'),
+  };
 
   /// Un lecteur d'écran répète ce qui change : la distance n'y bouge que par
   /// paliers.
@@ -309,8 +330,9 @@ class ParkWalkPanel extends StatelessWidget {
     final step = direction.meters < 100 ? 20 : 100;
     final meters = math.max(step, (direction.meters / step).round() * step);
     return [
-      '${walk.isToCar ? 'Voiture' : 'Destination'} à '
-          '${formatWalkDistance(meters.toDouble())}',
+      tr(walk.isToCar ? 'Voiture à {distance}' : 'Destination à {distance}', {
+        'distance': formatDistance(meters.toDouble()),
+      }),
       hint,
       ?next,
     ].join(', ');
@@ -318,16 +340,30 @@ class ParkWalkPanel extends StatelessWidget {
 }
 
 /// « le nord-ouest », pour une direction en degrés.
-String compassName(double bearing) => const [
-  'le nord',
-  'le nord-est',
-  'l’est',
-  'le sud-est',
-  'le sud',
-  'le sud-ouest',
-  'l’ouest',
-  'le nord-ouest',
-][((bearing % 360 + 22.5) ~/ 45) % 8];
+String compassName(double bearing) => switch (_eighth(bearing)) {
+  0 => tr('le nord'),
+  1 => tr('le nord-est'),
+  2 => tr('l’est'),
+  3 => tr('le sud-est'),
+  4 => tr('le sud'),
+  5 => tr('le sud-ouest'),
+  6 => tr('l’ouest'),
+  _ => tr('le nord-ouest'),
+};
+
+/// « au nord-ouest » : derrière une distance.
+String compassSide(double bearing) => switch (_eighth(bearing)) {
+  0 => tr('au nord'),
+  1 => tr('au nord-est'),
+  2 => tr('à l’est'),
+  3 => tr('au sud-est'),
+  4 => tr('au sud'),
+  5 => tr('au sud-ouest'),
+  6 => tr('à l’ouest'),
+  _ => tr('au nord-ouest'),
+};
+
+int _eighth(double bearing) => ((bearing % 360 + 22.5) ~/ 45) % 8;
 
 /// Grande flèche qui tourne vers [degrees] sans à-coup, par le plus court.
 class ParkTurningArrow extends StatefulWidget {

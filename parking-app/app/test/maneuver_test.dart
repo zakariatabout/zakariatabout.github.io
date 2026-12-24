@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:parking_app/l10n/l10n.dart';
 import 'package:parking_app/navigation/maneuver.dart';
 
 void main() {
@@ -133,10 +134,8 @@ void main() {
     });
   });
 
-  test('ordinaux français écrits et prononcés', () {
-    expect(frenchOrdinal(1), '1re');
-    expect(frenchOrdinal(3), '3e');
-    expect(frenchSpokenOrdinal(1), 'première');
-    expect(frenchSpokenOrdinal(4), 'quatrième');
+  test('ordinaux français écrits', () {
+    expect(grammar.ordinal(1), '1re');
+    expect(grammar.ordinal(3), '3e');
   });
 }

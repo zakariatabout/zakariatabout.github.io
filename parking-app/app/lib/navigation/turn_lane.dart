@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../l10n/l10n.dart';
 import 'maneuver.dart';
 
 /// Flèche peinte sur une voie, de la gauche vers la droite.
@@ -97,19 +98,17 @@ String? laneAdvice(List<TurnLane> lanes, ManeuverKind kind) {
   final isBroken = lanes.sublist(first, last + 1).any((lane) => !lane.isValid);
   if (isBroken || count == lanes.length) return null;
   final after = lanes.length - 1 - last;
-  final side = first == 0
-      ? 'de gauche'
-      : after == 0
-      ? 'de droite'
-      : first == after
-      ? 'du milieu'
-      : null;
-  if (side == null) return null;
+  if (first != 0 && after != 0 && first != after) return null;
   final wanted = _degreesOf(kind);
   final isObvious =
       count == 1 && (first == 0 && wanted <= -45 || after == 0 && wanted >= 45);
   if (isObvious) return null;
-  return count == 1 ? 'Tenez la voie $side.' : 'Tenez les voies $side.';
+  final isOne = count == 1;
+  return first == 0
+      ? tr(isOne ? 'Tenez la voie de gauche.' : 'Tenez les voies de gauche.')
+      : after == 0
+      ? tr(isOne ? 'Tenez la voie de droite.' : 'Tenez les voies de droite.')
+      : tr(isOne ? 'Tenez la voie du milieu.' : 'Tenez les voies du milieu.');
 }
 
 /// Les bonnes voies, pour qui ne voit pas les flèches : « voies 2 et 3 sur 4,
@@ -119,10 +118,12 @@ String laneSummary(List<TurnLane> lanes) {
     for (final (index, lane) in lanes.indexed)
       if (lane.isValid) '${index + 1}',
   ];
-  final ranks = good.length == 1
-      ? 'voie ${good.single}'
-      : 'voies ${good.take(good.length - 1).join(', ')} et ${good.last}';
-  return '$ranks sur ${lanes.length}, depuis la gauche';
+  return tr(
+    good.length == 1
+        ? 'voie {ranks} sur {total}, depuis la gauche'
+        : 'voies {ranks} sur {total}, depuis la gauche',
+    {'ranks': grammar.join(good), 'total': lanes.length},
+  );
 }
 
 bool _allows(TurnLane lane, ManeuverKind kind) {

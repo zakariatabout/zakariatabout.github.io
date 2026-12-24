@@ -1,15 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../l10n/l10n.dart';
 import '../design_system/design_system.dart';
 import '../models/city_insights.dart';
 import '../services/garage_summary.dart';
-import '../services/walking.dart';
 import '../services/paris_parking_rules.dart';
-import '../services/relative_hour.dart';
 
 export '../services/garage_summary.dart' show formatEuros;
-export '../services/walking.dart' show formatWalkDistance;
 
 /// Rubriques des données de quartier, publiées par la Ville de Paris.
 /// (Parkings et bornes ont leurs propres listes dans la fiche.)
@@ -85,8 +83,12 @@ class ParkInsightChips extends StatelessWidget {
                 icon: paid ? Icons.euro : Icons.check_circle_outline,
                 label: paid && rates.isNotEmpty
                     ? '${formatEuros(rates.first)}/h · zone\u00A0${tariff.zone}'
-                    : 'Gratuit jusqu’à '
-                          '${formatRelativeHour(ParisStreetParkingRules.nextChange(at), nowParis)}',
+                    : tr('Gratuit {until}', {
+                        'until': grammar.until(
+                          ParisStreetParkingRules.nextChange(at),
+                          nowParis,
+                        ),
+                      }),
                 tone: paid ? colors.info : colors.success,
                 onTap: () => onOpen(InsightSection.tariff),
               ),
@@ -101,7 +103,7 @@ class ParkInsightChips extends StatelessWidget {
           icon: Icons.construction,
           label: closed
               ? 'Rue barrée à proximité'
-              : '$count chantier${count > 1 ? 's' : ''}',
+              : trCount(count, '{count} chantier', '{count} chantiers'),
           tone: closed ? colors.danger : colors.warning,
           onTap: () => onOpen(InsightSection.roadworks),
         ),
@@ -117,7 +119,13 @@ class ParkInsightChips extends StatelessWidget {
               ? (arrivalParis == null
                     ? 'Marché en cours'
                     : 'Marché à votre arrivée')
-              : 'Marché ${formatRelativeHour(market.session.start, nowParis, sameDayPrefix: 'aujourd’hui ')}',
+              : tr('Marché {when}', {
+                  'when': grammar.moment(
+                    market.session.start,
+                    nowParis,
+                    saysToday: true,
+                  ),
+                }),
           tone: colors.warning,
           onTap: () => onOpen(InsightSection.markets),
         ),
@@ -268,6 +276,14 @@ class ParkInsightSheet extends StatelessWidget {
 
   DateTime get _at => arrivalParis ?? nowParis;
 
+  /// « jusqu’à demain 9 h » : ce qui suit le premier mot ne se coupe pas en fin
+  /// de ligne.
+  static String _tied(String text) {
+    final rest = text.indexOf(' ') + 1;
+    return text.substring(0, rest) +
+        text.substring(rest).replaceAll(' ', '\u00A0');
+  }
+
   @override
   Widget build(BuildContext context) {
     final (title, children) = switch (section) {
@@ -335,11 +351,8 @@ class ParkInsightSheet extends StatelessWidget {
     final colors = context.parkRadarColors;
     final arrival = arrivalParis;
     final paid = ParisStreetParkingRules.isPaidAt(_at);
-    // D'un seul tenant : « 20 h » ne se coupe pas en fin de ligne.
-    final change = formatRelativeHour(
-      ParisStreetParkingRules.nextChange(_at),
-      nowParis,
-    ).replaceAll(' ', '\u00A0');
+    final change = ParisStreetParkingRules.nextChange(_at);
+    final until = _tied(grammar.until(change, nowParis));
     final tone = paid ? colors.info : colors.success;
     final sector = insights.residentialSector;
     final meter = insights.meters.isEmpty ? null : insights.meters.first;
@@ -357,11 +370,20 @@ class ParkInsightSheet extends StatelessWidget {
             padding: const EdgeInsets.all(ParkRadarSpacing.sm),
             child: Text(
               arrival != null
-                  ? 'À votre arrivée, ${formatRelativeHour(arrival, nowParis)}\u00A0: '
-                        '${paid ? 'payant' : 'gratuit'} jusqu’à $change.'
+                  ? tr(
+                      paid
+                          ? 'À votre arrivée, {when}\u00A0: payant {until}.'
+                          : 'À votre arrivée, {when}\u00A0: gratuit {until}.',
+                      {
+                        'when': grammar.moment(arrival, nowParis),
+                        'until': until,
+                      },
+                    )
                   : paid
-                  ? 'Payant en ce moment, jusqu’à $change.'
-                  : 'Gratuit en ce moment. Payant à partir de $change.',
+                  ? tr('Payant en ce moment, {until}.', {'until': until})
+                  : tr('Gratuit en ce moment. Payant {from}.', {
+                      'from': _tied(grammar.from(change, nowParis)),
+                    }),
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 color: tone.foreground,
                 fontWeight: FontWeight.w600,
@@ -413,11 +435,16 @@ class ParkInsightSheet extends StatelessWidget {
         Text(
           hasDisabledPermit
               ? 'Tarif visiteur sans carte, à titre indicatif'
-              : 'Si vous vous garez ${arrival == null ? 'maintenant' : formatRelativeHour(arrival, nowParis, sameDayPrefix: 'à ')} (${switch (vehicle) {
-                  TariffVehicle.car => 'voiture',
-                  TariffVehicle.motorbike => 'deux-roues motorisé',
-                  TariffVehicle.heavy => 'véhicule lourd',
-                }}, tarif visiteur)',
+              : tr('Si vous vous garez {when} ({vehicle}, tarif visiteur)', {
+                  'when': arrival == null
+                      ? tr('maintenant')
+                      : grammar.at(arrival, nowParis),
+                  'vehicle': switch (vehicle) {
+                    TariffVehicle.car => tr('voiture'),
+                    TariffVehicle.motorbike => tr('deux-roues motorisé'),
+                    TariffVehicle.heavy => tr('véhicule lourd'),
+                  },
+                }),
           style: Theme.of(context).textTheme.labelLarge,
         ),
         for (final hours in const [1, 2, 3, 4, 6])
@@ -430,7 +457,7 @@ class ParkInsightSheet extends StatelessWidget {
               case final cost?)
             _row(
               context,
-              '$hours\u00A0h',
+              grammar.duration(hours * 60),
               cost == 0 ? 'gratuit' : formatEuros(cost),
             ),
         if (paid &&
@@ -457,12 +484,16 @@ class ParkInsightSheet extends StatelessWidget {
             'Véhicule lourd, 1re heure',
             formatEuros(tariff.hourlyHeavyVehicle.first),
           ),
-        _row(context, 'Durée maximale au même emplacement', '6\u00A0h'),
+        _row(
+          context,
+          'Durée maximale au même emplacement',
+          grammar.duration(360),
+        ),
         if (sector != null) _row(context, 'Secteur résidentiel', sector),
         if (meter != null)
           _row(
             context,
-            'Horodateur à ${formatWalkDistance(meter.distanceTo(destination))}',
+            'Horodateur à ${formatDistance(meter.distanceTo(destination))}',
             meter.paymentModes.isEmpty ? '—' : meter.paymentLabel,
           ),
         _note(
@@ -499,7 +530,7 @@ class ParkInsightSheet extends StatelessWidget {
                 ?work.impactLabel,
                 ?work.impactDetail,
                 if (work.endDate != null) 'jusqu’au ${_date(work.endDate!)}',
-                'à ${formatWalkDistance(work.distanceTo(destination))}',
+                'à ${formatDistance(work.distanceTo(destination))}',
               ].join(' · '),
             ),
           ),
@@ -528,11 +559,15 @@ class ParkInsightSheet extends StatelessWidget {
                 ?market.daysLabel,
                 if (market.nextSession(_at) case final session?)
                   session.isOngoingAt(_at)
-                      ? '${arrivalParis == null ? 'en cours' : 'à votre arrivée,'} '
-                            'jusqu’à '
-                            '${formatRelativeHour(session.end, nowParis)}'
-                      : 'prochain\u00A0: '
-                            '${formatRelativeHour(session.start, nowParis)}',
+                      ? tr(
+                          arrivalParis == null
+                              ? 'en cours {until}'
+                              : 'à votre arrivée, {until}',
+                          {'until': grammar.until(session.end, nowParis)},
+                        )
+                      : tr('prochain\u00A0: {when}', {
+                          'when': grammar.moment(session.start, nowParis),
+                        }),
                 ?market.locationText,
               ].join(' · '),
             ),

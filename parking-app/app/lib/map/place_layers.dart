@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../l10n/l10n.dart';
 import '../controllers/street_options.dart';
 import '../design_system/design_system.dart';
 import '../models/city_insights.dart';
@@ -412,11 +413,11 @@ class MapPlace {
         GarageState.full => 'Complet',
         GarageState.closed || GarageState.restricted => null,
         GarageState.usable => switch (summary.freeSpaces) {
-          final free? => '$free libre${free > 1 ? 's' : ''}',
+          final free? => trCount(free, '{count} libre', '{count} libres'),
           null => switch (summary.price) {
             // Vrai de presque tous : répété partout, il chargerait la carte
             // sans aider à choisir.
-            'Payant' when !isBest => null,
+            final price? when price == tr('Payant') && !isBest => null,
             // Un tarif de contributeur peut être une longue phrase.
             final price? when price.length <= 14 => price,
             _ => null,
@@ -449,12 +450,17 @@ class MapPlace {
       isBest: isBest,
       isUsable: isUsable,
       label: station.hasLiveStatus && free > 0
-          ? '$free libre${free > 1 ? 's' : ''}'
+          ? trCount(free, '{count} libre', '{count} libres')
           : null,
       semanticLabel: [
         'Borne de recharge ${station.address}',
         if (station.hasLiveStatus)
-          '$free libre${free > 1 ? 's' : ''} sur ${station.totalPoints}',
+          trCount(
+            free,
+            '{count} libre sur {total}',
+            '{count} libres sur {total}',
+            {'total': station.totalPoints},
+          ),
       ].join(', '),
       onTap: onTap,
     );

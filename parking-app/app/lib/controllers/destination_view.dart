@@ -2,10 +2,10 @@ import 'dart:math' as math;
 
 import 'package:latlong2/latlong.dart';
 
+import '../l10n/l10n.dart';
 import '../models/city_insights.dart';
 import '../services/curb_spot_rules.dart';
 import '../services/garage_summary.dart';
-import '../services/walking.dart';
 import 'parking_map_controller.dart';
 import 'street_options.dart';
 
@@ -210,8 +210,9 @@ class DestinationView {
     StreetAdvice.exploring => _explorationHeadline(state, streets),
     StreetAdvice.sparse => (
       'Pas de tour à conseiller ici',
-      'Seulement ${math.max(1, (state.coverage.taggedShare * 100).round())} % '
-          'des rues du quartier sont renseignées',
+      tr('Seulement {share} % des rues du quartier sont renseignées', {
+        'share': math.max(1, (state.coverage.taggedShare * 100).round()),
+      }),
     ),
     StreetAdvice.unknown => (
       'Règles de rue inconnues ici',
@@ -259,36 +260,53 @@ class DestinationView {
     if (state.route case final route?) {
       // L'aperçu : le trajet entier, du départ à la dernière rue.
       return (
-        'Trajet de ${math.max(1, (route.durationSeconds / 60).ceil())}\u00A0min',
-        '${formatWalkDistance(route.distanceMeters)}, par '
-            '${_count(countStreets(streets), 'rue')} où se garer',
+        _tripLabel(route.durationSeconds),
+        trCount(
+          countStreets(streets),
+          '{distance}, par {count} rue où se garer',
+          '{distance}, par {count} rues où se garer',
+          {'distance': formatDistance(route.distanceMeters)},
+        ),
       );
     }
     final vacant = streets.fold(0, (sum, row) => sum + (row.vacantPlaces ?? 0));
     if (vacant > 0) {
-      final s = vacant > 1 ? 's' : '';
       return (
-        '$vacant place$s libre$s repérée$s',
-        _seenBySensors('Vue$s par capteur', state, now),
+        trCount(
+          vacant,
+          '{count} place libre repérée',
+          '{count} places libres repérées',
+        ),
+        _seenBySensors(
+          trCount(vacant, 'Vue par capteur', 'Vues par capteur'),
+          state,
+          now,
+        ),
       );
     }
-    final count = countStreets(streets);
+    final count = trCount(
+      countStreets(streets),
+      '{count} rue où se garer',
+      '{count} rues où se garer',
+    );
     bool isFree(StreetOption row) => row.status?.access == CurbSpotAccess.free;
     final free = countStreets(streets.where(isFree));
     if (state.loop!.difficulty case final difficulty?) {
       return (
-        '${_count(count, 'rue')} où se garer',
-        '${difficulty.expectedTimeLabel} de recherche\u00A0· estimation',
+        count,
+        tr('{time} de recherche\u00A0· estimation', {
+          'time': difficulty.expectedTimeLabel,
+        }),
       );
     }
     return (
-      '${_count(count, 'rue')} où se garer',
+      count,
       [
         // Une rue peut être gratuite d'un carrefour à l'autre, puis payante.
         if (streets.every(isFree))
           'Gratuit'
         else if (free > 0)
-          'Dont ${_count(free, 'gratuite')}',
+          trCount(free, 'Dont {count} gratuite', 'Dont {count} gratuites'),
         free > 0
             ? 'places permises, pas forcément libres'
             : 'Places permises, pas forcément libres',
@@ -300,16 +318,21 @@ class DestinationView {
     ParkingMapState state,
     List<StreetOption> streets,
   ) {
-    final count = '${_count(countStreets(streets), 'rue')} à explorer';
+    final streetCount = countStreets(streets);
     if (state.route case final route?) {
       return (
-        'Trajet de ${math.max(1, (route.durationSeconds / 60).ceil())}\u00A0min',
-        '${formatWalkDistance(route.distanceMeters)}, par $count',
+        _tripLabel(route.durationSeconds),
+        trCount(
+          streetCount,
+          '{distance}, par {count} rue à explorer',
+          '{distance}, par {count} rues à explorer',
+          {'distance': formatDistance(route.distanceMeters)},
+        ),
       );
     }
     final share = (state.coverage.taggedShare * 100).round();
     return (
-      count,
+      trCount(streetCount, '{count} rue à explorer', '{count} rues à explorer'),
       share < 1
           ? 'Règles non publiées ici\u00A0: lisez les panneaux'
           : 'Règles publiées à $share %\u00A0: lisez les panneaux',
@@ -340,10 +363,14 @@ class DestinationView {
     return (
       usable.isEmpty
           ? 'Aucun parking accessible'
-          : '${_count(usable.length, 'parking')} à proximité',
+          : trCount(
+              usable.length,
+              '{count} parking à proximité',
+              '{count} parkings à proximité',
+            ),
       [
         if (usable.isNotEmpty)
-          'Dès ${formatWalkDistance(usable.map((garage) => garage.distanceMeters).reduce(math.min))}',
+          _from(usable.map((garage) => garage.distanceMeters).reduce(math.min)),
         live == 0
             ? 'places libres non publiées ici'
             : 'places libres en direct pour $live',
@@ -355,15 +382,18 @@ class DestinationView {
     List<ChargingStation> stations,
     LatLng destination,
   ) {
-    final nearest =
-        'Dès ${formatWalkDistance(stations.first.distanceTo(destination))}';
+    final nearest = _from(stations.first.distanceTo(destination));
     final live = [
       for (final station in stations)
         if (station.hasLiveStatus) station,
     ];
     if (live.isEmpty) {
       return (
-        '${_count(stations.length, 'station')} de recharge',
+        trCount(
+          stations.length,
+          '{count} station de recharge',
+          '{count} stations de recharge',
+        ),
         '$nearest · disponibilité non publiée ici',
       );
     }
@@ -371,11 +401,17 @@ class DestinationView {
     return (
       free == 0
           ? 'Bornes toutes occupées'
-          : '${_count(free, 'borne')} libre${free > 1 ? 's' : ''}',
+          : trCount(free, '{count} borne libre', '{count} bornes libres'),
       '$nearest · disponibilité en direct',
     );
   }
 
-  static String _count(int value, String noun) =>
-      '$value $noun${value > 1 ? 's' : ''}';
+  /// « Trajet de 12 min ».
+  static String _tripLabel(double seconds) => tr('Trajet de {duration}', {
+    'duration': grammar.duration(math.max(1, (seconds / 60).ceil())),
+  });
+
+  /// « Dès 350 m » : ce qu'il y a de plus près.
+  static String _from(double meters) =>
+      tr('Dès {distance}', {'distance': formatDistance(meters)});
 }

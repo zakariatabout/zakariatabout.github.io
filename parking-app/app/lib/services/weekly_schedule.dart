@@ -1,3 +1,5 @@
+import '../l10n/l10n.dart';
+
 /// Horaires hebdomadaires lus dans la syntaxe `opening_hours`
 /// d'OpenStreetMap, dans un sous-ensemble volontairement strict : jours de la
 /// semaine et plages horaires. Tout le reste (mois, saisons, vacances
@@ -231,18 +233,7 @@ class WeeklySchedule {
     return null;
   }
 
-  static const _shortDays = ['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'];
-
-  static String _dayLabel(int day) => day == 6 ? 'dim.' : _shortDays[day];
-
-  static String _clock(int minutes) {
-    final value = minutes % _dayMinutes;
-    final hours = minutes == _dayMinutes ? 24 : value ~/ 60;
-    final rest = value % 60;
-    return rest == 0
-        ? '$hours\u00A0h'
-        : '$hours\u00A0h\u00A0${rest.toString().padLeft(2, '0')}';
-  }
+  static String _dayLabel(int day) => grammar.shortWeekdays[day];
 
   /// « lun.–sam. 9 h–20 h » ; « 24 h/24 » si la règle vaut toujours.
   String describe() {
@@ -254,10 +245,10 @@ class WeeklySchedule {
       final hours = [
         for (final (start, end) in ranges)
           if (start == 0 && end == _dayMinutes)
-            'toute la journée'
+            tr('toute la journée')
           else
-            '${_clock(start)}–${_clock(end)}',
-      ].join(' et ');
+            '${grammar.openingHour(start)}–${grammar.openingHour(end)}',
+      ].join(' ${grammar.and} ');
       if (groups.isNotEmpty && groups.last.hours == hours) {
         groups.last.days.add(day);
       } else {

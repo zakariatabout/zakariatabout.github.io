@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../l10n/l10n.dart';
 import '../design_system/design_system.dart';
 import '../navigation/maneuver.dart';
 import '../navigation/maneuver_icon.dart';
@@ -92,10 +93,10 @@ class ParkNavBanner extends StatelessWidget {
   /// Distance dite par un lecteur d'écran, qui relit le bandeau dès qu'elle
   /// change : par paliers, pas tous les dix mètres.
   static String _spokenDistance(double? meters, String label) {
-    if (meters == null || meters > 2000) return label;
-    if (meters > 1000) return 'à moins de 2\u00A0km';
-    final step = const [50, 100, 200, 500, 1000].firstWhere((s) => meters <= s);
-    return step == 1000 ? 'à moins de 1\u00A0km' : 'à moins de $step\u00A0m';
+    final limit = meters == null ? null : formatDistanceLimit(meters);
+    return limit == null
+        ? label
+        : tr('à moins de {distance}', {'distance': limit});
   }
 
   /// Ce qu'on lit en premier : la voie sur laquelle on s'engage. La flèche
@@ -106,8 +107,12 @@ class ParkNavBanner extends StatelessWidget {
     if (step.kind.isArrival) {
       return switch (step.kind) {
         _ when arrival == null => 'Fin du tour',
-        ManeuverKind.arriveLeft => '$arrival, à\u00A0gauche',
-        ManeuverKind.arriveRight => '$arrival, à\u00A0droite',
+        ManeuverKind.arriveLeft => tr('{place}, à\u00A0gauche', {
+          'place': arrival,
+        }),
+        ManeuverKind.arriveRight => tr('{place}, à\u00A0droite', {
+          'place': arrival,
+        }),
         _ => arrival,
       };
     }
@@ -117,7 +122,10 @@ class ParkNavBanner extends StatelessWidget {
         : step.streetName;
     if (street == null || street.isEmpty) return step.instruction;
     if (step.kind == ManeuverKind.roundabout && step.roundaboutExit != null) {
-      return '${frenchOrdinal(step.roundaboutExit!)} sortie · $street';
+      return tr('{ordinal} sortie · {street}', {
+        'ordinal': grammar.ordinal(step.roundaboutExit!),
+        'street': street,
+      });
     }
     return street;
   }

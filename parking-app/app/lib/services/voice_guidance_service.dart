@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../l10n/l10n.dart';
 import '../navigation/maneuver.dart';
 import '../navigation/turn_lane.dart';
 import 'readable_name.dart';
@@ -21,7 +22,8 @@ class VoiceGuidanceService {
   final SpeechEngine engine;
 
   /// Phrase d'essai : une voix se choisit à l'oreille.
-  static const sample = 'Dans 200 mètres, tournez à droite.';
+  static String get sample =>
+      '${_in(200, _lowerFirst(maneuverWords('turn', 'right')))}.';
 
   /// Paliers d'annonce (mètres) : pré-annonce, approche, imminence.
   static const farThresholdMeters = 400.0;
@@ -159,7 +161,11 @@ class VoiceGuidanceService {
       if (_phrase != null) return;
       if (_stretchDue && meters >= longStretchMeters) {
         _stretchDue = false;
-        return _say('Continuez pendant ${spokenDistance(meters)}.');
+        return _say(
+          tr('Continuez pendant {distance}.', {
+            'distance': grammar.spokenDistance(meters),
+          }),
+        );
       }
       if (departing) return _say('');
       return;
@@ -201,12 +207,16 @@ class VoiceGuidanceService {
     bool isExploration = false,
   }) {
     if (!_announcedZones.add(index)) return Future.value();
-    final rank = total > 1 ? 'Étape ${index + 1} sur $total. ' : '';
-    final name = hasForeignScript(streetName) ? '' : '$streetName. ';
     return _notify(
       _Notice.searchZone,
-      '$rank${name}Roulez doucement et '
-      '${isExploration ? 'lisez bien les panneaux' : 'cherchez une place'}.',
+      [
+        if (total > 1)
+          tr('Étape {rank} sur {total}.', {'rank': index + 1, 'total': total}),
+        if (!hasForeignScript(streetName)) '$streetName.',
+        isExploration
+            ? tr('Roulez doucement et lisez bien les panneaux.')
+            : tr('Roulez doucement et cherchez une place.'),
+      ].join(' '),
     );
   }
 
@@ -219,7 +229,7 @@ class VoiceGuidanceService {
     return _notify(
       _Notice.arrival,
       message == null || hasForeignScript(message)
-          ? 'Vous êtes arrivé.'
+          ? tr('Vous êtes arrivé.')
           : message,
     );
   }
@@ -227,11 +237,11 @@ class VoiceGuidanceService {
   Future<void> announceRerouting() async {
     _waiting.clear();
     _arrivalAnnounced = false;
-    if (!_muted) return _say('Recalcul de l’itinéraire.');
+    if (!_muted) return _say(tr('Recalcul de l’itinéraire.'));
   }
 
   Future<void> announceGpsLost() =>
-      _notify(_Notice.gpsLost, 'Signal GPS perdu. Recherche en cours.');
+      _notify(_Notice.gpsLost, tr('Signal GPS perdu. Recherche en cours.'));
 
   Future<void> stop() {
     _waiting.clear();
@@ -259,7 +269,7 @@ class VoiceGuidanceService {
 
   Future<void> _say(String text, {RouteStep? step}) async {
     final sentence = [
-      if (_departing) 'Le guidage démarre.',
+      if (_departing) tr('Le guidage démarre.'),
       if (text.isNotEmpty) text,
     ].join(' ');
     _departing = false;
@@ -275,19 +285,6 @@ class VoiceGuidanceService {
     if (_phrase != phrase) return;
     _phrase = null;
     return _sayWaiting();
-  }
-
-  /// Distance telle qu'on la prononce : « 400 mètres », « 1,2 kilomètre ».
-  static String spokenDistance(double meters) {
-    if (meters >= 950) {
-      final km = (meters / 100).round() / 10;
-      final whole = km == km.roundToDouble();
-      final label = whole
-          ? km.round().toString()
-          : km.toStringAsFixed(1).replaceAll('.', ',');
-      return '$label kilomètre${km >= 2 ? 's' : ''}';
-    }
-    return '${_roundDistance(meters)} mètres';
   }
 
   _Stage? _stageAt(double meters, double speed) {
@@ -339,42 +336,40 @@ class VoiceGuidanceService {
             !nextStep.leavesRoundabout &&
             step.distanceMeters > 0 &&
             step.distanceMeters <= chainThresholdMeters
-        ? ', puis ${_lowerFirst(_withoutStreet(nextStep))}'
+        ? tr(', puis {maneuver}', {'maneuver': _lowerFirst(nextStep.brief)})
         : '';
     // « 道玄坂 » : la voix se tairait ou l'épellerait. La manœuvre suffit, le
     // nom reste à l'écran, comme sur la plaque.
     final instruction = hasForeignScript(step.instruction)
-        ? _withoutStreet(step)
+        ? step.brief
         : step.instruction;
     final endsTour = _isTour && step.kind.isArrival;
     if (stage == _Stage.now) {
-      return endsTour ? 'Fin du tour.' : '$instruction$chained';
+      return endsTour ? tr('Fin du tour.') : '$instruction$chained';
     }
     final coming = endsTour
-        ? 'fin du tour'
-        : step.kind.isArrival
-        ? instruction.replaceFirst(
-            'Vous êtes arrivé',
-            'vous arrivez à destination',
-          )
-        : _lowerFirst(instruction);
-    return 'Dans ${spokenDistance(meters)}, $coming$chained';
+        ? tr('fin du tour')
+        : switch (step.kind) {
+            ManeuverKind.arrive => tr('vous arrivez à destination'),
+            ManeuverKind.arriveLeft => tr(
+              'vous arrivez à destination, sur votre gauche',
+            ),
+            ManeuverKind.arriveRight => tr(
+              'vous arrivez à destination, sur votre droite',
+            ),
+            _ => _lowerFirst(instruction),
+          };
+    return '${_in(meters, coming)}$chained';
   }
 
-  /// Version courte d'une instruction pour un enchaînement : sans le nom de
-  /// voie ni la direction, qui alourdissent une phrase déjà longue.
-  String _withoutStreet(RouteStep step) =>
-      step.instruction.split(_afterManeuver).first;
+  /// « Dans 400 mètres, tournez à droite ».
+  static String _in(double meters, String maneuver) =>
+      tr('Dans {distance}, {maneuver}', {
+        'distance': grammar.spokenDistance(meters, isAfterIn: true),
+        'maneuver': maneuver,
+      });
 
-  static final _afterManeuver = RegExp(' sur (?!votre)|, direction ');
-
-  static int _roundDistance(double meters) {
-    if (meters >= 300) return (meters / 100).round() * 100;
-    if (meters >= 100) return (meters / 50).round() * 50;
-    return (meters / 10).round() * 10;
-  }
-
-  String _lowerFirst(String text) =>
+  static String _lowerFirst(String text) =>
       text.isEmpty ? text : text[0].toLowerCase() + text.substring(1);
 }
 

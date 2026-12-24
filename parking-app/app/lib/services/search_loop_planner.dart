@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:latlong2/latlong.dart';
 
+import '../l10n/l10n.dart';
 import '../models/driving_times.dart';
 import '../models/street_segment.dart';
 import 'street_portions.dart';
@@ -13,15 +14,24 @@ import 'walking.dart';
 /// (invérifiable pour l'utilisateur), il parle en temps de recherche estimé,
 /// la seule unité qu'un conducteur peut confronter à son vécu.
 enum SearchDifficulty {
-  easy('Facile', 'Moins de 5\u00A0min'),
-  moderate('Moyen', '5 à 10\u00A0min'),
-  hard('Difficile', '10 à 20\u00A0min'),
-  veryHard('Très difficile', 'Plus de 20\u00A0min');
+  easy,
+  moderate,
+  hard,
+  veryHard;
 
-  const SearchDifficulty(this.label, this.expectedTimeLabel);
+  String get label => switch (this) {
+    easy => tr('Facile'),
+    moderate => tr('Moyen'),
+    hard => tr('Difficile'),
+    veryHard => tr('Très difficile'),
+  };
 
-  final String label;
-  final String expectedTimeLabel;
+  String get expectedTimeLabel => switch (this) {
+    easy => tr('Moins de 5\u00A0min'),
+    moderate => tr('5 à 10\u00A0min'),
+    hard => tr('10 à 20\u00A0min'),
+    veryHard => tr('Plus de 20\u00A0min'),
+  };
 
   static SearchDifficulty fromMinutes(double minutes) {
     if (minutes < 5) return easy;

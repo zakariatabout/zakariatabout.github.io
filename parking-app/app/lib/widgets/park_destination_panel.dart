@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../l10n/l10n.dart';
 import '../controllers/destination_view.dart';
 import '../controllers/parking_map_controller.dart';
 import '../controllers/street_options.dart';
@@ -7,7 +8,6 @@ import '../design_system/design_system.dart';
 import '../models/city_insights.dart';
 import '../services/garage_summary.dart';
 import '../services/paris_time.dart';
-import '../services/relative_hour.dart';
 import 'park_insights.dart';
 import 'park_lens_bar.dart';
 import 'park_motion.dart';
@@ -226,8 +226,7 @@ class _ParkDestinationPanelState extends State<ParkDestinationPanel> {
     final arrival = _state.plannedArrival;
     if (arrival == null) return 'Maintenant';
     final today = _state.place?.localTime(widget.now);
-    if (today == null) return 'À ${arrival.hour}\u00A0h';
-    final label = formatRelativeHour(arrival, today, sameDayPrefix: 'à ');
+    final label = grammar.at(arrival, today ?? arrival);
     return '${label.substring(0, 1).toUpperCase()}${label.substring(1)}';
   }
 
@@ -315,8 +314,11 @@ class _ParkDestinationPanelState extends State<ParkDestinationPanel> {
       ..sort();
     if (years.isEmpty) return '';
     return years.first == years.last
-        ? ' en ${years.first}'
-        : ' entre ${years.first} et ${years.last}';
+        ? tr(' en {year}', {'year': years.first})
+        : tr(' entre {first} et {last}', {
+            'first': years.first,
+            'last': years.last,
+          });
   }
 
   /// Quand la rue n'aide pas : le parking le plus utile, à un toucher.

@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:parking_app/design_system/design_system.dart';
+import 'package:parking_app/l10n/l10n.dart';
 import 'package:parking_app/models/city_insights.dart';
-import 'package:parking_app/services/relative_hour.dart';
 import 'package:parking_app/widgets/park_insights.dart';
 
 const _destination = LatLng(48.8566, 2.3522);
@@ -37,27 +37,20 @@ void main() {
     });
 
     test('distances de marche', () {
-      expect(formatWalkDistance(84), '80\u00A0m');
-      expect(formatWalkDistance(1240), '1,2\u00A0km');
+      expect(formatDistance(84), '80\u00A0m');
+      expect(formatDistance(1240), '1,2\u00A0km');
     });
 
     test('heures relatives', () {
       final now = DateTime(2026, 11, 13, 15, 5); // vendredi
-      expect(formatRelativeHour(DateTime(2026, 11, 13, 20), now), '20\u00A0h');
+      expect(grammar.moment(DateTime(2026, 11, 13, 20), now), '20\u00A0h');
       expect(
-        formatRelativeHour(
-          DateTime(2026, 11, 13, 20),
-          now,
-          sameDayPrefix: 'aujourd’hui ',
-        ),
+        grammar.moment(DateTime(2026, 11, 13, 20), now, saysToday: true),
         'aujourd’hui 20\u00A0h',
       );
+      expect(grammar.moment(DateTime(2026, 11, 14, 9), now), 'demain 9\u00A0h');
       expect(
-        formatRelativeHour(DateTime(2026, 11, 14, 9), now),
-        'demain 9\u00A0h',
-      );
-      expect(
-        formatRelativeHour(DateTime(2026, 11, 16, 7, 30), now),
+        grammar.moment(DateTime(2026, 11, 16, 7, 30), now),
         'lundi 7\u00A0h\u00A030',
       );
     });
@@ -362,9 +355,7 @@ void main() {
         now: DateTime(2026, 11, 15, 11),
       );
       expect(
-        find.text(
-          'Gratuit en ce moment. Payant à partir de demain\u00A09\u00A0h.',
-        ),
+        find.text('Gratuit en ce moment. Payant dès demain\u00A09\u00A0h.'),
         findsOneWidget,
       );
       expect(find.text('gratuit'), findsNWidgets(5));

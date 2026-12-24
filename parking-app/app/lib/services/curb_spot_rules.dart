@@ -30,6 +30,7 @@
 
 import 'package:flutter/foundation.dart';
 
+import '../l10n/l10n.dart';
 import '../models/parking_spot.dart';
 import '../models/city_insights.dart';
 import 'charge_label.dart';
@@ -38,7 +39,6 @@ import 'garage_summary.dart' show formatEuros;
 import 'paris_parking_rules.dart';
 import 'paris_time.dart';
 import 'place_context.dart';
-import 'relative_hour.dart';
 
 /// Nature d'un emplacement, lue dans `regpri` / `regpar`.
 enum CurbSpotKind {
@@ -306,7 +306,7 @@ CurbSpotStatus curbSpotStatus(
       );
     }
     final change = ParisStreetParkingRules.nextChange(paris);
-    final until = formatRelativeHour(change, today);
+    final until = grammar.until(change, today);
     final isPaid = ParisStreetParkingRules.isPaidAt(paris);
     final rate = tariffOfSpot(spot, tariffs)
         ?.hourlyRates(
@@ -318,13 +318,16 @@ CurbSpotStatus curbSpotStatus(
     return isPaid
         ? CurbSpotStatus(
             access: CurbSpotAccess.paid,
-            headline: ['Payant jusqu’à $until', ?price].join(' · '),
+            headline: [
+              tr('Payant {until}', {'until': until}),
+              ?price,
+            ].join(' · '),
             detail: 'Ensuite, gratuit. 6 heures au plus pour un visiteur.',
             hourlyRate: rate,
           )
         : CurbSpotStatus(
             access: CurbSpotAccess.free,
-            headline: 'Gratuit jusqu’à $until',
+            headline: tr('Gratuit {until}', {'until': until}),
             detail: price == null
                 ? 'Ensuite, payant.'
                 : 'Ensuite, payant\u00A0: $price.',
@@ -352,20 +355,24 @@ CurbSpotStatus curbSpotStatus(
             );
     case CurbSpotKind.deliveryShared:
       final change = _sharedDeliveryNextChange(paris);
-      const rule =
-          'Zone de livraison partagée\u00A0: stationnement autorisé de 20\u00A0h à '
-          '7\u00A0h, le dimanche et les jours fériés.';
+      final until = grammar.until(change, today);
+      final rule = tr(
+        'Zone de livraison partagée\u00A0: stationnement autorisé de {from} à '
+        '{to}, le dimanche et les jours fériés.',
+        {
+          'from': grammar.openingHour(20 * 60),
+          'to': grammar.openingHour(7 * 60),
+        },
+      );
       return sharedDeliveryOpenAt(paris)
           ? CurbSpotStatus(
               access: CurbSpotAccess.free,
-              headline:
-                  'Ouverte à tous jusqu’à ${formatRelativeHour(change, today)}',
+              headline: tr('Ouverte à tous {until}', {'until': until}),
               detail: rule,
             )
           : CurbSpotStatus(
               access: CurbSpotAccess.reserved,
-              headline:
-                  'Livraisons jusqu’à ${formatRelativeHour(change, today)}',
+              headline: tr('Livraisons {until}', {'until': until}),
               detail: rule,
             );
     case CurbSpotKind.deliveryOnly:
@@ -476,8 +483,8 @@ CurbSpotStatus _ruledStatus(
   final wall = curbSpotLocalTime(spot, at);
   final today = curbSpotLocalTime(spot, readAt);
   final answer = rules.at(wall);
-  final until = today == null ? null : answer.until;
-  final end = until == null ? null : formatRelativeHour(until, today!);
+  final change = today == null ? null : answer.until;
+  final until = change == null ? null : grammar.until(change, today!);
   // Une condition illisible, ou une heure inconnue : la règle de base est
   // donnée, sans faire croire qu'elle vaut en ce moment.
   final isTimely = answer.isCertain;
@@ -491,48 +498,56 @@ CurbSpotStatus _ruledStatus(
       CurbSpotAccess.free,
       !isTimely
           ? 'Gratuit, sauf horaires affichés'
-          : end == null
+          : until == null
           ? 'Gratuit'
-          : 'Gratuit jusqu’à $end',
+          : tr('Gratuit {until}', {'until': until}),
     ),
     CurbPermission.paid => (
       CurbSpotAccess.paid,
       [
-        !isTimely || end == null ? 'Payant' : 'Payant jusqu’à $end',
+        !isTimely || until == null
+            ? 'Payant'
+            : tr('Payant {until}', {'until': until}),
         ?price,
       ].join(' · '),
     ),
     CurbPermission.allowed => (
       CurbSpotAccess.allowed,
-      !isTimely || end == null
+      !isTimely || until == null
           ? 'Autorisé · prix non précisé'
-          : 'Autorisé jusqu’à $end · prix non précisé',
+          : tr('Autorisé {until} · prix non précisé', {'until': until}),
     ),
     CurbPermission.chargingOnly => (
       CurbSpotAccess.conditional,
-      end == null ? 'Réservé à la recharge' : 'Recharge jusqu’à $end',
+      until == null
+          ? 'Réservé à la recharge'
+          : tr('Recharge {until}', {'until': until}),
     ),
     CurbPermission.loadingOnly => (
       CurbSpotAccess.reserved,
-      end == null ? 'Livraisons uniquement' : 'Livraisons jusqu’à $end',
+      until == null
+          ? 'Livraisons uniquement'
+          : tr('Livraisons {until}', {'until': until}),
     ),
     CurbPermission.forbidden => (
       CurbSpotAccess.forbidden,
-      end == null
+      until == null
           ? 'Stationnement interdit'
-          : 'Stationnement interdit jusqu’à $end',
+          : tr('Stationnement interdit {until}', {'until': until}),
     ),
     CurbPermission.reserved => (
       CurbSpotAccess.reserved,
       [
-        'Réservé\u00A0: ${answer.reservedFor ?? 'usage particulier'}',
-        ?(end == null ? null : 'jusqu’à $end'),
+        tr('Réservé\u00A0: {who}', {
+          'who': answer.reservedFor ?? tr('usage particulier'),
+        }),
+        ?until,
       ].join(' '),
     ),
   };
 
   final next = switch (answer.next) {
-    _ when end == null => null,
+    _ when until == null => null,
     CurbPermission.free => 'Ensuite, gratuit.',
     CurbPermission.paid => 'Ensuite, payant.',
     CurbPermission.allowed => 'Ensuite, autorisé.',
@@ -544,7 +559,8 @@ CurbSpotStatus _ruledStatus(
   };
   final details = [
     ?next,
-    if (access.isOpen && answer.maxStay != null) '${answer.maxStay} au plus.',
+    if (access.isOpen && answer.maxStay != null)
+      tr('{stay} au plus.', {'stay': answer.maxStay}),
     if (!isTimely)
       wall == null
           ? 'Heure locale inconnue\u00A0: les horaires sont à lire sur place.'

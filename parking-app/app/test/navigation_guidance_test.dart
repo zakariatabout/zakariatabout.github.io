@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:parking_app/l10n/l10n.dart';
 import 'package:parking_app/navigation/maneuver.dart';
 import 'package:parking_app/navigation/maneuver_icon.dart';
 import 'package:parking_app/navigation/nav_pose_animator.dart';
@@ -29,12 +30,14 @@ RouteProgressSnapshot _snapshot(double toManeuver, {int stepIndex = 0}) =>
 
 RouteStep _step(
   String instruction, {
+  String? brief,
   String maneuver = 'turn:right',
   double distance = 200,
   String? street,
   int? exit,
 }) => RouteStep(
   instruction: instruction,
+  brief: brief,
   maneuver: maneuver,
   location: const LatLng(48.8566, 2.3522),
   durationSeconds: 30,
@@ -88,6 +91,7 @@ void main() {
       );
       final second = _step(
         'Tournez à gauche sur Rue Saint-Maur',
+        brief: 'Tournez à gauche',
         maneuver: 'turn:left',
       );
 
@@ -146,10 +150,10 @@ void main() {
     });
 
     test('prononce les distances comme on les lit', () {
-      expect(VoiceGuidanceService.spokenDistance(400), '400 mètres');
-      expect(VoiceGuidanceService.spokenDistance(1000), '1 kilomètre');
-      expect(VoiceGuidanceService.spokenDistance(1240), '1,2 kilomètre');
-      expect(VoiceGuidanceService.spokenDistance(2600), '2,6 kilomètres');
+      expect(grammar.spokenDistance(400), '400 mètres');
+      expect(grammar.spokenDistance(1000), '1 kilomètre');
+      expect(grammar.spokenDistance(1240), '1,2 kilomètre');
+      expect(grammar.spokenDistance(2600), '2,6 kilomètres');
     });
   });
 

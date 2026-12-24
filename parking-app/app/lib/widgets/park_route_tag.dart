@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../l10n/l10n.dart';
 import '../design_system/design_system.dart';
 import '../navigation/route_options.dart';
 
@@ -8,23 +9,25 @@ String extraTimeLabel(double seconds) {
   final minutes = (seconds / 60).round();
   if (minutes == 0) return 'Même durée';
   final sign = minutes < 0 ? '−' : '+';
-  final total = minutes.abs();
-  if (total < 60) return '$sign$total\u00A0min';
-  final rest = total % 60;
-  return '$sign${total ~/ 60}\u00A0h${rest == 0 ? '' : ' ${'$rest'.padLeft(2, '0')}'}';
+  return '$sign${grammar.duration(minutes.abs())}';
 }
 
 String _spokenExtra(double seconds) {
   final minutes = (seconds / 60).round();
-  if (minutes == 0) return 'aussi long';
+  if (minutes == 0) return tr('Autre itinéraire, aussi long');
   final total = minutes.abs();
   final hours = total ~/ 60;
   final rest = total % 60;
   final duration = [
-    if (hours > 0) '$hours heure${hours > 1 ? 's' : ''}',
-    if (rest > 0) '$rest minute${rest > 1 ? 's' : ''}',
+    if (hours > 0) trCount(hours, '{count} heure', '{count} heures'),
+    if (rest > 0) trCount(rest, '{count} minute', '{count} minutes'),
   ].join(' ');
-  return '$duration de ${minutes < 0 ? 'moins' : 'plus'}';
+  return tr(
+    minutes < 0
+        ? 'Autre itinéraire, {duration} de moins'
+        : 'Autre itinéraire, {duration} de plus',
+    {'duration': duration},
+  );
 }
 
 /// Étiquette d'un autre itinéraire, posée dessus : la toucher le choisit.
@@ -51,10 +54,7 @@ class ParkRouteTag extends StatelessWidget {
     return Semantics(
       container: true,
       button: true,
-      label: [
-        'Autre itinéraire, ${_spokenExtra(option.extraSeconds)}',
-        ?toll,
-      ].join(', '),
+      label: [_spokenExtra(option.extraSeconds), ?toll].join(', '),
       hint: 'Toucher pour le prendre',
       onTap: onTap,
       excludeSemantics: true,

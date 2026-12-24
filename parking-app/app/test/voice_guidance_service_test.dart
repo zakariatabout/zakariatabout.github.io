@@ -19,11 +19,13 @@ RouteProgressSnapshot snapshot(double toManeuver) => RouteProgressSnapshot(
 
 RouteStep step(
   String instruction, {
+  String? brief,
   String maneuver = 'turn:right',
   double distance = 200,
   List<TurnLane> lanes = const [],
 }) => RouteStep(
   instruction: instruction,
+  brief: brief,
   maneuver: maneuver,
   location: const LatLng(48.8566, 2.3522),
   durationSeconds: 30,
@@ -337,12 +339,15 @@ void main() {
     await voice.onProgress(
       snapshot(20),
       step('Tournez à droite sur Rue A', distance: 60),
-      nextStep: step('Prenez la bretelle à droite, direction Lille'),
+      nextStep: step(
+        'Prenez la bretelle à droite, direction Lille',
+        brief: 'Prenez la bretelle à droite',
+      ),
     );
     await voice.onProgress(
       snapshot(20),
       step('Tournez à gauche', distance: 60),
-      nextStep: step('Serrez à gauche sur Rue B'),
+      nextStep: step('Serrez à gauche sur Rue B', brief: 'Serrez à gauche'),
     );
     expect(engine.spoken, [
       'Tournez à droite sur Rue A, puis prenez la bretelle à droite',
@@ -462,7 +467,10 @@ void main() {
   });
 
   test('une écriture que la voix ne lit pas n’est pas prononcée', () async {
-    await voice.onProgress(snapshot(100), step('Tournez à droite sur 道玄坂'));
+    await voice.onProgress(
+      snapshot(100),
+      step('Tournez à droite sur 道玄坂', brief: 'Tournez à droite'),
+    );
     await voice.announceSearchZone('道玄坂', index: 0, total: 3);
     await voice.announceSearchZone('Center Gai', index: 1, total: 3);
     await voice.announceArrival('Vous êtes arrivé : 道玄坂駐車場.');

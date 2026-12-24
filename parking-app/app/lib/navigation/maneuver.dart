@@ -1,3 +1,5 @@
+import '../l10n/l10n.dart';
+
 /// Vocabulaire de manœuvres de ParkRadar, dérivé des types OSRM.
 ///
 /// Le HUD (flèche dessinée), la voix et les tests partagent cette seule
@@ -90,27 +92,97 @@ ManeuverKind maneuverKindOf(String? maneuver) {
   };
 }
 
-/// « 1re », « 2e », « 3e »… pour les sorties de rond-point.
-String frenchOrdinal(int rank) => rank == 1 ? '1re' : '${rank}e';
-
-/// Variante prononçable de [frenchOrdinal] pour la synthèse vocale.
-String frenchSpokenOrdinal(int rank) => switch (rank) {
-  1 => 'première',
-  2 => 'deuxième',
-  3 => 'troisième',
-  4 => 'quatrième',
-  5 => 'cinquième',
-  6 => 'sixième',
-  7 => 'septième',
-  8 => 'huitième',
-  _ => '$rankᵉ',
-};
-
-/// Formulation courte d'une manœuvre OSRM, en français.
+/// Une manœuvre OSRM en quelques mots, sans la voie ni la direction.
 ///
-/// [street] est la voie sur laquelle on s'engage, telle qu'elle suit « sur » ;
-/// [exit] le rang de sortie d'un rond-point lorsqu'OSRM le fournit. [exitNumber]
-/// et [toward] sont le numéro et la première direction du panneau.
+/// [exit] est le rang de sortie d'un rond-point, lorsqu'OSRM le fournit ;
+/// [exitNumber] le numéro écrit sur le panneau.
+String maneuverWords(
+  String type,
+  String? modifier, {
+  int? exit,
+  String? exitNumber,
+}) {
+  final isLeft = switch (modifier) {
+    'left' || 'sharp left' || 'slight left' => true,
+    'right' || 'sharp right' || 'slight right' => false,
+    _ => null,
+  };
+
+  switch (type) {
+    case 'depart':
+      return tr('Démarrez');
+    case 'arrive':
+      return switch (isLeft) {
+        null => tr('Vous êtes arrivé'),
+        true => tr('Vous êtes arrivé, sur votre gauche'),
+        false => tr('Vous êtes arrivé, sur votre droite'),
+      };
+    case 'roundabout' || 'rotary':
+      return exit == null || exit < 1
+          ? tr('Prenez le rond-point')
+          : tr('Au rond-point, prenez la {ordinal} sortie', {
+              'ordinal': grammar.ordinal(exit),
+            });
+    case 'exit roundabout' || 'exit rotary':
+      return tr('Sortez du rond-point');
+  }
+  if (modifier == 'uturn') return tr('Faites demi-tour');
+
+  switch (type) {
+    case 'merge':
+      return switch (isLeft) {
+        null => tr('Insérez-vous'),
+        true => tr('Insérez-vous à gauche'),
+        false => tr('Insérez-vous à droite'),
+      };
+    case 'fork':
+      return switch (isLeft) {
+        null => tr('Continuez tout droit'),
+        true => tr('Restez à gauche'),
+        false => tr('Restez à droite'),
+      };
+    case 'on ramp':
+      return switch (isLeft) {
+        null => tr('Prenez la bretelle'),
+        true => tr('Prenez la bretelle à gauche'),
+        false => tr('Prenez la bretelle à droite'),
+      };
+    case 'off ramp':
+      if (exitNumber == null) {
+        return switch (isLeft) {
+          null => tr('Prenez la sortie'),
+          true => tr('Prenez la sortie à gauche'),
+          false => tr('Prenez la sortie à droite'),
+        };
+      }
+      final values = {'number': exitNumber};
+      return switch (isLeft) {
+        null => tr('Prenez la sortie {number}', values),
+        true => tr('Prenez la sortie {number} à gauche', values),
+        false => tr('Prenez la sortie {number} à droite', values),
+      };
+    case 'end of road':
+      return switch (isLeft) {
+        null => tr('Au bout de la rue, continuez'),
+        true => tr('Au bout de la rue, tournez à gauche'),
+        false => tr('Au bout de la rue, tournez à droite'),
+      };
+  }
+
+  return switch (modifier) {
+    'slight left' => tr('Serrez à gauche'),
+    'slight right' => tr('Serrez à droite'),
+    'sharp left' when type != 'continue' => tr('Tournez franchement à gauche'),
+    'sharp right' when type != 'continue' => tr('Tournez franchement à droite'),
+    'left' || 'sharp left' => tr('Tournez à gauche'),
+    'right' || 'sharp right' => tr('Tournez à droite'),
+    'straight' when type != 'continue' => tr('Continuez tout droit'),
+    _ => tr('Continuez'),
+  };
+}
+
+/// La même, avec la voie sur laquelle on s'engage, [street], telle qu'elle suit
+/// « sur », ou la première direction du panneau, [toward].
 String maneuverInstruction(
   String type,
   String? modifier,
@@ -119,65 +191,23 @@ String maneuverInstruction(
   String? exitNumber,
   String? toward,
 }) {
-  final direction = toward == null ? '' : ', direction $toward';
-  final road = street == null || street.isEmpty ? direction : ' sur $street';
+  final words = maneuverWords(
+    type,
+    modifier,
+    exit: exit,
+    exitNumber: exitNumber,
+  );
+  if (type == 'arrive') return words;
+  final direction = toward == null ? '' : grammar.toward(toward);
   // Au bord d'une voie rapide, c'est le panneau qu'on lit, pas une plaque.
-  final signed = direction.isEmpty ? road : direction;
-  final side = switch (modifier) {
-    'left' || 'sharp left' || 'slight left' => 'gauche',
-    'right' || 'sharp right' || 'slight right' => 'droite',
-    _ => null,
-  };
-
-  switch (type) {
-    case 'depart':
-      return 'Démarrez$road';
-    case 'arrive':
-      return side == null
-          ? 'Vous êtes arrivé'
-          : 'Vous êtes arrivé, sur votre $side';
-    case 'roundabout' || 'rotary':
-      return exit == null || exit < 1
-          ? 'Prenez le rond-point$road'
-          : 'Au rond-point, prenez la ${frenchOrdinal(exit)} sortie$road';
-    case 'exit roundabout' || 'exit rotary':
-      return 'Sortez du rond-point$road';
+  final isSigned = type == 'on ramp' || type == 'off ramp';
+  if (street == null || street.isEmpty || isSigned && direction.isNotEmpty) {
+    return '$words$direction';
   }
-  if (modifier == 'uturn') return 'Faites demi-tour$road';
-
-  switch (type) {
-    case 'merge':
-      return side == null ? 'Insérez-vous$road' : 'Insérez-vous à $side$road';
-    case 'fork':
-      return side == null ? 'Continuez tout droit$road' : 'Restez à $side$road';
-    case 'on ramp':
-      return side == null
-          ? 'Prenez la bretelle$signed'
-          : 'Prenez la bretelle à $side$signed';
-    case 'off ramp':
-      final number = exitNumber == null ? '' : ' $exitNumber';
-      return side == null
-          ? 'Prenez la sortie$number$signed'
-          : 'Prenez la sortie$number à $side$signed';
-    case 'end of road':
-      return side == null
-          ? 'Au bout de la rue, continuez$road'
-          : 'Au bout de la rue, tournez à $side$road';
-    case 'continue':
-      if (modifier == 'slight left' || modifier == 'slight right') {
-        return 'Serrez à $side$road';
-      }
-      if (side != null && modifier != null && !modifier.startsWith('slight')) {
-        return 'Tournez à $side$road';
-      }
-      return 'Continuez$road';
-  }
-
-  return switch (modifier) {
-    'slight left' || 'slight right' => 'Serrez à $side$road',
-    'sharp left' || 'sharp right' => 'Tournez franchement à $side$road',
-    'left' || 'right' => 'Tournez à $side$road',
-    'straight' => 'Continuez tout droit$road',
-    _ => 'Continuez$road',
-  };
+  final staysAhead =
+      type == 'depart' ||
+      !type.contains('roundabout') &&
+          !type.contains('rotary') &&
+          const {null, 'straight', 'uturn'}.contains(modifier);
+  return words + (staysAhead ? grammar.along(street) : grammar.onto(street));
 }

@@ -121,7 +121,8 @@ void main() {
   test('durée maximale traduite, ou laissée telle quelle', () {
     expect(CurbRules.maxStayLabel('2 hours'), '2\u00A0h');
     expect(CurbRules.maxStayLabel('30 minutes'), '30\u00A0min');
-    expect(CurbRules.maxStayLabel('1.5 h'), '1,5\u00A0h');
+    expect(CurbRules.maxStayLabel('1.5 h'), '1\u00A0h\u00A030');
+    expect(CurbRules.maxStayLabel('1.5 days'), '36\u00A0h');
     expect(CurbRules.maxStayLabel('1 day'), '1\u00A0jour');
     expect(CurbRules.maxStayLabel('unlimited'), isNull);
     expect(CurbRules.maxStayLabel('load-unload'), 'load-unload');

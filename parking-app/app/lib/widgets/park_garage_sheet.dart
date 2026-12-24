@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../l10n/l10n.dart';
 import '../design_system/design_system.dart';
 import '../models/city_insights.dart';
 import '../services/garage_summary.dart';
@@ -256,7 +257,7 @@ class ParkGarageSheet extends StatelessWidget {
     List<(String, String)> tiers({required bool moto}) => [
       for (final rate in _usefulRates(garage.rates(moto: moto)))
         (
-          _durationLabel(rate.duration),
+          grammar.duration(rate.duration.inMinutes),
           rate.price == 0 ? 'gratuit' : formatEuros(rate.price),
         ),
     ];
@@ -310,8 +311,7 @@ class ParkGarageSheet extends StatelessWidget {
         (
           Icons.height,
           // Espace insécable : l'unité ne passe jamais seule à la ligne.
-          'Hauteur maximale '
-              '${(height / 100).toStringAsFixed(2).replaceAll('.', ',')}\u00A0m',
+          tr('Hauteur maximale {height}', {'height': formatHeight(height)}),
         ),
       if (spaces.isNotEmpty) (Icons.directions_car_outlined, spaces),
       if (summary.kindLabel case final kind?)
@@ -336,11 +336,13 @@ class ParkGarageSheet extends StatelessWidget {
       if (garage.ratesDate case final date?
           when rates.isNotEmpty && !garage.isSubscribersOnly)
         'Tarifs au ${_date(date)}',
-      'Source\u00A0: ${switch (garage.source) {
-        GarageSource.parisData => 'Ville de Paris',
-        GarageSource.openStreetMap => 'OpenStreetMap',
-        GarageSource.liveFeed => garage.live?.provider ?? 'exploitant',
-      }}',
+      tr('Source\u00A0: {name}', {
+        'name': switch (garage.source) {
+          GarageSource.parisData => tr('Ville de Paris'),
+          GarageSource.openStreetMap => 'OpenStreetMap',
+          GarageSource.liveFeed => garage.live?.provider ?? tr('exploitant'),
+        },
+      }),
     ].join(' · ');
   }
 
@@ -362,18 +364,8 @@ class ParkGarageSheet extends StatelessWidget {
     Duration(hours: 24),
   ];
 
-  /// « 30 min », « 1 h », « 1 h 30 ».
-  static String _durationLabel(Duration duration) {
-    final hours = duration.inHours;
-    final minutes = duration.inMinutes % 60;
-    if (hours == 0) return '$minutes\u00A0min';
-    return minutes == 0
-        ? '$hours\u00A0h'
-        : '$hours\u00A0h\u00A0${minutes.toString().padLeft(2, '0')}';
-  }
-
   static String _spaces(int count, String? kind) =>
-      ['$count place${count > 1 ? 's' : ''}', ?kind].join(' ');
+      [trCount(count, '{count} place', '{count} places'), ?kind].join(' ');
 
   static String _capitalized(String text) =>
       text.isEmpty ? text : text[0].toUpperCase() + text.substring(1);

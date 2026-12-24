@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../l10n/l10n.dart';
 import '../controllers/street_options.dart';
 import '../design_system/design_system.dart';
 import '../models/city_insights.dart';
@@ -12,7 +13,7 @@ import 'park_motion.dart';
 /// « 140 m · 3 min à pied » : la distance est mesurée à vol d'oiseau, la
 /// durée estimée sur un trajet réel.
 String walkLabel(double meters) =>
-    '${formatWalkDistance(meters)} · ${walkMinutes(meters)}\u00A0min à pied';
+    '${formatDistance(meters)} · ${walkMinutes(meters)}\u00A0min à pied';
 
 /// Flèche en fin de ligne : partir tout de suite, sans ouvrir la fiche.
 class ParkGoButton extends StatelessWidget {
@@ -388,11 +389,24 @@ class ParkChargingRow extends StatelessWidget {
     final total = station.totalPoints;
     final free = station.availablePoints;
     final primary = station.hasLiveStatus
-        ? '$free libre${free > 1 ? 's' : ''} sur $total'
-              '${station.unavailablePoints > 0 ? ' · ${station.unavailablePoints} hors service' : ''}'
+        ? [
+            trCount(
+              free,
+              '{count} libre sur {total}',
+              '{count} libres sur {total}',
+              {'total': total},
+            ),
+            if (station.unavailablePoints > 0)
+              tr('{count} hors service', {'count': station.unavailablePoints}),
+          ].join(' · ')
         : [
             ?station.operatorName,
-            if (total > 0) '$total point${total > 1 ? 's' : ''} de charge',
+            if (total > 0)
+              trCount(
+                total,
+                '{count} point de charge',
+                '{count} points de charge',
+              ),
             if (station.maxPowerKw case final power?) '${_kilowatts(power)} kW',
           ].join(' · ');
     final secondary = [

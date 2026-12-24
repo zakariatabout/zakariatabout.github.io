@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:parking_app/l10n/l10n.dart';
 import 'package:parking_app/navigation/road_sign.dart';
 import 'package:parking_app/services/routing_service.dart';
 import 'package:parking_app/widgets/park_nav_banner.dart';
@@ -37,8 +38,8 @@ void main() {
   test('une route sans nom se dit par son numéro', () {
     expect(RoadSign.numberOf('A 86;E 50'), 'A 86');
     expect(RoadSign.numberOf('Sentier'), isNull);
-    expect(roadWithArticle('A 86'), 'l’A 86');
-    expect(roadWithArticle('D 940'), 'la D 940');
+    expect(grammar.road('A 86'), 'l’A 86');
+    expect(grammar.road('D 940'), 'la D 940');
   });
 
   test('de vraies bretelles, de Paris vers Roissy', () async {

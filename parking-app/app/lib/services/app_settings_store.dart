@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../l10n/l10n.dart';
 import '../models/city_insights.dart';
 import 'parking_eligibility_service.dart';
 import 'speech_voice.dart';
@@ -10,16 +11,21 @@ import 'speech_voice.dart';
 /// Type de véhicule choisi par l'utilisateur. Il détermine le tarif affiché
 /// et les emplacements jugés compatibles.
 enum VehicleProfile {
-  car('Voiture', 'Voiture'),
-  motorbike('Deux-roues motorisé', 'Moto, scooter'),
-  heavy('Véhicule lourd', 'Véhicule lourd');
+  car,
+  motorbike,
+  heavy;
 
-  const VehicleProfile(this.label, this.shortLabel);
-
-  final String label;
+  String get label => switch (this) {
+    car => tr('Voiture'),
+    motorbike => tr('Deux-roues motorisé'),
+    heavy => tr('Véhicule lourd'),
+  };
 
   /// Le même, pour une petite case.
-  final String shortLabel;
+  String get shortLabel => switch (this) {
+    motorbike => tr('Moto, scooter'),
+    _ => label,
+  };
 
   /// Grille tarifaire correspondante dans le jeu « zones tarifaires ».
   TariffVehicle get tariffVehicle => switch (this) {

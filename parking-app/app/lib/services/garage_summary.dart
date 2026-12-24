@@ -1,18 +1,13 @@
 import 'package:latlong2/latlong.dart';
 
+import '../l10n/l10n.dart';
 import '../models/city_insights.dart';
 import 'charge_label.dart';
 import 'street_names.dart';
 import 'walking.dart';
 
-/// « 6 € », « 4,40 € » : montant à la française, sans décimales inutiles.
-String formatEuros(double amount) {
-  final rounded = (amount * 100).round() / 100;
-  final text = rounded == rounded.roundToDouble()
-      ? rounded.round().toString()
-      : rounded.toStringAsFixed(2).replaceAll('.', ',');
-  return '$text\u00A0€';
-}
+/// « 6 € », « 4,40 € ».
+String formatEuros(double amount) => grammar.money(amount);
 
 /// « à l’instant », « il y a 3 min » : âge d'un relevé en direct.
 String liveAgeLabel(DateTime asOf, DateTime now) {
@@ -120,9 +115,11 @@ class GarageSummary {
     GarageState.restricted =>
       garage.isSubscribersOnly ? 'Abonnés uniquement' : 'Réservé aux clients',
     GarageState.usable => switch (freeSpaces) {
-      final free? =>
-        '$free place${free > 1 ? 's' : ''} libre'
-            '${free > 1 ? 's' : ''}',
+      final free? => trCount(
+        free,
+        '{count} place libre',
+        '{count} places libres',
+      ),
       null => liveAsOf == null ? null : 'Ouvert',
     },
   };
@@ -218,7 +215,9 @@ String? garageHoursLabel(ParkingGarage garage) {
   if (paris != null) {
     final from = int.parse(paris.group(1)!);
     final to = int.parse(paris.group(2)!);
-    return from == 24 ? '24\u00A0h/24' : '$from\u00A0h–$to\u00A0h';
+    return from == 24
+        ? '24\u00A0h/24'
+        : '${grammar.openingHour(from * 60)}–${grammar.openingHour(to * 60)}';
   }
   return garage.schedule?.describe() ?? raw;
 }
@@ -233,13 +232,16 @@ String spokenGarageName(ParkingGarage garage) => withParkingWord(garage.name);
 /// parking, Cat Street ».
 String goToGarageLabel(ParkingGarage garage) {
   final name = garage.name.replaceAll(' · ', ', ');
-  final isCommonNoun = RegExp(
-    r'^(?:parking|parc|garage)\b',
-    caseSensitive: false,
-  ).hasMatch(name);
+  // « Aller au parking Hector Malot » : seul le français accorde.
+  final isCommonNoun =
+      appLanguage == AppLanguage.french &&
+      RegExp(
+        r'^(?:parking|parc|garage)\b',
+        caseSensitive: false,
+      ).hasMatch(name);
   return isCommonNoun
       ? 'Aller au ${name[0].toLowerCase()}${name.substring(1)}'
-      : 'Aller à $name';
+      : tr('Aller à {name}', {'name': name});
 }
 
 /// [goToGarageLabel] pour un bouton, où un nom interminable serait coupé.

@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../l10n/l10n.dart';
 import '../models/parking_spot.dart';
 import '../design_system/design_system.dart';
 import '../models/city_insights.dart';
 import '../services/charge_label.dart';
 import '../services/curb_spot_rules.dart';
 import '../services/garage_summary.dart';
-import '../services/relative_hour.dart';
 import '../services/street_names.dart';
 import 'park_glass.dart';
 import 'park_sheet_parts.dart';
@@ -318,7 +318,7 @@ class ParkSpotSheet extends StatelessWidget {
     final today = curbSpotLocalTime(spot, now);
     return wall == null || today == null
         ? null
-        : 'À votre arrivée, ${formatRelativeHour(wall, today)}';
+        : tr('À votre arrivée, {when}', {'when': grammar.moment(wall, today)});
   }
 
   /// « Au niveau du 2 rue Amelot », « Rue Amelot », ou null.
@@ -332,7 +332,11 @@ class ParkSpotSheet extends StatelessWidget {
       return side == null ? pretty : '$pretty · ${_lowerFirst(side)}';
     }
     // Le nom d'une rue étrangère garde sa majuscule.
-    return 'Au niveau du $number ${_isParis ? _lowerFirst(pretty) : pretty}';
+    final isLower = _isParis && appLanguage == AppLanguage.french;
+    return tr('Au niveau du {number} {street}', {
+      'number': number,
+      'street': isLower ? _lowerFirst(pretty) : pretty,
+    });
   }
 
   static String _lowerFirst(String text) =>
@@ -351,7 +355,7 @@ class ParkSpotSheet extends StatelessWidget {
       for (final hours in const [1, 2, 6])
         if (tariff.costFor(Duration(hours: hours), vehicle: vehicle)
             case final cost?)
-          ('$hours\u00A0h', formatEuros(cost)),
+          (grammar.duration(hours * 60), formatEuros(cost)),
     ];
   }
 
@@ -362,12 +366,16 @@ class ParkSpotSheet extends StatelessWidget {
     if (places == null) return null;
     final isEstimated =
         !_isParis && spot.capacitySource == ParkingCapacitySource.calculated;
-    final count =
-        '${isEstimated ? 'environ ' : ''}$places place${places > 1 ? 's' : ''}';
+    final count = isEstimated
+        ? trCount(places, 'environ {count} place', 'environ {count} places')
+        : trCount(places, '{count} place', '{count} places');
     final street = streetPlaces;
     return street == null || street <= places
         ? count
-        : '$count ici, $street dans la rue';
+        : tr('{places} ici, {total} dans la rue', {
+            'places': count,
+            'total': street,
+          });
   }
 
   List<(IconData, String)> _notes(CurbSpotKind kind, CurbSpotStatus status) {
@@ -637,17 +645,23 @@ class _LiveLine extends StatelessWidget {
                 TextSpan(
                   text: vacancies == 0
                       ? 'Aucune place libre'
-                      : '$vacancies place${vacancies > 1 ? 's' : ''} '
-                            'libre${vacancies > 1 ? 's' : ''}',
+                      : trCount(
+                          vacancies,
+                          '{count} place libre',
+                          '{count} places libres',
+                        ),
                   style: TextStyle(
                     fontWeight: FontWeight.w700,
                     color: tone.foreground,
                   ),
                 ),
                 TextSpan(
-                  text:
-                      ' sur $monitored équipée${monitored > 1 ? 's' : ''} '
-                      'd’un capteur · $age',
+                  text: trCount(
+                    monitored,
+                    ' sur {count} équipée d’un capteur · {age}',
+                    ' sur {count} équipées d’un capteur · {age}',
+                    {'age': age},
+                  ),
                 ),
               ],
             ),

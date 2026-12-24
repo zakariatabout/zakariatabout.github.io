@@ -1,6 +1,7 @@
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 
+import '../l10n/l10n.dart';
 import '../config.dart';
 import '../models/course.dart';
 import '../models/driving_times.dart';
@@ -17,6 +18,7 @@ import 'ttl_cache.dart';
 class RouteStep {
   RouteStep({
     required this.instruction,
+    String? brief,
     required this.maneuver,
     required this.location,
     required this.durationSeconds,
@@ -27,10 +29,14 @@ class RouteStep {
     this.drivesOnLeft = false,
     this.lanes = const [],
     this.sign,
-  });
+  }) : brief = brief ?? instruction;
 
   /// Formulation courte, affichée par le HUD et prononcée par la voix.
   final String instruction;
+
+  /// La même sans le nom de la voie ni la direction, pour s'enchaîner à une
+  /// phrase déjà longue.
+  final String brief;
 
   /// Type OSRM normalisé, par exemple `turn:right` ou `arrive`.
   final String maneuver;
@@ -95,6 +101,7 @@ class RouteStep {
     String? streetName,
   }) => RouteStep(
     instruction: instruction ?? this.instruction,
+    brief: brief,
     maneuver: maneuver,
     location: location ?? this.location,
     durationSeconds: durationSeconds ?? this.durationSeconds,
@@ -387,14 +394,21 @@ class RoutingService {
         ? rawExit.toInt()
         : null;
     final isRoundabout = type == 'roundabout' || type == 'rotary';
+    final roundaboutExit = isRoundabout ? exit : null;
     return RouteStep(
       instruction: maneuverInstruction(
         type,
         modifier,
-        road == null ? streetName : roadWithArticle(road),
-        exit: isRoundabout ? exit : null,
+        road == null ? streetName : grammar.road(road),
+        exit: roundaboutExit,
         exitNumber: sign?.exit,
         toward: sign?.towards.firstOrNull,
+      ),
+      brief: maneuverWords(
+        type,
+        modifier,
+        exit: roundaboutExit,
+        exitNumber: sign?.exit,
       ),
       maneuver: normalized,
       location: LatLng(
@@ -404,7 +418,7 @@ class RoutingService {
       durationSeconds: (raw['duration'] as num).toDouble(),
       distanceMeters: (raw['distance'] as num).toDouble(),
       streetName: streetName,
-      roundaboutExit: isRoundabout ? exit : null,
+      roundaboutExit: roundaboutExit,
       roundaboutExitAngle: isRoundabout ? _exitAngle(raw, next) : null,
       drivesOnLeft: drivesOnLeft,
       lanes: turnLanesOf(raw, maneuverKindOf(normalized)),

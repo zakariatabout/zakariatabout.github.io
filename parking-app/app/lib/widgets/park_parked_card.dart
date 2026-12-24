@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../l10n/l10n.dart';
 import '../config.dart';
 import '../design_system/design_system.dart';
 import '../models/city_insights.dart';
@@ -11,7 +12,6 @@ import '../services/paris_time.dart';
 import '../services/parked_curb.dart';
 import '../services/parking_reminder_service.dart';
 import '../services/parking_timer_store.dart';
-import '../services/relative_hour.dart';
 import '../services/street_names.dart';
 import 'park_insights.dart';
 import 'park_responsive_map_panel.dart';
@@ -32,15 +32,10 @@ const parkTimerDurations = <Duration>[
 ];
 
 /// « 30 min », « 1 h », « 1 h 30 ».
-String formatStay(Duration duration) {
-  final minutes = duration.inMinutes;
-  if (minutes < 60) return '$minutes\u00A0min';
-  final hours = minutes ~/ 60;
-  final rest = minutes % 60;
-  return rest == 0
-      ? '$hours\u00A0h'
-      : '$hours\u00A0h\u00A0${rest.toString().padLeft(2, '0')}';
-}
+String formatStay(Duration duration) => grammar.duration(duration.inMinutes);
+
+/// « jusqu’à 16 h 40 » : l'heure de fin d'un ticket, à la minute près.
+String _untilClock(DateTime moment) => grammar.untilClock(moment.toLocal());
 
 /// Avertissement « marché » de la fiche voiture garée.
 @immutable
@@ -104,16 +99,24 @@ ParkedMarketNotice? parkedMarketNotice(
   final entry = best.entry;
   final name = prettyStreetName(entry.market.name);
   final ongoing = session.isOngoingAt(nowParis);
-  final end = formatRelativeHour(session.end, session.start);
   final title = ongoing
-      ? '$name\u00A0: en cours jusqu’à $end'
-      : '$name\u00A0: '
-            '${formatRelativeHour(session.start, nowParis, sameDayPrefix: 'aujourd’hui ')}'
-            ' – $end';
+      ? tr('{market}\u00A0: en cours {until}', {
+          'market': name,
+          'until': grammar.until(session.end, session.start),
+        })
+      : tr('{market}\u00A0: {start} – {end}', {
+          'market': name,
+          'start': grammar.moment(session.start, nowParis, saysToday: true),
+          'end': grammar.moment(session.end, session.start),
+        });
   final where = entry.isOnFootprint
-      ? 'Votre voiture est sur l’emprise publiée de ce marché, ou tout contre.'
-      : 'Emprise du marché à environ '
-            '${(entry.distanceMeters / 10).round() * 10}\u00A0m de votre voiture.';
+      ? tr(
+          'Votre voiture est sur l’emprise publiée de ce marché, ou tout '
+          'contre.',
+        )
+      : tr('Emprise du marché à environ {distance} de votre voiture.', {
+          'distance': formatDistance(entry.distanceMeters),
+        });
   final start = atParis(session.start);
   final eve = nextParisHour(
     DateTime.utc(start.year, start.month, start.day - 1, 12),
@@ -123,8 +126,8 @@ ParkedMarketNotice? parkedMarketNotice(
     marketName: name,
     title: title,
     detail:
-        '$where Le stationnement peut y être interdit ce jour-là\u00A0: '
-        'fiez-vous aux panneaux.',
+        '$where '
+        '${tr('Le stationnement peut y être interdit ce jour-là\u00A0: fiez-vous aux panneaux.')}',
     urgent:
         ongoing || session.start.difference(now) <= const Duration(hours: 24),
     sessionStart: session.start,
@@ -236,13 +239,17 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
 
   String _elapsedLabel(DateTime parkedAt) {
     final elapsed = _now.difference(parkedAt);
-    if (elapsed.isNegative || elapsed.inMinutes < 1) return 'à l’instant';
-    if (elapsed.inHours < 1) return 'il y a ${elapsed.inMinutes}\u00A0min';
-    if (elapsed.inHours < 24) {
-      return 'il y a ${formatStay(Duration(minutes: elapsed.inMinutes))}';
+    if (elapsed.isNegative || elapsed.inMinutes < 1) {
+      return tr('Garé à l’instant');
     }
-    final days = elapsed.inDays;
-    return 'il y a $days jour${days > 1 ? 's' : ''}';
+    if (elapsed.inHours < 24) {
+      return tr('Garé il y a {duration}', {'duration': formatStay(elapsed)});
+    }
+    return trCount(
+      elapsed.inDays,
+      'Garé il y a {count} jour',
+      'Garé il y a {count} jours',
+    );
   }
 
   @override
@@ -293,8 +300,9 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
       canSetTimer: !hasTimer && !isFreeForNow,
     );
     final subtitle = [
-      if (parkedAt != null) 'Garé ${_elapsedLabel(parkedAt)}',
-      if (widget.distanceLabel != null) 'voiture ${widget.distanceLabel}',
+      if (parkedAt != null) _elapsedLabel(parkedAt),
+      if (widget.distanceLabel case final distance?)
+        tr('voiture {where}', {'where': distance}),
     ].join(' · ');
 
     final details = Column(
@@ -516,7 +524,7 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
             : 'Gratuit',
       );
     }
-    final change = formatRelativeHour(
+    final until = grammar.until(
       ParisStreetParkingRules.nextChange(nowParis),
       nowParis,
     );
@@ -524,7 +532,7 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
       return (
         tone: colors.success,
         icon: Icons.check_circle_outline,
-        label: 'Gratuit jusqu’à $change',
+        label: tr('Gratuit {until}', {'until': until}),
       );
     }
     final tariff = widget.tariff;
@@ -533,12 +541,15 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
       saturday: nowParis.weekday == DateTime.saturday,
     );
     final rate = rates != null && rates.isNotEmpty
-        ? ' · ${formatEuros(rates.first)}/h (zone\u00A0${tariff!.zone})'
+        ? tr(' · {price}/h (zone\u00A0{zone})', {
+            'price': formatEuros(rates.first),
+            'zone': tariff!.zone,
+          })
         : '';
     return (
       tone: colors.info,
       icon: Icons.euro,
-      label: 'Payant jusqu’à $change$rate',
+      label: '${tr('Payant {until}', {'until': until})}$rate',
     );
   }
 
@@ -613,8 +624,9 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
                 Padding(
                   padding: const EdgeInsets.only(top: ParkRadarSpacing.xxs),
                   child: Text(
-                    'Rappel prévu '
-                    '${formatRelativeHour(atParis(alertAt), atParis(_now), sameDayPrefix: 'aujourd’hui à ')}.',
+                    tr('Rappel prévu {when}.', {
+                      'when': grammar.todayAt(atParis(alertAt), atParis(_now)),
+                    }),
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: tone.foreground,
                       fontWeight: FontWeight.w600,
@@ -646,8 +658,10 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
           : ('Ticket dépassé de ${formatStay(-left)}', null);
     }
     return (
-      'Ticket jusqu’à ${formatClock(endsAt.toLocal())}',
-      left.inMinutes < 1 ? 'moins d’une minute' : 'encore ${formatStay(left)}',
+      tr('Ticket {until}', {'until': _untilClock(endsAt)}),
+      left.inMinutes < 1
+          ? tr('moins d’une minute')
+          : tr('encore {duration}', {'duration': formatStay(left)}),
     );
   }
 
@@ -656,24 +670,27 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
     final now = widget.isParis
         ? atParis(_now)
         : widget.timer.curb!.localTime(_now)!;
-    final state = change.isBan ? 'Interdit' : 'Payant';
     if (!change.at.isAfter(_now)) {
-      return ('$state depuis ${formatHour(change.localTime)}', null);
+      return (
+        tr(change.isBan ? 'Interdit depuis {hour}' : 'Payant depuis {hour}', {
+          'hour': grammar.hour(change.localTime),
+        }),
+        null,
+      );
     }
     final lead = ParkingReminderScheduler.leadFor(change);
     if (widget.reminderSupported && change.at.subtract(lead).isAfter(_now)) {
       final at = change.localTime.subtract(lead);
-      return (
-        'Rappel ${formatRelativeHour(at, now, sameDayPrefix: 'à ')}',
-        null,
-      );
+      return (tr('Rappel {at}', {'at': grammar.at(at, now)}), null);
     }
     final left = change.at.difference(_now);
     return (
-      '$state dès ${formatRelativeHour(change.localTime, now)}',
+      tr(change.isBan ? 'Interdit {from}' : 'Payant {from}', {
+        'from': grammar.from(change.localTime, now),
+      }),
       left.inMinutes < 1
-          ? 'dans moins d’une minute'
-          : 'dans ${formatStay(left)}',
+          ? tr('dans moins d’une minute')
+          : tr('dans {duration}', {'duration': formatStay(left)}),
     );
   }
 
@@ -842,9 +859,7 @@ class ParkTimerSheet extends StatelessWidget {
                 minTileHeight: ParkRadarSizes.minimumTouchTarget,
                 leading: const Icon(Icons.timer_outlined),
                 title: Text(formatStay(duration)),
-                subtitle: Text(
-                  'jusqu’à ${formatClock(now.add(duration).toLocal())}',
-                ),
+                subtitle: Text(_untilClock(now.add(duration))),
                 trailing: switch (tariff == null || hasDisabledPermit
                     ? null
                     : estimateStreetCost(

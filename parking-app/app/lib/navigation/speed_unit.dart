@@ -1,17 +1,22 @@
 import 'package:latlong2/latlong.dart';
 
+import '../l10n/l10n.dart';
 import '../services/world_city_index.dart';
 
 /// Unité des panneaux de vitesse et des compteurs d'un pays.
 enum SpeedUnit {
-  kilometers('km/h', 'kilomètres par heure', 1),
-  miles('mph', 'miles par heure', 1.609344);
+  kilometers('km/h', 1),
+  miles('mph', 1.609344);
 
-  const SpeedUnit(this.label, this.spokenLabel, this._kilometers);
+  const SpeedUnit(this.label, this._kilometers);
 
   final String label;
-  final String spokenLabel;
   final double _kilometers;
+
+  String get spokenLabel => switch (this) {
+    kilometers => tr('kilomètres par heure'),
+    miles => tr('miles par heure'),
+  };
 
   int fromMetersPerSecond(double speed) => (speed * 3.6 / _kilometers).round();
 

@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
+import '../l10n/l10n.dart';
 import '../models/parking_spot.dart';
 import '../config.dart';
 import '../controllers/destination_view.dart';
@@ -65,7 +66,6 @@ import '../services/parking_timer_store.dart';
 import '../services/probability_calibrator.dart';
 import '../services/probability_engine.dart';
 import '../services/readable_name.dart';
-import '../services/relative_hour.dart';
 import '../services/road_rules_service.dart';
 import '../services/route_options_service.dart';
 import '../services/route_progress_tracker.dart';
@@ -1133,11 +1133,16 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final limit = endsAt == null || !endsAt.isAfter(now)
         ? null
         : switch (_timer.changeAt(endsAt, isParis: _isOnParisStreet)) {
-            null =>
-              'Ticket jusqu’à ${formatRelativeHour(endsAt.toLocal(), now)}.',
+            null => tr('Ticket {until}.', {
+              'until': grammar.until(endsAt.toLocal(), now),
+            }),
             final change =>
-              '${change.isBan ? 'Interdit' : 'Payant'} dès '
-                  '${formatRelativeHour(change.localTime, _timer.curb?.localTime(now) ?? atParis(now))}.',
+              tr(change.isBan ? 'Interdit {from}.' : 'Payant {from}.', {
+                'from': grammar.from(
+                  change.localTime,
+                  _timer.curb?.localTime(now) ?? atParis(now),
+                ),
+              }),
           };
     unawaited(
       _share(
@@ -2189,15 +2194,22 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     _arrived = true;
     Haptics.medium();
     final label = state.directTargetLabel;
-    final side = switch (state.route?.steps.lastOrNull?.kind) {
-      ManeuverKind.arriveLeft => ', sur votre gauche',
-      ManeuverKind.arriveRight => ', sur votre droite',
-      _ => '',
+    final place = label == null ? '' : tr(' : {label}', {'label': label});
+    final arrived = switch (state.route?.steps.lastOrNull?.kind) {
+      ManeuverKind.arriveLeft => tr(
+        'Vous êtes arrivé{place}, sur votre gauche.',
+        {'place': place},
+      ),
+      ManeuverKind.arriveRight => tr(
+        'Vous êtes arrivé{place}, sur votre droite.',
+        {'place': place},
+      ),
+      _ => tr('Vous êtes arrivé{place}.', {'place': place}),
     };
     unawaited(
       _voiceGuidance.announceArrival(
         state.isDirectGuidance
-            ? 'Vous êtes arrivé${label == null ? '' : ' : $label'}$side.'
+            ? arrived
             : state.loop?.isExploration ?? false
             ? 'Fin du tour. Si rien ne convient, relancez un tour ou '
                   'choisissez un parking.'
@@ -2481,7 +2493,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       return null;
     }
     final now = DateTime.now();
-    final error = _formatError(sample.accuracyMeters);
+    final error = formatError(sample.accuracyMeters);
     if (!sample.isUsable(
       now,
       maxAge: use.maxAge,
@@ -3514,7 +3526,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   static const _carTitle = 'Ma voiture';
 
   void _tellRough(LocationSample measured) => _showSnack(
-    'Voiture notée à ${_formatError(measured.accuracyMeters)} près\u00A0: '
+    'Voiture notée à ${formatError(measured.accuracyMeters)} près\u00A0: '
     'un repère aidera à la retrouver.',
   );
 
@@ -3864,13 +3876,15 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final at = AppConfig.debugShortTimer
         ? DateTime.now().add(const Duration(minutes: 1))
         : planned;
-    final hour = formatHour(atParis(notice.sessionStart));
+    final start = atParis(notice.sessionStart);
     final granted = await _reminders.scheduleMarketAlert(
       at: at,
       title: 'Marché demain près de votre voiture',
-      body:
-          '${notice.marketName} dès $hour. Le stationnement peut y être '
-          'interdit\u00A0: vérifiez les panneaux.',
+      body: tr(
+        '{market} {from}. Le stationnement peut y être interdit\u00A0: '
+        'vérifiez les panneaux.',
+        {'market': notice.marketName, 'from': grammar.from(start, start)},
+      ),
     );
     if (!mounted) return;
     if (!granted) {
@@ -5507,9 +5521,10 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
 
   /// « à 350 m au nord-est » : où est la voiture, vue d'ici.
   String _carLabel(LatLng user, LatLng parked) {
-    final side = compassName(_distance.bearing(user, parked));
-    return 'à ${_formatDistance(_distance(user, parked))} '
-        '${side.startsWith('le ') ? 'au ${side.substring(3)}' : 'à $side'}';
+    return tr('à {distance} {side}', {
+      'distance': formatDistance(_distance(user, parked)),
+      'side': compassSide(_distance.bearing(user, parked)),
+    });
   }
 
   Widget _buildMapControls(ParkingMapState state, bool sidePanel) {
@@ -5960,7 +5975,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         final position? => switch (_distance(position, place)) {
           // D'un pays à l'autre, la distance n'aide plus à choisir.
           > 100000 => null,
-          final meters => _formatDistance(meters),
+          final meters => formatDistance(meters),
         },
         null => null,
       },
@@ -6006,7 +6021,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       speedMetersPerSecond: _controller.isLeavingRoute
           ? 0
           : _lastSample?.speedMetersPerSecond ?? 0,
-      labelOf: _formatNavDistance,
+      labelOf: formatRoadDistance,
       builder: (context, meters, label) => ParkNavBanner(
         step: step,
         nextStep: nextStep,
@@ -6113,22 +6128,13 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   }
 
   /// Distance vue de loin : plus elle est grande, moins elle change souvent.
-  String _formatFarDistance(double meters) => _formatNavDistance(
+  String _formatFarDistance(double meters) => formatRoadDistance(
     meters >= 1000 || meters < 200 ? meters : (meters / 50).round() * 50,
   );
 
   void _repeatInstruction() {
     Haptics.selection();
     unawaited(_voiceGuidance.repeat());
-  }
-
-  /// Distance en conduite : arrondie comme on la lit au volant (aux 10 m
-  /// près sous 500 m, aux 50 m au-delà), jamais « 347 m ».
-  String _formatNavDistance(double meters) {
-    if (meters >= 1000) return _formatDistance(meters);
-    if (meters >= 500) return '${(meters / 50).round() * 50}\u00A0m';
-    if (meters >= 30) return '${(meters / 10).round() * 10}\u00A0m';
-    return '${math.max(0, (meters / 5).round() * 5)}\u00A0m';
   }
 
   /// Micro-célébration « place trouvée » : le moment banal devient une petite
@@ -6173,7 +6179,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   }
 
   /// Heure d'arrivée estimée (« 18 h 42 ») à partir de la durée restante.
-  String _formatEta(double remainingSeconds) => formatClock(
+  String _formatEta(double remainingSeconds) => grammar.clock(
     DateTime.now().add(Duration(seconds: remainingSeconds.round())),
   );
 
@@ -6244,7 +6250,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     // « À votre arrivée, demain 6 h » : l'heure pour laquelle on lit la carte.
     final arrival = state.isNow || today == null || wall == null
         ? null
-        : 'À votre arrivée, ${formatRelativeHour(wall, today)}';
+        : tr('À votre arrivée, {when}', {'when': grammar.moment(wall, today)});
     if (!state.isParis) {
       return [
         ?arrival,
@@ -6258,20 +6264,23 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     }
     final paris = atParis(at);
     final change = ParisStreetParkingRules.nextChange(paris);
-    String when([String sameDayPrefix = '']) => formatRelativeHour(
-      change,
-      atParis(DateTime.now()),
-      sameDayPrefix: sameDayPrefix,
-    );
+    final now = atParis(DateTime.now());
     return [
       ?arrival,
       if (!ParisStreetParkingRules.isPaidAt(paris))
-        'Places payantes gratuites jusqu’à ${when()}'
+        tr('Places payantes gratuites {until}', {
+          'until': grammar.until(change, now),
+        })
       else if ((places[filter] ?? 0) == 0)
-        'Aucune place gratuite ici à cette heure · les places payantes '
-            'le deviennent ${when('à ')}'
+        tr(
+          'Aucune place gratuite ici à cette heure · les places payantes '
+          'le deviennent {at}',
+          {'at': grammar.at(change, now)},
+        )
       else
-        'Les places payantes deviennent gratuites ${when('à ')}',
+        tr('Les places payantes deviennent gratuites {at}', {
+          'at': grammar.at(change, now),
+        }),
     ].join(' · ');
   }
 
@@ -6580,13 +6589,13 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       return 'Gratuit avec votre carte de stationnement.';
     }
     final paris = atParis(at);
-    final change = formatRelativeHour(
+    final until = grammar.until(
       ParisStreetParkingRules.nextChange(paris),
       atParis(DateTime.now()),
     );
     return ParisStreetParkingRules.isPaidAt(paris)
-        ? 'Stationnement payant jusqu’à $change.'
-        : 'Stationnement gratuit jusqu’à $change.';
+        ? tr('Stationnement payant {until}.', {'until': until})
+        : tr('Stationnement gratuit {until}.', {'until': until});
   }
 
   /// D'où viennent les places montrées, et ce qu'elles ne disent pas.
@@ -6642,7 +6651,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       // La page de paiement connue est celle de la Ville de Paris.
       onPay: isParis ? () => unawaited(_openPayment()) : null,
       destinationLabel: walkToDestination
-          ? 'Destination à\u00a0${_formatDistance(walkMeters)}'
+          ? 'Destination à\u00a0${formatDistance(walkMeters)}'
           : null,
       onWalkToDestination: walkToDestination
           ? () => unawaited(_startWalk(destination, isToCar: false))
@@ -6953,7 +6962,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         TripStep(
           step: legible,
           title: ParkNavBanner.headline(legible, arrival: arrival),
-          distanceLabel: _formatNavDistance(offsets[index] - from),
+          distanceLabel: formatRoadDistance(offsets[index] - from),
           isSearched: _tour.searchesWithin(
             offsets[index],
             offsets.elementAtOrNull(index + 1) ?? double.infinity,
@@ -7002,7 +7011,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
           : [
               ?next.label,
               _formatDuration(next.seconds),
-              _formatNavDistance(next.meters),
+              formatRoadDistance(next.meters),
             ].join(' · '),
       onStop: _stopGuidance,
       onToggleMute: _toggleVoiceMuted,
@@ -7041,7 +7050,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       etaLabel: null,
       remainingLabel: car == null || me == null
           ? 'La voiture s’est arrêtée'
-          : 'Voiture restée à ${_formatNavDistance(_distance(me, car))}',
+          : 'Voiture restée à ${formatRoadDistance(_distance(me, car))}',
       onStop: _stopGuidance,
       onToggleMute: _toggleVoiceMuted,
       muted: _voiceMuted,
@@ -7116,28 +7125,13 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   String _formatAge(Duration age) {
     final safeAge = age.isNegative ? Duration.zero : age;
     if (safeAge.inSeconds < 60) return '${safeAge.inSeconds}\u00A0s';
-    if (safeAge.inMinutes < 60) return '${safeAge.inMinutes}\u00A0min';
-    return '${safeAge.inHours}\u00A0h';
+    return grammar.duration(
+      safeAge.inHours > 0 ? safeAge.inHours * 60 : safeAge.inMinutes,
+    );
   }
 
-  String _formatDistance(double meters) =>
-      // Au-delà de 20 km, la décimale n'apprend plus rien.
-      meters >= 20000
-      ? '${(meters / 1000).round()}\u00A0km'
-      : formatWalkDistance(meters);
-
-  /// Ordre de grandeur d'une erreur : « 90 m », « 5 km ».
-  String _formatError(double meters) => meters >= 1000
-      ? '${(meters / 1000).round()}\u00A0km'
-      : formatWalkDistance(meters);
-
-  String _formatDuration(double seconds) {
-    final minutes = (seconds / 60).ceil();
-    if (minutes < 60) return '$minutes\u00A0min';
-    final hours = minutes ~/ 60;
-    final rest = minutes % 60;
-    return rest == 0 ? '$hours\u00A0h' : '$hours\u00A0h\u00A0$rest';
-  }
+  String _formatDuration(double seconds) =>
+      grammar.duration((seconds / 60).ceil());
 }
 
 /// Saisie du repère de la place. Le champ possède son contrôleur de texte :

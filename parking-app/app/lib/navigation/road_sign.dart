@@ -70,8 +70,3 @@ class RoadSign {
   int get hashCode =>
       Object.hash(exit, Object.hashAll(roads), Object.hashAll(towards));
 }
-
-/// « A 1 » → « l’A 1 », « D 940 » → « la D 940 » : une route sans nom se dit
-/// par son numéro.
-String roadWithArticle(String road) =>
-    RegExp('^[AEIO]').hasMatch(road) ? 'l’$road' : 'la $road';

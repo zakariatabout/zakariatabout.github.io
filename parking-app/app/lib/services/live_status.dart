@@ -1,9 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../l10n/l10n.dart';
 import '../navigation/maneuver.dart';
 import 'parked_curb.dart';
-import 'relative_hour.dart';
 
 /// Le trajet en cours, tel qu'on le suit sans ouvrir l'app.
 @immutable
@@ -81,17 +81,20 @@ class TicketStatus {
     if (change == null) {
       return TicketStatus(
         endsAt: endsAt,
-        title: 'Jusqu’à ${formatHour(endsAt.toLocal())}',
+        title: capitalized(grammar.until(endsAt.toLocal(), endsAt.toLocal())),
         over: 'Ticket terminé',
         note: note,
       );
     }
-    final state = change.isBan ? 'Interdit' : 'Payant';
-    final hour = formatHour(change.localTime);
+    final (isBan, hour) = (change.isBan, change.localTime);
     return TicketStatus(
       endsAt: endsAt,
-      title: '$state dès $hour',
-      over: '$state depuis $hour',
+      title: tr(isBan ? 'Interdit {from}' : 'Payant {from}', {
+        'from': grammar.from(hour, hour),
+      }),
+      over: tr(isBan ? 'Interdit depuis {hour}' : 'Payant depuis {hour}', {
+        'hour': grammar.hour(hour),
+      }),
       note: note,
     );
   }

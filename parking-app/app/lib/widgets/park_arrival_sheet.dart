@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../l10n/l10n.dart';
 import '../design_system/design_system.dart';
-import '../services/relative_hour.dart';
 
 /// Choix de l'heure d'arrivée : maintenant, ou l'une des prochaines heures
 /// pleines, à l'heure du lieu.
@@ -68,8 +68,11 @@ class ParkArrivalSheet extends StatelessWidget {
             ),
             const SizedBox(height: 2),
             Text(
-              'À l’heure du lieu\u00A0: il est ${formatClock(localNow)} là-bas. Les '
-              'règles de rue et les horaires sont lus pour cette heure.',
+              tr(
+                'À l’heure du lieu\u00A0: il est {time} là-bas. Les règles de rue '
+                'et les horaires sont lus pour cette heure.',
+                {'time': grammar.clock(localNow)},
+              ),
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),

@@ -1,3 +1,4 @@
+import '../l10n/l10n.dart';
 import 'weekly_schedule.dart';
 
 /// Une clause conditionnelle d'OpenStreetMap : « valeur @ (condition) ».
@@ -447,10 +448,16 @@ class CurbRules {
     if (const {'unlimited', 'no', 'none', '0'}.contains(lower)) return null;
     final match = _duration.firstMatch(lower);
     if (match == null) return text;
-    final amount = match.group(1)!.replaceAll('.', ',');
-    final unit = match.group(2)!;
-    if (unit.startsWith('m')) return '$amount\u00A0min';
-    if (unit.startsWith('h')) return '$amount\u00A0h';
-    return '$amount\u00A0jour${amount == '1' ? '' : 's'}';
+    final amount = double.parse(match.group(1)!);
+    final unit = switch (match.group(2)![0]) {
+      'm' => 1,
+      'h' => 60,
+      _ => 24 * 60,
+    };
+    // Des jours restent des jours : « 72 h » ne se lit pas d'un coup d'œil.
+    if (unit == 24 * 60 && amount == amount.roundToDouble()) {
+      return trCount(amount.round(), '{count}\u00A0jour', '{count}\u00A0jours');
+    }
+    return grammar.duration((amount * unit).round());
   }
 }

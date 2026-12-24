@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:parking_app/l10n/l10n.dart';
 import 'package:parking_app/models/street_segment.dart';
 import 'package:parking_app/services/street_portions.dart';
 import 'package:parking_app/services/walking.dart';
@@ -136,11 +137,11 @@ void main() {
   });
 
   test('distance et durée de marche', () {
-    expect(formatWalkDistance(4), '0\u00A0m');
-    expect(formatWalkDistance(346), '350\u00A0m');
-    expect(formatWalkDistance(994), '990\u00A0m');
-    expect(formatWalkDistance(996), '1,0\u00A0km');
-    expect(formatWalkDistance(1234), '1,2\u00A0km');
+    expect(formatDistance(4), '0\u00A0m');
+    expect(formatDistance(346), '350\u00A0m');
+    expect(formatDistance(994), '990\u00A0m');
+    expect(formatDistance(996), '1,0\u00A0km');
+    expect(formatDistance(1234), '1,2\u00A0km');
     // 300 m à vol d'oiseau, 400 m à pied à 78 m par minute.
     expect(walkMinutes(300), 5);
     expect(walkMinutes(10), 1);
