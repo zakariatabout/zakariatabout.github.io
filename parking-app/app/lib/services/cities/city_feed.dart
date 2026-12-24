@@ -9,6 +9,9 @@ import 'geo_box.dart';
 
 typedef Json = Map<String, dynamic>;
 
+/// Objet d'une couche géographique : ses colonnes et ses tracés.
+typedef CityFeature = ({Json fields, List<List<LatLng>> lines});
+
 /// Inventaire de trottoirs publié par une ville.
 ///
 /// Une ville = une correspondance, de ses colonnes vers des [CityCurb]. Tout
@@ -159,6 +162,87 @@ class CityReader {
     });
     return rows(await json(uri), uri);
   }
+
+  /// Lignes d'un jeu Opendatasoft. L'export ne s'arrête pas à cent lignes,
+  /// contrairement à `/records`.
+  Future<List<Json>> opendatasoft(
+    String host,
+    String dataset, {
+    required String where,
+    String? select,
+  }) async {
+    final uri = Uri.https(
+      host,
+      '/api/explore/v2.1/catalog/datasets/$dataset/exports/json',
+      {'select': ?select, 'where': where},
+    );
+    return rows(await json(uri), uri);
+  }
+
+  /// Lignes que rend une requête SQL à un portail CKAN (`/data/api/3/action`
+  /// et consorts : [action] est l'adresse qui précède `datastore_search_sql`).
+  Future<List<Json>> ckan(String action, String sql) async {
+    final uri = Uri.parse(
+      '$action/datastore_search_sql',
+    ).replace(queryParameters: {'sql': sql});
+    return switch (await json(uri)) {
+      {'result': {'records': final Object? records}} => rows(records, uri),
+      _ => throw NetworkPayloadException('Lignes attendues', uri: uri),
+    };
+  }
+
+  /// Objets d'une couche ArcGIS dans [window], page après page : un serveur
+  /// n'en rend souvent que mille ou deux mille à la fois.
+  Future<List<CityFeature>> arcgis(
+    String layer,
+    GeoBox window, {
+    required List<String> fields,
+    String where = '1=1',
+    int maxPages = 6,
+  }) async {
+    final found = <CityFeature>[];
+    for (var page = 0; page < maxPages; page++) {
+      final uri = Uri.parse('$layer/query').replace(
+        queryParameters: {
+          'f': 'geojson',
+          'where': where,
+          'geometry': window.bounds,
+          'geometryType': 'esriGeometryEnvelope',
+          'spatialRel': 'esriSpatialRelIntersects',
+          'inSR': '4326',
+          'outSR': '4326',
+          'outFields': fields.join(','),
+          'geometryPrecision': '6',
+          if (page > 0) 'resultOffset': '${found.length}',
+        },
+      );
+      final data = await json(uri);
+      final features = featuresOf(data, uri);
+      found.addAll(features);
+      final isCut = switch (data) {
+        {'exceededTransferLimit': true} ||
+        {'properties': {'exceededTransferLimit': true}} => true,
+        _ => false,
+      };
+      if (!isCut || features.isEmpty) break;
+    }
+    return found;
+  }
+
+  /// Objets d'une collection GeoJSON (longitude, latitude), telle que la rend
+  /// un service WFS.
+  Future<List<CityFeature>> features(Uri uri) async =>
+      featuresOf(await json(uri), uri);
+
+  static List<CityFeature> featuresOf(Object? data, Uri uri) => switch (data) {
+    {'features': final List<Object?> features} => [
+      for (final feature in features)
+        if (feature case {'properties': final Json fields})
+          (fields: fields, lines: linesOf(feature['geometry'])),
+    ],
+    // Un serveur ArcGIS dit « 200 » même quand il refuse.
+    _ => throw NetworkPayloadException('Collection attendue', uri: uri),
+  };
 
   static List<Json> rows(Object? data, Uri uri) => data is List
       ? [
