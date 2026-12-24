@@ -224,7 +224,8 @@ String? garageHoursLabel(ParkingGarage garage) {
         ? '24\u00A0h/24'
         : '${grammar.openingHour(from * 60)}–${grammar.openingHour(to * 60)}';
   }
-  return garage.schedule?.describe() ?? raw;
+  final label = garage.schedule?.describe() ?? raw;
+  return label.isEmpty ? null : label;
 }
 
 final _parisHours = RegExp(r'^(\d{1,2})\s*h\s*/\s*(\d{1,2})\s*h?$');

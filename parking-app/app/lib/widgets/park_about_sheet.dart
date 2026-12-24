@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 
-import '../services/cities/city_feeds.dart';
 import '../design_system/design_system.dart';
 import '../l10n/l10n.dart';
+import '../services/cities/city_feeds.dart';
+import '../services/live/live_feeds.dart';
 
 /// Source de données ou service tiers crédité dans « À propos ».
 @immutable
@@ -253,57 +254,6 @@ class ParkAboutSheet extends StatelessWidget {
       ),
       url: 'https://www.apple.com/legal/internet-services/maps/',
     ),
-    for (final feed in cityFeeds())
-      ParkAboutSource(
-        name: '${feed.source.city} · ${feed.source.publisher}',
-        notice: [
-          tr('Stationnement dans les rues, sous licence {license}.', {
-            'license': feed.source.license,
-          }),
-          ?feed.source.notice,
-        ].join(' '),
-        url: feed.source.url,
-      ),
-    ParkAboutSource(
-      name: 'Nantes Métropole',
-      notice: tr(
-        'Places libres des parkings publics de Nantes, sous licence ODbL.',
-      ),
-      url: 'https://data.nantesmetropole.fr/',
-    ),
-    ParkAboutSource(
-      name: 'Ville et Eurométropole de Strasbourg',
-      notice: tr(
-        'Places libres des parkings de Strasbourg, sous Licence Ouverte '
-        '(Etalab).',
-      ),
-      url: 'https://data.strasbourg.eu/',
-    ),
-    ParkAboutSource(
-      name: 'Stad Gent',
-      notice: tr(
-        'Places libres des parkings de Gand, sous licence Gratis '
-        'Hergebruik.',
-      ),
-      url: 'https://data.stad.gent/',
-    ),
-    ParkAboutSource(
-      name: 'Hong Kong · Transport Department',
-      notice: tr(
-        'Places libres des parkings de Hong Kong, publiées sur '
-        'DATA.GOV.HK.',
-      ),
-      url: 'https://data.gov.hk/',
-    ),
-    ParkAboutSource(
-      name: 'MobiData BW · ParkAPI',
-      notice: tr(
-        'Places libres des parkings du Bade-Wurtemberg (Stuttgart, '
-        'Fribourg, Heidelberg, Karlsruhe…), avec les villes qui les '
-        'fournissent.',
-      ),
-      url: 'https://www.mobidata-bw.de/',
-    ),
     ParkAboutSource(
       name: tr('Annuaire des villes'),
       notice: tr(
@@ -320,6 +270,32 @@ class ParkAboutSheet extends StatelessWidget {
       ),
       url: 'https://www.openstreetmap.org/fixthemap',
     ),
+  ];
+
+  /// Règles de rue publiées par les villes elles-mêmes.
+  static List<ParkAboutSource> get streetSources => [
+    for (final feed in cityFeeds())
+      ParkAboutSource(
+        name: feed.source.city,
+        notice: [
+          '${feed.source.publisher} · ${feed.source.license}',
+          ?feed.source.notice,
+        ].join('\n'),
+        url: feed.source.url,
+      ),
+  ];
+
+  /// Places libres publiées par les villes et les exploitants.
+  static List<ParkAboutSource> get liveSources => [
+    for (final feed in liveFeeds)
+      ParkAboutSource(
+        name: feed.source.place,
+        notice: [
+          '${feed.source.provider} · ${feed.source.license}',
+          ?feed.source.notice,
+        ].join('\n'),
+        url: feed.source.url,
+      ),
   ];
 
   static List<String> get limits => [
@@ -372,6 +348,11 @@ class ParkAboutSheet extends StatelessWidget {
       color: theme.colorScheme.onSurfaceVariant,
     );
     final open = onOpenLink;
+    Widget tile(ParkAboutSource source) => _SourceTile(
+      key: ValueKey('about-source-${source.url}'),
+      source: source,
+      onOpen: open == null ? null : () => open(source.url),
+    );
     return SafeArea(
       child: ConstrainedBox(
         constraints: BoxConstraints(
@@ -421,12 +402,17 @@ class ParkAboutSheet extends StatelessWidget {
 
             // ── 3. Sources et licences ──────────────────────────────────
             _SectionTitle(tr('Sources et licences')),
-            for (final source in sources)
-              _SourceTile(
-                key: ValueKey('about-source-${source.url}'),
-                source: source,
-                onOpen: open == null ? null : () => open(source.url),
-              ),
+            for (final source in sources) tile(source),
+            _SourceGroup(
+              key: const Key('about-streets'),
+              title: tr('Règles des rues, ville par ville'),
+              tiles: [for (final source in streetSources) tile(source)],
+            ),
+            _SourceGroup(
+              key: const Key('about-live'),
+              title: tr('Places libres en direct, ville par ville'),
+              tiles: [for (final source in liveSources) tile(source)],
+            ),
 
             // ── 4. Limites connues ──────────────────────────────────────
             _SectionTitle(tr('Limites connues')),
@@ -479,6 +465,33 @@ class _Bullet extends StatelessWidget {
           Expanded(child: Text(text, style: style)),
         ],
       ),
+    );
+  }
+}
+
+/// Sources de même nature, une par ville : repliées, elles laissent lire le
+/// reste.
+class _SourceGroup extends StatelessWidget {
+  const _SourceGroup({super.key, required this.title, required this.tiles});
+
+  final String title;
+  final List<Widget> tiles;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return ExpansionTile(
+      tilePadding: EdgeInsets.zero,
+      childrenPadding: const EdgeInsets.only(left: ParkRadarSpacing.sm),
+      shape: const Border(),
+      title: Text(title, style: theme.textTheme.titleSmall),
+      subtitle: Text(
+        trCount(tiles.length, '{count} source', '{count} sources'),
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+      ),
+      children: tiles,
     );
   }
 }

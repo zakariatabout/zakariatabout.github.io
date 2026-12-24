@@ -109,10 +109,10 @@ void main() {
         ),
         findsOneWidget,
       );
-      // La zone à trafic limité de Paris et les parkings de Strasbourg.
+      // La zone à trafic limité de Paris.
       expect(
         find.textContaining('sous Licence Ouverte (Etalab)'),
-        findsNWidgets(2),
+        findsOneWidget,
       );
 
       // 4. Limites connues.
@@ -193,9 +193,14 @@ void main() {
     });
 
     test('les sources pointent vers des adresses https distinctes', () {
-      final urls = ParkAboutSheet.sources.map((source) => source.url).toList();
+      final all = [
+        ...ParkAboutSheet.sources,
+        ...ParkAboutSheet.streetSources,
+        ...ParkAboutSheet.liveSources,
+      ];
+      final urls = all.map((source) => source.url).toList();
       expect(urls.toSet().length, urls.length);
-      for (final source in ParkAboutSheet.sources) {
+      for (final source in all) {
         final uri = Uri.parse(source.url);
         expect(uri.scheme, 'https', reason: source.name);
         expect(uri.host, isNotEmpty, reason: source.name);
@@ -207,6 +212,62 @@ void main() {
       expect(urls, contains('https://openmaptiles.org/'));
       expect(urls, contains('https://www.openstreetmap.org/fixthemap'));
     });
+  });
+
+  testWidgets('les villes se déplient, chacune avec sa licence', (
+    tester,
+  ) async {
+    final opened = <String>[];
+    await _pumpSheet(tester, onOpenLink: opened.add);
+
+    for (final (group, sources, city, mention) in [
+      (
+        const Key('about-streets'),
+        ParkAboutSheet.streetSources,
+        'New York',
+        'NYC DOT',
+      ),
+      (
+        const Key('about-live'),
+        ParkAboutSheet.liveSources,
+        'Singapore',
+        'Singapore Open Data Licence version 1.0',
+      ),
+    ]) {
+      expect(find.text(city), findsNothing);
+      await tester.ensureVisible(find.byKey(group));
+      await tester.tap(find.byKey(group));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      expect(find.text('${sources.length} sources'), findsOneWidget);
+      for (final source in sources) {
+        final tile = find.descendant(
+          of: find.byKey(group),
+          matching: find.byKey(ValueKey('about-source-${source.url}')),
+        );
+        expect(tile, findsOneWidget, reason: source.name);
+        await tester.ensureVisible(tile);
+        await tester.pumpAndSettle();
+        await tester.tap(tile);
+        expect(opened.last, source.url);
+      }
+      expect(
+        find.descendant(
+          of: find.byKey(group),
+          matching: find.textContaining(mention),
+        ),
+        findsOneWidget,
+      );
+      await tester.ensureVisible(find.byKey(group));
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(group),
+          matching: find.text('${sources.length} sources'),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
   });
 
   group('liens', () {
@@ -265,12 +326,18 @@ void main() {
       final semantics = tester.ensureSemantics();
       await _pumpSheet(tester);
 
-      expect(find.byType(InkWell), findsNothing);
+      final first = ParkAboutSheet.sources.first;
+      expect(
+        find.descendant(
+          of: find.byKey(ValueKey('about-source-${first.url}')),
+          matching: find.byType(InkWell),
+        ),
+        findsNothing,
+      );
       expect(find.byIcon(Icons.open_in_new), findsNothing);
       // L'adresse reste lisible pour être recopiée.
       expect(find.text('openstreetmap.org/copyright'), findsOneWidget);
 
-      final first = ParkAboutSheet.sources.first;
       final node = tester.getSemantics(
         find.byKey(ValueKey('about-source-${first.url}')),
       );
