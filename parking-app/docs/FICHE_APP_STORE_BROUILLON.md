@@ -1,7 +1,7 @@
 # Fiche App Store de ParkRadar — BROUILLON
 
-> Brouillon rédigé pour la **1.3.0**, textes remis à jour pour la **1.5.0**
-> (22 décembre 2026) à partir de `FLUX_DE_DONNEES.md`. Rien n'a été saisi
+> Brouillon rédigé pour la **1.3.0**, textes remis à jour pour la **1.7.0**
+> (24 décembre 2026) à partir de `FLUX_DE_DONNEES.md`. Rien n'a été saisi
 > dans App Store Connect. Les numéros de ligne cités sont ceux de la 1.3.0 ;
 > le nom du symbole prime.
 
@@ -11,7 +11,7 @@ Règles suivies pour les textes de fiche :
 - aucun chiffre de précision ou de réussite : l'app n'en mesure aucun
   (calibrateur « identité », zéro observation supervisée) ;
 - aucun nom de marque ou d'app tierce ;
-- chaque fonction citée existe dans le code de la 1.5.0 (tableau en fin de
+- chaque fonction citée existe dans le code de la 1.7.0 (tableau en fin de
   section 1) ;
 - ce qui ne vaut que pour certaines villes est dit comme tel.
 
@@ -58,7 +58,7 @@ Variante : « Où se garer, dans le monde » (26).
 Indiquez où vous allez, à Paris ou ailleurs dans le monde. ParkRadar montre les rues où l’on peut se garer, à quel prix, et vous y guide à la voix.
 ```
 
-### Description — 3 258 caractères sur 4 000
+### Description — 3 948 caractères sur 4 000
 
 ```
 ParkRadar vous aide à vous garer en ville, à Paris comme à l’étranger.
@@ -71,11 +71,13 @@ CE QUE FAIT PARKRADAR
 • Les règles, rue par rue : gratuit, payant, réservé, interdit, durée limitée, à l’heure locale de la ville. Elles viennent de l’inventaire officiel à Paris et à Los Angeles, et des contributeurs d’OpenStreetMap ailleurs.
 • Un tour de recherche : un parcours qui enchaîne les rues où vous pouvez vous garer, ordonné selon les vrais temps de conduite entre elles.
 • Une ville en 3D : immeubles en relief, lumière du jour ou de la nuit, votre voiture et votre trajet au milieu des rues.
-• Un guidage de type GPS : flèche de manœuvre, distance, nom de la voie, flèche peinte sur la chaussée avant chaque virage, voix en français, recalcul si vous quittez l’itinéraire.
-• Les parkings : adresse de l’entrée, tarif, hauteur et horaires quand ils sont publiés, et le guidage direct pour y aller.
+• Un guidage de type GPS : flèche de manœuvre, distance, voies à prendre, flèche peinte sur la chaussée avant chaque virage, voix en français, limitation de vitesse là où elle est connue, nouvel itinéraire dès que vous en sortez.
+• D’autres itinéraires en vue d’ensemble, avec le temps en plus et les péages : touchez-en un pour le suivre.
+• Les parkings : adresse de l’entrée, tarif, hauteur et horaires quand ils sont publiés, et le guidage direct pour y aller. Dans les villes qu’Apple a photographiées, vous voyez l’endroit avant de partir.
 • Les places libres en direct là où la ville les publie : parkings de Nantes, Strasbourg, Gand, Hong Kong et de villes du Bade-Wurtemberg ; capteurs de rue à Los Angeles ; bornes de recharge à Paris.
 • Votre voiture en mémoire : un geste, « Je suis garé », et l’app retient où elle est, si la rue est payante et jusqu’à quand ; une flèche vous y ramène à pied. Demandez-le aussi à Siri, ou d’un appui long sur l’icône.
 • Le trajet sans ouvrir l’app : la prochaine manœuvre, la distance et l’heure d’arrivée restent sur l’écran verrouillé et dans la Dynamic Island.
+• Vos proches : envoyez votre heure d’arrivée ou l’endroit de la voiture ; le lien s’ouvre sans rien installer.
 • La fin du ticket : un compte à rebours sur l’écran verrouillé, un rappel dix minutes avant puis à l’échéance, et un repère libre pour l’étage ou le numéro de place.
 • Vos lieux : domicile, travail, favoris et destinations récentes.
 • Votre véhicule : voiture, deux-roues motorisé ou véhicule lourd, avec la prise en compte de la carte mobilité inclusion.
@@ -90,7 +92,7 @@ CE QUE PARKRADAR NE FAIT PAS
 
 • Il ne garantit aucune place. Hors des capteurs cités plus haut, il ne sait pas si une place précise est libre. La difficulté affichée à Paris est une estimation, pas encore vérifiée par des relevés de terrain.
 • Il ne connaît pas les règles de toutes les rues : dans certaines villes, elles sont peu renseignées. L’app le dit et propose alors les parkings.
-• Il ne connaît ni le trafic en direct ni les limitations de vitesse, et ne contourne pas les travaux.
+• Il ne connaît pas le trafic en direct et ne contourne pas les travaux : l’heure d’arrivée ne compte pas les bouchons.
 • Il ne paie pas le stationnement à votre place. Les tarifs et les horaires sont indicatifs : ce qui est affiché sur place fait foi.
 
 La signalisation sur place prévaut toujours. Ne manipulez pas votre téléphone en conduisant.
@@ -119,6 +121,26 @@ stationnement,parking,place,garer,rue,ville,voiture,guidage,gps,tarif,horodateur
 
 Treize mots, sans accent (un caractère accentué compte deux octets), sans le
 nom de l'app, sans nom d'app ou de société.
+
+### Nouveautés de la 1.7.0 — 1 244 caractères sur 4 000
+
+```
+• Un guidage plus vif : la voiture s’affiche là où elle est vraiment, et le nouvel itinéraire est prêt dès que vous manquez un virage.
+• Écran verrouillé et Dynamic Island : la prochaine manœuvre, la distance et l’heure d’arrivée, sans rouvrir l’app. La voix continue aussi.
+• Tunnels : la voiture continue d’avancer sans GPS, et l’app vous dit que sa position est estimée.
+• Limitation de vitesse là où elle est connue, et compteur qui rougit au-dessus.
+• Heure d’arrivée plus juste, calculée rue par rue.
+• Autres itinéraires en vue d’ensemble : le temps en plus, les péages, et un geste pour en changer.
+• La suite du trajet se déplie sous le pouce, avec toutes les étapes.
+• Partagez votre heure d’arrivée ou l’endroit de la voiture. Le lien s’ouvre sans rien installer.
+• « Je suis garé » d’un geste, depuis l’accueil, l’icône, Siri ou le Centre de contrôle. Si vous oubliez, l’app remarque que la voiture est restée et vous le demande.
+• Retrouvez votre voiture avec une grande flèche qui tourne avec le téléphone, rue par rue.
+• Une photo de Plans pour reconnaître l’entrée d’un parking ou lire les panneaux d’une rue avant d’y aller, dans les villes qu’Apple a photographiées.
+• Un accueil plus simple : vos lieux, un geste pour partir.
+```
+
+Chaque ligne correspond à une fonction présente dans le code de la 1.7.0. Les
+gains de vitesse du guidage ont été mesurés au simulateur, pas sur la route.
 
 ### Nouveautés de la 1.5.0 — 1 453 caractères sur 4 000
 
@@ -185,7 +207,7 @@ iOS de production (`lib/config.dart`, `simulationEnabled`).
 
 ### Correspondance entre la description et le code
 
-Chemins sous `parking-app/app/`, code de la 1.5.0 ; les numéros de ligne
+Chemins sous `parking-app/app/`, code de la 1.7.0 ; les numéros de ligne
 viennent du relevé de la 1.3.0.
 
 | Affirmation | Preuve |
@@ -201,6 +223,11 @@ viennent du relevé de la 1.3.0.
 | départ en un geste | `map_screen.dart`, `_leaveFor` |
 | « Me prévenir » avant la reprise du payant | `lib/widgets/park_parked_card.dart` ; `ParisStreetParkingRules.paidAgainAfter` |
 | guidage, voix en français, recalcul | `lib/services/voice_guidance_service.dart`, l. 29 ; contrôleur, `_maybeReroute` (l. 938) |
+| limitation de vitesse, tunnels | `lib/services/road_rules_service.dart` ; `lib/widgets/park_speedometer.dart` ; `lib/navigation/dead_reckoning.dart` |
+| autres itinéraires, péages | `lib/services/route_options_service.dart` ; `lib/services/route_options_finder.dart` ; `lib/widgets/park_route_tag.dart` |
+| heure d'arrivée et voiture partagées | `lib/models/shared_place.dart` ; `map_screen.dart`, `_shareArrival`, `_shareCar` ; `lib/services/share_sheet.dart` |
+| photo d'un parking, d'une rue (iPhone) | `lib/services/street_photos.dart` ; `ios/Runner/StreetPhotos.swift` |
+| écran verrouillé, Dynamic Island, Centre de contrôle | `lib/services/live_status.dart` ; `ios/ParkRadarLive` |
 | règles sur la carte | couche réglementaire, `README.md` (« payant, gratuit, résident, réservé et interdit ») |
 | infos du quartier | `lib/services/paris_city_data_service.dart`, `fetchInsights` (l. 119) |
 | guidage vers un parking couvert | contrôleur, `startDirectGuidance` (l. 814) ; bouton « Y aller », `lib/widgets/park_insights.dart`, l. 807 |

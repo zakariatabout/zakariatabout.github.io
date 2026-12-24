@@ -109,7 +109,8 @@ passent en plus par Plans d'Apple. Ce qui change [V] :
   une destination.
 - **Autorisations** : iOS, modes d'arrière-plan `location` et `audio`
   (`ios/Runner/Info.plist`) ; Android, `FOREGROUND_SERVICE`,
-  `FOREGROUND_SERVICE_LOCATION` et `WAKE_LOCK`.
+  `FOREGROUND_SERVICE_LOCATION` et `WAKE_LOCK`, plus `POST_NOTIFICATIONS`,
+  demandée au premier trajet (Android 13 et plus).
 
 ---
 
@@ -533,7 +534,7 @@ communautaire : `test/data_minimization_test.dart`, tous les tests verts le
 
 | Appels | `User-Agent` | Référence |
 |---|---|---|
-| IGN, Overpass, Paris Data, OSRM | `ParkRadar/1.3.0 (https://zakariatabout.github.io/parking)` | `lib/config.dart`, `kUserAgent` (l. 204-206) |
+| IGN, Overpass, Paris Data, OSRM | `ParkRadar/<version> (https://zakariatabout.github.io/parking)` | `lib/config.dart`, `kUserAgent` (l. 204-206) |
 | OpenFreeMap | `ParkRadar/<version> (fr.zakariatabout.parkingApp)` (aligné sur `AppConfig.appVersion` après le relevé) | `lib/map/vector_base_map_gpu.dart`, `_userAgent` |
 | Tuiles OpenStreetMap | `flutter_map (fr.zakariatabout.parkingApp)` | `map_screen.dart`, `userAgentPackageName` (l. 1611) ; `flutter_map 8.3.1`, `tile_layer.dart:284` |
 | Supabase | celui de la bibliothèque HTTP | `community_service.dart`, l. 100-104 |
@@ -621,7 +622,7 @@ Stockage `SharedPreferences` (préférences de l'app) :
 |---|---|---|---|
 | `active_parking_session_v1` | latitude et longitude de la voiture **à 6 décimales**, heure, indicateur « partagé » | 7 jours, puis effacée à la lecture ; effacée quand la place est libérée | `lib/services/parking_session_store.dart`, l. 41-46 |
 | `parking_timer_v1` | heure de fin du ticket, repère libre (120 caractères au plus), grille tarifaire de la zone ou règles de la rue relevées en se garant | jusqu'à la libération de la place | `lib/services/parking_timer_store.dart`, l. 51-63, 103, 114 |
-| `ongoing_trip_v1` | arrivée du trajet en cours (coordonnées, nom) et heure de départ, pour le reprendre si le téléphone ferme l'app | effacé à la fin du trajet ; 2 h au plus | `lib/services/trip_store.dart` |
+| `ongoing_trip_v1` | arrivée du trajet en cours (coordonnées, nom, et prix si c'est un parking) et heure de départ, pour le reprendre si le téléphone ferme l'app | effacé à la fin du trajet ; 2 h au plus | `lib/services/trip_store.dart` |
 | `app_settings_v1` | type de véhicule, **carte mobilité inclusion**, voix coupée, voix choisie et débit, écran de bienvenue déjà vu | sans limite | `lib/services/app_settings_store.dart`, l. 66-70, 103 |
 | `saved_places_v1` | domicile, travail, 20 favoris et 8 destinations récentes au plus : libellé, adresse, coordonnées, date du dernier usage | sans limite | `lib/services/saved_places_store.dart`, l. 28 ; `lib/models/saved_place.dart`, l. 131-139, 277-278 |
 | `search_outcomes_v1` | par guidage : heure de début, probabilité affichée, heure prévue, issue (trouvé ou abandonné), durée. **Aucune position.** | 500 entrées au plus, sans limite de temps | `lib/services/search_outcome_store.dart`, l. 39-40, 58-65, 91-103 |
