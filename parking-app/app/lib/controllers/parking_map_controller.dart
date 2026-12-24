@@ -1076,13 +1076,21 @@ class ParkingMapController extends ChangeNotifier {
   }
 
   /// [course] : cap et allure de la voiture, s'ils sont sûrs.
+  /// [isOnFoot] : on semble être descendu de voiture, et un piéton qui
+  /// s'éloigne n'a manqué aucun virage.
   void updateUserPosition(
     LatLng position, {
     double? accuracyMeters,
     Course? course,
+    bool isOnFoot = false,
   }) {
     _emit(_state.copyWith(userPosition: position));
-    if (_state.phase == ParkingMapPhase.guiding) {
+    if (_state.phase != ParkingMapPhase.guiding) return;
+    if (isOnFoot) {
+      _detour = null;
+      _deviation = Deviation.none;
+      _deviations.reset();
+    } else {
       _watchRoute(position, accuracyMeters: accuracyMeters, course: course);
     }
   }

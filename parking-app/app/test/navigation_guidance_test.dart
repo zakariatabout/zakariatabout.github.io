@@ -310,7 +310,7 @@ void main() {
           _step('Vous êtes arrivé, sur votre gauche', maneuver: 'arrive:left'),
           arrival: 'Indigo Bastille',
         ),
-        'Indigo Bastille, à gauche',
+        'Indigo Bastille, à\u00A0gauche',
       );
       expect(ParkNavBanner.headline(null), 'Suivez l’itinéraire');
     });
@@ -595,17 +595,17 @@ void main() {
         ),
       );
       await tester.pumpWidget(banner(label: '230 m'));
-      expect(find.text('Indigo Bastille, à droite'), findsOneWidget);
+      expect(find.text('Indigo Bastille, à\u00A0droite'), findsOneWidget);
       expect(find.textContaining('230', findRichText: true), findsOneWidget);
       expect(find.text('Vous êtes arrivé'), findsNothing);
 
       await tester.pumpWidget(banner(label: '0 m', hasArrived: true));
       await tester.pumpAndSettle();
       expect(find.text('Vous êtes arrivé'), findsOneWidget);
-      expect(find.text('Indigo Bastille, à droite'), findsOneWidget);
+      expect(find.text('Indigo Bastille, à\u00A0droite'), findsOneWidget);
       expect(find.textContaining('0', findRichText: true), findsNothing);
       expect(
-        find.bySemanticsLabel('Vous êtes arrivé, Indigo Bastille, à droite'),
+        find.bySemanticsLabel('Vous êtes arrivé, Indigo Bastille, à\u00A0droite'),
         findsOneWidget,
       );
     });

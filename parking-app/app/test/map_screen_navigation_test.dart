@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:parking_app/controllers/parking_map_controller.dart';
@@ -246,6 +247,7 @@ Future<ParkingMapController> _readyController({
   EventFetcher? fetchEvents,
   SpotFetcher? fetchSpots,
   Future<List<StreetSegment>> Function(LatLng)? fetchSegments,
+  DateTime Function() clock = DateTime.now,
 }) async {
   final segment = StreetSegment(
     id: 7,
@@ -275,6 +277,7 @@ Future<ParkingMapController> _readyController({
         ],
     fetchEvents: fetchEvents ?? (_) async => const [],
     fetchRoute: fetchRoute ?? (waypoints, {course}) async => route(waypoints),
+    clock: clock,
     fetchRoadRules: fetchRoadRules,
     fetchInsights: fetchInsights,
     reportEvent: (_, _) async {
@@ -767,9 +770,12 @@ void main() {
     late _ScriptedDetector detector;
     late RecordingSpeech voice;
     late _MemoryStore store;
+    var routes = 0;
+    var minutes = 0;
 
     /// Tout droit vers le nord sur 2 km, un virage à 1 200 m.
     DrivingRoute north(List<LatLng> waypoints) {
+      routes++;
       LatLng at(double meters) => LatLng(
         _destination.latitude + meters / 111195,
         _destination.longitude,
@@ -799,20 +805,23 @@ void main() {
       );
     }
 
-    LocationSample at(double meters, {double speed = 10}) => LocationSample(
-      position: LatLng(
-        _destination.latitude + meters / 111195,
-        _destination.longitude,
-      ),
-      timestamp: DateTime.now(),
-      accuracyMeters: 5,
-      speedMetersPerSecond: speed,
-      headingDegrees: 360,
-    );
+    LocationSample at(double meters, {double speed = 10, double east = 0}) =>
+        LocationSample(
+          position: LatLng(
+            _destination.latitude + meters / 111195,
+            _destination.longitude + east / 73200,
+          ),
+          timestamp: DateTime.now(),
+          accuracyMeters: 5,
+          speedMetersPerSecond: speed,
+          headingDegrees: 360,
+        );
 
     Future<void> drive(WidgetTester tester) async {
+      minutes = 0;
       map = await _readyController(
         route: north,
+        clock: () => DateTime.now().add(Duration(minutes: minutes)),
         fetchEvents: (_) async => throw StateError('aucun partage'),
       );
       phone = _ScriptedLocation();
@@ -880,6 +889,80 @@ void main() {
         detector.left?.position ?? at(500).position,
       );
       expect(find.text('Stationnement enregistré'), findsOneWidget);
+      await close(tester);
+    });
+
+    /// S'écarte de l'itinéraire, bien après l'avoir demandé.
+    Future<void> stray(
+      WidgetTester tester, {
+      required double from,
+      required double speed,
+    }) async {
+      minutes = 5;
+      for (var east = 20.0; east <= 160; east += 20) {
+        phone.controller.add(at(from, speed: speed, east: east));
+        await _settleAsync(tester);
+      }
+    }
+
+    testWidgets('un piéton n’a manqué aucun virage', (tester) async {
+      await drive(tester);
+      detector
+        ..next = ParkingGuess.likely
+        ..left = at(500, speed: 0);
+      final asked = routes;
+      final said = voice.spoken.length;
+      // La voiture est dessinée par-dessus tout le reste.
+      double metersFrom(LocationSample place) => const Distance()(
+        place.position,
+        tester
+            .widgetList<MarkerLayer>(find.byType(MarkerLayer))
+            .last
+            .markers
+            .single
+            .point,
+      );
+      await stray(tester, from: 520, speed: 1.4);
+      expect(find.text('Garé\u00A0?'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 3));
+      expect(
+        metersFrom(at(500)),
+        lessThan(2),
+        reason: 'la voiture reste où on l’a laissée',
+      );
+      expect(find.textContaining('Recalcul'), findsNothing);
+      expect(routes, asked);
+      expect(voice.spoken.length, said);
+
+      await tester.tap(find.text('Non, je continue'));
+      await stray(tester, from: 520, speed: 10);
+      expect(routes, greaterThan(asked));
+      await tester.pump(const Duration(seconds: 3));
+      expect(metersFrom(at(520, east: 160)), lessThan(30));
+      await tester.tap(find.byTooltip('Arrêter le guidage'));
+      await close(tester);
+    });
+
+    testWidgets('arrivé, on s’éloigne à pied sans rien entendre', (
+      tester,
+    ) async {
+      await drive(tester);
+      for (final meters in [500.0, 1000.0, 1500.0, 1960.0, 1990.0]) {
+        phone.controller.add(at(meters));
+        await _settleAsync(tester);
+      }
+      expect(voice.spoken.last, startsWith('Fin du tour'));
+      final asked = routes;
+      final said = voice.spoken.length;
+      await stray(tester, from: 1995, speed: 1.4);
+      expect(find.textContaining('Recalcul'), findsNothing);
+      expect(routes, asked);
+      expect(voice.spoken.length, said);
+
+      // Repartie en voiture : on la guide de nouveau.
+      await stray(tester, from: 1995, speed: 10);
+      expect(routes, greaterThan(asked));
+      await tester.tap(find.byTooltip('Arrêter le guidage'));
       await close(tester);
     });
 

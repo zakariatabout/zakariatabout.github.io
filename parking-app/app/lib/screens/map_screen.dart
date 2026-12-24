@@ -1618,6 +1618,10 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   bool get _isCarLeft =>
       _isCarNoted || _parkingDetector.guess != ParkingGuess.none;
 
+  /// Vrai aussi une fois arrivé, au pas : on descend, ou on manœuvre.
+  bool _isOnFoot(LocationSample sample) =>
+      _isCarLeft || _arrived && sample.speedMetersPerSecond < 2.5;
+
   void _watchParking(LocationSample sample) {
     if (_simulating) return;
     final before = _parkingDetector.guess;
@@ -2821,6 +2825,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
           measured.position,
           accuracyMeters: measured.accuracyMeters,
           course: measured.course,
+          isOnFoot: _isOnFoot(measured),
         );
         _syncRerouting();
         _updateVehiclePose(measured);
@@ -2968,8 +2973,11 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   /// flèche qui flotte sur les trottoirs ni de carte qui tournoie à l'arrêt.
   /// Hors itinéraire, on montre la mesure elle-même, avancée du chemin fait
   /// depuis (c'est l'information vraie pendant un recalcul).
-  void _updateVehiclePose(LocationSample sample) {
-    final snapshot = _guidanceSnapshot;
+  void _updateVehiclePose(LocationSample measured) {
+    // Descendu de voiture, on la voit là où elle est restée.
+    final left = _isCarLeft ? _parkingDetector.car : null;
+    final sample = left ?? measured;
+    final snapshot = left == null ? _guidanceSnapshot : null;
     final snapped = snapshot?.snappedPosition;
     final onRoute =
         snapshot != null &&

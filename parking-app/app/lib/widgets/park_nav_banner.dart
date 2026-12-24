@@ -106,8 +106,8 @@ class ParkNavBanner extends StatelessWidget {
     if (step.kind.isArrival) {
       return switch (step.kind) {
         _ when arrival == null => 'Fin du tour',
-        ManeuverKind.arriveLeft => '$arrival, à gauche',
-        ManeuverKind.arriveRight => '$arrival, à droite',
+        ManeuverKind.arriveLeft => '$arrival, à\u00A0gauche',
+        ManeuverKind.arriveRight => '$arrival, à\u00A0droite',
         _ => arrival,
       };
     }
