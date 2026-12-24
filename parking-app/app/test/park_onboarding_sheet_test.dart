@@ -17,7 +17,7 @@ Widget _host(Widget child, {ThemeData? theme, double textScale = 1}) =>
     );
 
 void main() {
-  testWidgets('quatre idées, dont l’honnêteté sur les données', (tester) async {
+  testWidgets('trois lignes, dont l’honnêteté sur les places', (tester) async {
     var started = 0;
     var about = 0;
     tester.view.physicalSize = const Size(390, 1400);
@@ -33,24 +33,30 @@ void main() {
     expect(find.text('Bienvenue dans ParkRadar'), findsOneWidget);
     expect(find.text('Dites où vous allez'), findsOneWidget);
     expect(find.text('Laissez-vous guider'), findsOneWidget);
-    expect(find.text('Des indications, pas des garanties'), findsOneWidget);
-    expect(find.text('Sans compte ni publicité'), findsOneWidget);
+    expect(find.text('Le panneau a le dernier mot'), findsOneWidget);
+    // Aucune promesse : le seul emploi du mot « garantie » est sa négation.
     expect(
-      find.textContaining('panneau sur place prévaut toujours'),
+      find.text('Aucune place n’est réservée ni garantie.'),
       findsOneWidget,
     );
-    // Aucune promesse : le seul emploi du mot « garantie » est sa négation.
-    expect(find.textContaining('place garantie'), findsNothing);
-    expect(find.textContaining('garantit'), findsNothing);
+    expect(find.textContaining('garanti'), findsOneWidget);
+    // Lu en cinq secondes : trente mots en tout, titres compris.
+    final words = [
+      for (final text in tester.widgetList<Text>(find.byType(Text)))
+        ...text.data!.split(RegExp(r'[\s·]+')).where((word) => word.isNotEmpty),
+    ];
+    expect(words.length, lessThan(50));
 
     // La police de test est large : les boutons sont sous le pli de la
     // feuille défilante, on les amène à l'écran avant de les toucher.
     await tester.ensureVisible(find.text('Commencer'));
     await tester.pump();
     await tester.tap(find.text('Commencer'));
-    await tester.ensureVisible(find.text('Sources et usage de vos données'));
+    await tester.ensureVisible(
+      find.text('Sans compte ni publicité · Vos données'),
+    );
     await tester.pump();
-    await tester.tap(find.text('Sources et usage de vos données'));
+    await tester.tap(find.text('Sans compte ni publicité · Vos données'));
     expect([started, about], [1, 1]);
   });
 
@@ -63,7 +69,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(_host(ParkOnboardingSheet(onStart: () {})));
     expect(find.text('Commencer'), findsOneWidget);
-    expect(find.text('Sources et usage de vos données'), findsNothing);
+    expect(find.text('Sans compte ni publicité · Vos données'), findsNothing);
   });
 
   testWidgets('petit écran, texte agrandi, thème sombre : aucun débordement', (

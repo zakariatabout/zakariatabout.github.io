@@ -1,5 +1,6 @@
 import 'dart:ui';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:parking_app/scene3d/city_scene_controller.dart';
@@ -142,6 +143,69 @@ void main() {
       scene.look(_view());
       _play(scene, 2);
       expect(scene.opacity, 1);
+    });
+
+    group('avant d’aller dans un autre quartier', () {
+      const republique = LatLng(48.8674, 2.3636);
+      const montmartre = LatLng(48.8867, 2.3431);
+
+      test('attend que la ville y soit', () async {
+        final server = FakeCityServer();
+        final scene = await _ready(server);
+        final before = server.tileRequests.length;
+        var landed = 0;
+        expect(scene.landAt(montmartre, () => landed++), isTrue);
+        expect(landed, 0);
+        _play(scene, 0.1);
+        await pumpEventQueue();
+        expect(server.tileRequests.length, greaterThan(before));
+        expect(landed, 1);
+        // Elle y est : plus rien à attendre.
+        expect(scene.landAt(montmartre, () => landed++), isFalse);
+        expect(landed, 1);
+      });
+
+      test('n’attend pas plus d’une seconde', () async {
+        final server = FakeCityServer();
+        final scene = await _ready(server);
+        server.status = 503;
+        fakeAsync((async) {
+          var landed = 0;
+          expect(scene.landAt(montmartre, () => landed++), isTrue);
+          _play(scene, 0.1);
+          async.elapse(const Duration(milliseconds: 800));
+          expect(landed, 0);
+          async.elapse(const Duration(milliseconds: 200));
+          expect(landed, 1);
+        });
+      });
+
+      test('une autre destination annule la première', () async {
+        final server = FakeCityServer();
+        final scene = await _ready(server);
+        final landed = <String>[];
+        scene
+          ..landAt(montmartre, () => landed.add('Montmartre'))
+          ..landAt(republique, () => landed.add('République'));
+        _play(scene, 0.1);
+        await pumpEventQueue();
+        expect(landed, isNot(contains('Montmartre')));
+      });
+
+      test('une autre région ne s’attend pas : il faut tout changer', () async {
+        final scene = await _ready(FakeCityServer());
+        expect(
+          scene.landAt(const LatLng(33.5903, -7.5910), () => fail('trop tard')),
+          isFalse,
+        );
+      });
+
+      test('sait s’il y a du vide à survoler', () async {
+        final scene = await _ready(FakeCityServer());
+        const near = LatLng(48.8545, 2.3701);
+        expect(scene.isReadyBetween(_bastille, near), isTrue);
+        expect(scene.isReadyBetween(_bastille, montmartre), isFalse);
+      });
     });
 
     test('sur un grand écran, se charge jusqu’au bord, fiche ou pas', () async {

@@ -207,7 +207,8 @@ void main() {
 
     await service.fetchSpotsOrThrow(_precise);
 
-    expect(requested, hasLength(2));
+    // Les noms, l'inventaire d'un coup, puis page par page en secours.
+    expect(requested, hasLength(3));
     for (final uri in requested) {
       final where = uri.queryParameters['where']!;
       expect(where, contains("POINT(2.3522 48.8566)"));

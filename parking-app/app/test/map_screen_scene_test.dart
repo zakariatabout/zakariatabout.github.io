@@ -25,6 +25,7 @@ import 'package:parking_app/services/routing_service.dart';
 import 'package:parking_app/services/saved_places_store.dart';
 import 'package:parking_app/widgets/park_compass_needle.dart';
 import 'package:parking_app/widgets/park_nav_banner.dart';
+import 'package:parking_app/widgets/park_sheet_parts.dart';
 import 'package:parking_app/widgets/park_speedometer.dart';
 import 'package:parking_app/widgets/widgets.dart';
 
@@ -123,37 +124,50 @@ class _World {
   final _Session session;
   final server = FakeCityServer();
   late final scene = CitySceneController(tiles: server.store());
+
+  /// Retient tout ce qu'on sait d'une destination.
+  Completer<void>? places;
+
   late final ParkingMapController map = controller(
-    streets: (center) async => [
-      StreetSegment(
-        id: 7,
-        name: 'RUE DE TEST',
-        highwayType: 'residential',
-        knownCapacity: 5,
-        points: [center, LatLng(center.latitude, center.longitude + 0.0008)],
-      ),
-    ],
-    spots: (center) async => [
-      ParkingSpot(
-        regime: ParkingRegime.payant,
-        points: [
-          LatLng(center.latitude - 0.0008, center.longitude - 0.0010),
-          LatLng(center.latitude - 0.0008, center.longitude + 0.0010),
-        ],
-        streetName: 'RUE DU TROTTOIR',
-      ),
-    ],
-    route: _route,
-    insights: (_) async => const CityInsights(
-      garages: [
-        ParkingGarage(
-          id: 'g',
-          name: 'Parking Bastille',
-          position: _garage,
-          isPublic: true,
+    streets: (center) async {
+      await places?.future;
+      return [
+        StreetSegment(
+          id: 7,
+          name: 'RUE DE TEST',
+          highwayType: 'residential',
+          knownCapacity: 5,
+          points: [center, LatLng(center.latitude, center.longitude + 0.0008)],
         ),
-      ],
-    ),
+      ];
+    },
+    spots: (center) async {
+      await places?.future;
+      return [
+        ParkingSpot(
+          regime: ParkingRegime.payant,
+          points: [
+            LatLng(center.latitude - 0.0008, center.longitude - 0.0010),
+            LatLng(center.latitude - 0.0008, center.longitude + 0.0010),
+          ],
+          streetName: 'RUE DU TROTTOIR',
+        ),
+      ];
+    },
+    route: _route,
+    insights: (_) async {
+      await places?.future;
+      return const CityInsights(
+        garages: [
+          ParkingGarage(
+            id: 'g',
+            name: 'Parking Bastille',
+            position: _garage,
+            isPublic: true,
+          ),
+        ],
+      );
+    },
   );
 
   Future<void> show(
@@ -234,6 +248,47 @@ void main() {
     expect(place.dx, inExclusiveRange(20, 370));
     expect(world.scene.content.beacons, hasLength(1));
     expect(world.scene.content.ribbons, isNotEmpty);
+    await world.close(tester);
+  });
+
+  testWidgets('d’un quartier à l’autre, la vue ne survole pas du vide', (
+    tester,
+  ) async {
+    // Assez près pour que la carte y glisse, trop loin pour que la ville soit
+    // chargée en chemin.
+    const villette = LatLng(48.8938, 2.3902);
+    final world = _World();
+    await world.show(tester, hasDestination: false);
+    await tester.tap(find.byTooltip('Afficher ma position'));
+    await tester.pumpAndSettle();
+    final answers = world.server.hold();
+    final places = world.places = Completer<void>();
+
+    unawaited(world.map.selectDestination(at('La Villette', villette)));
+    for (var frame = 0; frame < 12; frame++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    // La fiche a changé, la carte attend la ville où elle va.
+    expect(world.map.state.destination, villette);
+    double gap() => const Distance()(
+      world.scene.frame!.toLatLng(world.scene.camera.x, world.scene.camera.y),
+      villette,
+    );
+    expect(gap(), greaterThan(4000));
+    expect(world.scene.opacity, 1);
+
+    answers.complete();
+    final gaps = <double>[];
+    for (var frame = 0; frame < 30; frame++) {
+      await tester.pump(const Duration(milliseconds: 50));
+      gaps.add(gap());
+    }
+    // Ici ou là-bas, jamais entre les deux.
+    expect(gaps.where((meters) => meters > 700 && meters < 4000), isEmpty);
+    expect(gaps.last, lessThan(700));
+    expect(world.scene.opacity, 1);
+    places.complete();
+    await tester.pumpAndSettle();
     await world.close(tester);
   });
 
@@ -734,11 +789,14 @@ void main() {
     await world.close(tester);
   });
 
-  testWidgets('petit téléphone couché : libérer sa place reste à portée', (
+  testWidgets('petit téléphone couché : l’action du moment reste à portée', (
     tester,
   ) async {
     final world = _World(parked: const LatLng(48.8540, 2.3560));
     await world.show(tester, size: const Size(667, 375));
+    expect(find.byType(ParkMainAction).hitTestable(), findsOneWidget);
+    await tester.ensureVisible(find.text('Je libère ma place'));
+    await tester.pump();
     expect(find.text('Je libère ma place').hitTestable(), findsOneWidget);
     await world.close(tester);
   });

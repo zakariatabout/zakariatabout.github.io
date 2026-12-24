@@ -9,6 +9,7 @@ import 'package:parking_app/models/city_insights.dart';
 import 'package:parking_app/models/parking_spot.dart';
 import 'package:parking_app/models/saved_place.dart';
 import 'package:parking_app/models/street_segment.dart';
+import 'package:parking_app/navigation/parking_detector.dart';
 import 'package:parking_app/screens/map_screen.dart';
 import 'package:parking_app/services/app_settings_store.dart';
 import 'package:parking_app/services/geocoding_service.dart';
@@ -62,8 +63,44 @@ class _FixedLocation implements LocationService {
 class _ScriptedLocation extends _FixedLocation {
   final controller = StreamController<LocationSample>.broadcast();
 
+  /// Fois où l'écran s'est mis à l'écouter.
+  int listens = 0;
+
   @override
-  Stream<LocationSample> watch() => controller.stream;
+  Stream<LocationSample> watch() {
+    listens++;
+    return controller.stream;
+  }
+}
+
+/// Avis dicté par le test : le vrai demande des minutes de trajet.
+class _ScriptedDetector extends ParkingDetector {
+  _ScriptedDetector() : super(DateTime(2026));
+
+  ParkingGuess next = ParkingGuess.none;
+  LocationSample? left;
+  bool isOver = false;
+  ParkingGuess _said = ParkingGuess.none;
+
+  @override
+  ParkingGuess get guess => _said;
+
+  @override
+  LocationSample? get car => left;
+
+  @override
+  ParkingGuess read(LocationSample sample, {required bool isOnRoute}) =>
+      _said = next;
+
+  @override
+  bool isIdle(DateTime now, {bool hasArrived = false}) =>
+      isOver || _said == ParkingGuess.certain;
+
+  @override
+  void dismiss() {
+    _said = next = ParkingGuess.none;
+    left = null;
+  }
 }
 
 /// Planificateur de rappels qui enregistre ce qu'on lui demande.
@@ -264,6 +301,7 @@ Future<void> _pump(
   ParkingReminderScheduler? reminders,
   AppSettingsStore? settingsStore,
   SavedPlacesStore? savedPlacesStore,
+  ParkingDetector Function(DateTime) detectParking = ParkingDetector.new,
 }) async {
   const size = Size(390, 844);
   tester.view.physicalSize = size;
@@ -286,6 +324,7 @@ Future<void> _pump(
             settingsStore ??
             InMemoryAppSettingsStore(const AppSettings(onboardingSeen: true)),
         savedPlacesStore: savedPlacesStore ?? InMemorySavedPlacesStore(),
+        detectParking: detectParking,
       ),
     ),
   );
@@ -319,6 +358,30 @@ Future<void> _settleAsync(WidgetTester tester) async {
   for (var turn = 0; turn < 5; turn++) {
     await tester.pump();
   }
+}
+
+/// Envoie l'app derrière une autre, ou écran éteint.
+Future<void> _hide(WidgetTester tester) async {
+  for (final state in const [
+    AppLifecycleState.inactive,
+    AppLifecycleState.hidden,
+    AppLifecycleState.paused,
+  ]) {
+    tester.binding.handleAppLifecycleStateChanged(state);
+  }
+  await _settleAsync(tester);
+}
+
+Future<void> _show(WidgetTester tester) async {
+  for (final state in const [
+    AppLifecycleState.hidden,
+    AppLifecycleState.inactive,
+    AppLifecycleState.resumed,
+  ]) {
+    tester.binding.handleAppLifecycleStateChanged(state);
+  }
+  await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+  await _settleAsync(tester);
 }
 
 void main() {
@@ -538,6 +601,201 @@ void main() {
     await tester.pump();
     unawaited(location.controller.close());
     await _dispose(tester, controller);
+  });
+
+  group('trajet qu’on ne regarde plus', () {
+    late ParkingMapController map;
+    late _ScriptedLocation phone;
+    late _ScriptedDetector detector;
+    late RecordingSpeech voice;
+    late _MemoryStore store;
+
+    /// Tout droit vers le nord sur 2 km, un virage à 1 200 m.
+    DrivingRoute north(List<LatLng> waypoints) {
+      LatLng at(double meters) => LatLng(
+        _destination.latitude + meters / 111195,
+        _destination.longitude,
+      );
+      RouteStep step(
+        String text,
+        String maneuver,
+        double from,
+        double meters,
+      ) => RouteStep(
+        instruction: text,
+        maneuver: maneuver,
+        location: at(from),
+        durationSeconds: meters / 15,
+        distanceMeters: meters,
+        streetName: 'Rue du Test',
+      );
+      return DrivingRoute(
+        points: [at(0), at(1200), at(2000)],
+        durationSeconds: 133,
+        distanceMeters: 2000,
+        steps: [
+          step('Démarrez', 'depart', 0, 1200),
+          step('Tournez à droite', 'turn:right', 1200, 800),
+          step('Vous êtes arrivé', 'arrive', 2000, 0),
+        ],
+      );
+    }
+
+    LocationSample at(double meters, {double speed = 10}) => LocationSample(
+      position: LatLng(
+        _destination.latitude + meters / 111195,
+        _destination.longitude,
+      ),
+      timestamp: DateTime.now(),
+      accuracyMeters: 5,
+      speedMetersPerSecond: speed,
+      headingDegrees: 360,
+    );
+
+    Future<void> drive(WidgetTester tester) async {
+      map = await _readyController(
+        route: north,
+        fetchEvents: (_) async => throw StateError('aucun partage'),
+      );
+      phone = _ScriptedLocation();
+      detector = _ScriptedDetector();
+      voice = RecordingSpeech();
+      store = _MemoryStore();
+      await _pump(
+        tester,
+        controller: map,
+        store: store,
+        location: phone,
+        engine: voice,
+        detectParking: (_) => detector,
+      );
+      await tester.tap(find.text('Y aller'));
+      await _settleAsync(tester);
+      phone.controller.add(at(20));
+      await _settleAsync(tester);
+    }
+
+    Future<void> close(WidgetTester tester) async {
+      unawaited(phone.controller.close());
+      await _dispose(tester, map);
+    }
+
+    testWidgets('écran éteint, la voix guide encore', (tester) async {
+      await drive(tester);
+      await _hide(tester);
+      expect(phone.controller.hasListener, isTrue);
+      phone.controller.add(at(850));
+      await _settleAsync(tester);
+      expect(voice.spoken.last, matches('Dans [34]00 mètres, tournez'));
+
+      // Un GPS relancé écran éteint ne repart plus : celui-ci reste ouvert.
+      await tester.pump(const Duration(minutes: 2));
+      expect(phone.listens, 1);
+      phone.controller.add(at(1090));
+      await _settleAsync(tester);
+      expect(voice.spoken.last, startsWith('Dans 100 mètres, tournez'));
+
+      await tester.pump(const Duration(minutes: 1));
+      await _show(tester);
+      expect(phone.listens, 2);
+      await close(tester);
+    });
+
+    testWidgets('garé sans rien toucher : un geste suffit', (tester) async {
+      await drive(tester);
+      detector
+        ..next = ParkingGuess.likely
+        ..left = at(500, speed: 0);
+      final said = voice.spoken.length;
+      phone.controller.add(at(900, speed: 1.4));
+      await _settleAsync(tester);
+      expect(find.text('Garé ?'), findsOneWidget);
+      expect(find.text('Voiture restée à 400 m'), findsOneWidget);
+      expect(voice.spoken.length, said, reason: 'la voix ne suit pas à pied');
+      expect(store.session, isNull);
+
+      await tester.tap(find.text('Oui, garder la place'));
+      await _settleAsync(tester);
+      expect(map.state.phase, isNot(ParkingMapPhase.guiding));
+      expect(
+        store.session!.position,
+        detector.left?.position ?? at(500).position,
+      );
+      expect(find.text('Stationnement enregistré'), findsOneWidget);
+      await close(tester);
+    });
+
+    testWidgets('« Non, je continue » rend la voix', (tester) async {
+      await drive(tester);
+      detector
+        ..next = ParkingGuess.likely
+        ..left = at(500, speed: 0);
+      phone.controller.add(at(840, speed: 1.4));
+      await _settleAsync(tester);
+      await tester.tap(find.text('Non, je continue'));
+      await _settleAsync(tester);
+      expect(find.text('Garé ?'), findsNothing);
+      expect(find.text('Place trouvée'), findsOneWidget);
+      phone.controller.add(at(850));
+      await _settleAsync(tester);
+      expect(voice.spoken.last, matches('Dans [34]00 mètres, tournez'));
+      await tester.tap(find.byTooltip('Arrêter le guidage'));
+      await close(tester);
+      expect(store.session, isNull);
+    });
+
+    testWidgets('garé puis parti, écran éteint : la voiture est notée', (
+      tester,
+    ) async {
+      await drive(tester);
+      await _hide(tester);
+      final car = at(500, speed: 0);
+      detector
+        ..next = ParkingGuess.certain
+        ..left = car;
+      phone.controller.add(at(700, speed: 1.4));
+      await _settleAsync(tester);
+      // Le téléphone peut fermer l'app : tout est déjà gardé, et le GPS dort.
+      expect(store.session!.position, car.position);
+      expect(phone.controller.hasListener, isFalse);
+
+      await _show(tester);
+      expect(map.state.phase, isNot(ParkingMapPhase.guiding));
+      expect(map.state.parkedPosition, car.position);
+      expect(find.text('Stationnement enregistré'), findsOneWidget);
+      expect(find.textContaining('là où vous l’avez laissée'), findsOneWidget);
+      await close(tester);
+    });
+
+    testWidgets('longtemps à l’arrêt, écran éteint : on demande au retour', (
+      tester,
+    ) async {
+      await drive(tester);
+      await _hide(tester);
+      detector
+        ..left = at(500, speed: 0)
+        ..isOver = true;
+      await tester.pump(const Duration(minutes: 1));
+      await _settleAsync(tester);
+      expect(store.session, isNotNull);
+      expect(phone.controller.hasListener, isFalse);
+
+      await _show(tester);
+      expect(map.state.phase, ParkingMapPhase.guiding);
+      expect(find.text('Garé ?'), findsOneWidget);
+      expect(phone.controller.hasListener, isTrue);
+
+      // Elle repart : rien à garder, et la voix revient.
+      detector.left = null;
+      phone.controller.add(at(850));
+      await _settleAsync(tester);
+      expect(find.text('Garé ?'), findsNothing);
+      expect(store.session, isNull);
+      phone.controller.add(at(860));
+      await _settleAsync(tester);
+      expect(voice.spoken.last, matches('Dans [34]00 mètres, tournez'));
+      await close(tester);
+    });
   });
 
   testWidgets('virage manqué : l’écran le montre, la voix attend', (
@@ -1336,7 +1594,7 @@ void main() {
 
     await tester.tap(find.byTooltip('Réglages'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Deux-roues motorisé'));
+    await tester.tap(find.text('Moto, scooter'));
     await tester.pumpAndSettle();
 
     expect(settingsStore.settings.vehicle, VehicleProfile.motorbike);
@@ -1737,6 +1995,53 @@ void main() {
     await _dispose(tester, controller);
   });
 
+  testWidgets('« Y aller » touché pendant le chargement : on part dès que '
+      'les rues sont là', (tester) async {
+    final spots = Completer<List<ParkingSpot>>();
+    final controller = await _readyController(
+      selectDestination: false,
+      fetchSpots: (_) => spots.future,
+    );
+    await _pump(
+      tester,
+      controller: controller,
+      store: _MemoryStore(),
+      location: _FixedLocation(),
+    );
+    await tester.pumpAndSettle();
+    unawaited(
+      controller.selectDestination(
+        GeocodingResult(
+          displayName: '12 Rue Oberkampf, Paris',
+          location: _destination,
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('Y aller'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Départ imminent…'), findsOneWidget);
+    expect(controller.state.phase, isNot(ParkingMapPhase.guiding));
+
+    spots.complete([
+      ParkingSpot(
+        regime: ParkingRegime.payant,
+        points: const [_destination, LatLng(48.8566, 2.3530)],
+        streetName: 'RUE DE TEST',
+        capacity: 12,
+      ),
+    ]);
+    for (var frame = 0; frame < 8; frame++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(controller.state.phase, ParkingMapPhase.guiding);
+    expect(controller.state.directTarget, isNull, reason: 'le tour de rues');
+
+    await tester.tap(find.byTooltip('Arrêter le guidage'));
+    await tester.pump();
+    await _dispose(tester, controller);
+  });
+
   testWidgets('départ demandé trop vite : on peut y renoncer', (tester) async {
     final controller = await _readyController(
       selectDestination: false,
@@ -2040,7 +2345,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Bienvenue dans ParkRadar'), findsOneWidget);
-    expect(find.text('Des indications, pas des garanties'), findsOneWidget);
+    expect(find.text('Le panneau a le dernier mot'), findsOneWidget);
     expect(settingsStore.settings.onboardingSeen, isFalse);
 
     await tester.ensureVisible(find.text('Commencer'));

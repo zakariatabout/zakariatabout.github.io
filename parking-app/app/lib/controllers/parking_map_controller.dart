@@ -592,7 +592,15 @@ class ParkingMapController extends ChangeNotifier {
     _emit(_state.copyWith(notice: null));
   }
 
-  Future<void> selectDestination(GeocodingResult result) async {
+  Future<void> _settled = Future.value();
+
+  /// Fini quand toutes les sources de la destination en cours ont répondu.
+  Future<void> get destinationSettled => _settled;
+
+  Future<void> selectDestination(GeocodingResult result) =>
+      _settled = _loadDestination(result);
+
+  Future<void> _loadDestination(GeocodingResult result) async {
     final generation = ++_destinationGeneration;
     _routeGeneration++;
     _communityTimer?.cancel();

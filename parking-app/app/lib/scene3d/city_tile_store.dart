@@ -56,10 +56,11 @@ class CityTileStore extends ChangeNotifier {
   /// « 神宮通り » → « Jingu-dori Street ». Null si elle n'en donne pas.
   String? readableNameOf(String written) => _readableNames[written];
 
-  /// Vrai si la tuile qui contient [place] est prête.
-  bool has(LatLng place) {
+  /// Vrai si la ville est prête à [place], et [radius] mètres autour.
+  bool has(LatLng place, {double radius = 0}) {
     final frame = _frame;
-    return frame != null && _around(frame, place, 0).every(_ready.containsKey);
+    return frame != null &&
+        _around(frame, place, radius).every(_ready.containsKey);
   }
 
   /// Vrai quand plus rien de ce qui a été demandé ne manque.

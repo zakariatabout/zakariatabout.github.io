@@ -6,6 +6,7 @@ import 'package:parking_app/services/app_settings_store.dart';
 import 'package:parking_app/services/parking_timer_store.dart';
 import 'package:parking_app/widgets/park_parked_card.dart';
 import 'package:parking_app/widgets/park_settings_sheet.dart';
+import 'package:parking_app/widgets/park_sheet_parts.dart';
 
 const _zone1 = StreetParkingTariff(
   zone: '1',
@@ -66,6 +67,117 @@ void main() {
     await tester.tap(find.text('Payer'));
     await tester.tap(find.text('Je libère ma place'));
     expect(taps, ['timer', 'note', 'walk', 'pay', 'release']);
+  });
+
+  testWidgets('une seule grande action, celle du moment', (tester) async {
+    Future<String> mainAction({
+      required int minutesAgo,
+      DateTime? now,
+      bool isParis = true,
+      bool isBeside = false,
+      bool hasDestination = true,
+      ParkingTimer timer = ParkingTimer.empty,
+      bool hasDisabledPermit = false,
+    }) async {
+      final at = now ?? friday;
+      await tester.pumpWidget(
+        _host(
+          ParkParkedCard(
+            parkedAt: at.subtract(Duration(minutes: minutesAgo)),
+            timer: timer,
+            isParis: isParis,
+            hasDisabledPermit: hasDisabledPermit,
+            clock: () => at,
+            onRelease: () {},
+            onWalkToCar: isBeside ? null : () {},
+            onSetTimer: () {},
+            onEditNote: () {},
+            onPay: isParis ? () {} : null,
+            destinationLabel: hasDestination ? 'Destination à 350 m' : null,
+            onWalkToDestination: hasDestination ? () {} : null,
+          ),
+        ),
+      );
+      final main = find.byType(ParkMainAction);
+      expect(main, findsOneWidget);
+      final label = tester.widget<ParkMainAction>(main).action.label;
+      // Jamais deux fois la même.
+      expect(find.text(label), findsOneWidget);
+      return label;
+    }
+
+    // On vient de se garer : payer s'il le faut, puis finir à pied.
+    expect(await mainAction(minutesAgo: 1), 'Payer');
+    final ticket = ParkingTimer(endsAt: friday.add(const Duration(hours: 1)));
+    expect(
+      await mainAction(minutesAgo: 1, timer: ticket),
+      'Destination à 350 m',
+    );
+    expect(
+      await mainAction(minutesAgo: 1, hasDisabledPermit: true),
+      'Destination à 350 m',
+    );
+    expect(
+      await mainAction(minutesAgo: 1, now: DateTime(2026, 11, 15, 11)),
+      'Destination à 350 m',
+      reason: 'le dimanche, rien à payer',
+    );
+    expect(
+      await mainAction(minutesAgo: 1, isParis: false),
+      'Destination à 350 m',
+    );
+    // On revient : retrouver la voiture, puis repartir.
+    expect(await mainAction(minutesAgo: 90), 'Y aller à pied');
+    expect(
+      await mainAction(minutesAgo: 90, isBeside: true),
+      'Je libère ma place',
+    );
+    // Garé à l'instant devant sa destination : rien ne presse.
+    expect(
+      await mainAction(
+        minutesAgo: 1,
+        isParis: false,
+        isBeside: true,
+        hasDestination: false,
+      ),
+      'Je libère ma place',
+    );
+    expect(
+      tester.widget<ParkMainAction>(find.byType(ParkMainAction)).isQuiet,
+      isTrue,
+    );
+  });
+
+  testWidgets('petit écran, texte agrandi : les cases tiennent', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(
+          size: Size(320, 1400),
+          textScaler: TextScaler.linear(1.8),
+        ),
+        child: _host(
+          ParkParkedCard(
+            parkedAt: friday,
+            timer: ParkingTimer.empty,
+            clock: () => friday,
+            onRelease: () {},
+            onWalkToCar: () {},
+            onSetTimer: () {},
+            onEditNote: () {},
+            onPay: () {},
+            destinationLabel: 'Destination à 350 m',
+            onWalkToDestination: () {},
+          ),
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    expect(find.text('Ajouter un repère'), findsOneWidget);
   });
 
   testWidgets('hors de Paris : le panneau, jamais les heures de Paris', (
@@ -403,7 +515,7 @@ void main() {
     expect(about, 1);
 
     // Deux-roues : la carte PMR ne s'applique pas, l'interrupteur se grise.
-    await tester.tap(find.text('Deux-roues motorisé'));
+    await tester.tap(find.text('Moto, scooter'));
     await tester.pump();
     expect(changes.last.vehicle, VehicleProfile.motorbike);
     final pmr = tester.widget<SwitchListTile>(

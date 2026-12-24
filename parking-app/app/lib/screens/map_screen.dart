@@ -25,6 +25,7 @@ import '../models/saved_place.dart';
 import '../navigation/dead_reckoning.dart';
 import '../navigation/maneuver.dart';
 import '../navigation/nav_pose_animator.dart';
+import '../navigation/parking_detector.dart';
 import '../navigation/route_simulator.dart';
 import '../navigation/speed_reader.dart';
 import '../navigation/tour_progress.dart';
@@ -110,6 +111,7 @@ class MapScreen extends StatefulWidget {
     this.settingsStore,
     this.savedPlacesStore,
     this.scene,
+    this.detectParking = ParkingDetector.new,
   });
 
   final ParkingMapController? controller;
@@ -133,6 +135,9 @@ class MapScreen extends StatefulWidget {
 
   /// Ville en relief (défaut : tuiles d'OpenFreeMap, sauf sous `flutter test`).
   final CitySceneController? scene;
+
+  /// Ce qui comprend, à chaque trajet, qu'on vient de se garer.
+  final ParkingDetector Function(DateTime start) detectParking;
 
   /// Calibrateur de probabilité appliqué au moteur de prédiction quand
   /// l'écran construit son propre contrôleur (chargé par [CalibrationStore]
@@ -326,6 +331,15 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   /// recentrage animé avant de reprendre le suivi image par image.
   DateTime? _recenterUntil;
   Timer? _gpsRetryTimer;
+
+  /// Voit qu'on s'est garé sans que rien ne soit touché.
+  late ParkingDetector _parkingDetector = widget.detectParking(DateTime.now());
+
+  /// Vrai si l'endroit est déjà gardé sans qu'on ait encore dit oui.
+  bool _isCarNoted = false;
+
+  /// Bat tant qu'un trajet se suit écran éteint.
+  Timer? _hiddenTripTimer;
   int _gpsRetryDelaySeconds = 3;
 
   /// Sans mesure exploitable aussi longtemps alors qu'on roulait, le signal est
@@ -465,7 +479,9 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       );
     }
 
-    _camera = MapCameraAnimator(vsync: this, controller: _mapController);
+    _camera = MapCameraAnimator(vsync: this, controller: _mapController)
+      ..isHop = _isHop
+      ..onHop = () => _relief?.arrive();
     _poseAnimator = NavPoseAnimator(vsync: this, onPose: _onVehiclePose);
     _voiceGuidance = VoiceGuidanceService(
       engine: widget.speechEngine ?? SpeechEngine.device(),
@@ -502,6 +518,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     _gpsSilenceTimer?.cancel();
     _rerouteTimer?.cancel();
     _newRouteTimer?.cancel();
+    _hiddenTripTimer?.cancel();
     _celebrationTimer?.cancel();
     _scene?.cover.removeListener(_onSceneCover);
     if (widget.scene == null) _scene?.dispose();
@@ -585,17 +602,12 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       _framedFor = null;
       _sheetExtent = ParkSheetExtent.half;
     }
+    if (previous.destination != next.destination) {
+      _relief?.cancelLanding();
+      _isLanding = false;
+    }
     if (previous.destination != next.destination && next.destination != null) {
-      _afterMapReady(() {
-        final camera = _mapController.camera;
-        final zoom = _zoomShowing(next.destination!);
-        if (zoom != camera.zoom) _relief?.arrive();
-        _camera.animateTo(
-          center: _centerShowing(next.destination!, zoom, rotation: 0),
-          zoom: zoom,
-          rotation: 0,
-        );
-      });
+      _goToDestination(next.destination!);
     } else {
       _frameResults(next);
     }
@@ -654,6 +666,43 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     if (mounted) setState(() {});
   }
 
+  /// Vrai tant que la carte attend la ville où elle va se poser.
+  bool _isLanding = false;
+
+  /// La carte va à la destination dès que la ville y est : la fiche, elle, a
+  /// déjà changé.
+  void _goToDestination(LatLng destination) {
+    _isLanding =
+        _relief?.landAt(destination, () {
+          _isLanding = false;
+          if (!mounted || _mapMovedByUser) return;
+          _flyTo(destination);
+          _afterMapReady(() => _frameResults(_controller.state));
+        }) ??
+        false;
+    if (!_isLanding) _flyTo(destination);
+  }
+
+  void _flyTo(LatLng destination) => _afterMapReady(() {
+    final zoom = _zoomShowing(destination);
+    if (zoom != _mapController.camera.zoom) _relief?.arrive();
+    _camera.animateTo(
+      center: _centerShowing(destination, zoom, rotation: 0),
+      zoom: zoom,
+      rotation: 0,
+    );
+  });
+
+  /// D'un quartier à l'autre, vus de près, il n'y a que du vide à survoler.
+  bool _isHop(MapView from, MapView to) {
+    final scene = _relief;
+    return scene != null &&
+        scene.isReady &&
+        from.zoom >= _overviewMinZoom &&
+        to.zoom >= _overviewMinZoom &&
+        !scene.isReadyBetween(from.center, to.center);
+  }
+
   /// Suit la recherche d'un nouvel itinéraire : l'écran la montre tout de
   /// suite, la voix n'en parle que si elle dure.
   void _syncRerouting() {
@@ -694,6 +743,9 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         ? GpsSignal.good
         : GpsSignal.rough;
     _gpsRetryDelaySeconds = 3;
+    _parkingDetector = widget.detectParking(DateTime.now());
+    _isCarNoted = false;
+    _syncMute();
     // Un navigateur peut refuser (batterie faible, page masquée).
     WakelockPlus.enable().ignore();
   }
@@ -703,6 +755,11 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     _gpsSilenceTimer?.cancel();
     _rerouteTimer?.cancel();
     _newRouteTimer?.cancel();
+    _hiddenTripTimer?.cancel();
+    if (_controller.state.parkedPosition == null) unawaited(_forgetNotedCar());
+    _isCarNoted = false;
+    _parkingDetector.dismiss();
+    _syncMute();
     _hasNewRoute = false;
     _reckoning = null;
     _gps = GpsSignal.good;
@@ -1080,16 +1137,108 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     _camera.animateTo(center: _centerShowing(me, zoom), zoom: zoom);
   }
 
-  /// L'app quitte l'écran : la position n'est plus lue, sauf en trajet.
+  /// L'app quitte l'écran : la position n'est plus lue, sauf en trajet, où la
+  /// voix continue de guider.
   void _onHidden() {
     _isOnScreen = false;
-    if (_controller.state.phase == ParkingMapPhase.guiding) return;
-    unawaited(_stopPositionTracking());
+    if (_controller.state.phase != ParkingMapPhase.guiding) {
+      unawaited(_stopPositionTracking());
+      return;
+    }
+    _hiddenTripTimer?.cancel();
+    _hiddenTripTimer = Timer.periodic(
+      const Duration(minutes: 1),
+      (_) => _restIfIdle(),
+    );
+    _restIfIdle();
   }
 
   void _onShown() {
     _isOnScreen = true;
-    unawaited(_followMe());
+    _hiddenTripTimer?.cancel();
+    if (_controller.state.phase != ParkingMapPhase.guiding) {
+      unawaited(_followMe());
+    } else if (_parkingDetector.guess == ParkingGuess.certain) {
+      unawaited(_reportParked(isAutomatic: true));
+    } else if (_positionSubscription == null || _gps == GpsSignal.lost) {
+      unawaited(_startPositionTracking());
+    }
+  }
+
+  /// Écran éteint et plus rien à suivre : le GPS se repose.
+  void _restIfIdle() {
+    if (_simulating ||
+        _controller.state.phase != ParkingMapPhase.guiding ||
+        !_parkingDetector.isIdle(DateTime.now(), hasArrived: _arrived)) {
+      return;
+    }
+    _hiddenTripTimer?.cancel();
+    unawaited(_noteCar().whenComplete(_stopPositionTracking));
+  }
+
+  /// Vrai quand on semble être descendu de voiture.
+  bool get _isCarLeft =>
+      _isCarNoted || _parkingDetector.guess != ParkingGuess.none;
+
+  void _watchParking(LocationSample sample) {
+    if (_simulating) return;
+    final before = _parkingDetector.guess;
+    final guess = _parkingDetector.read(
+      sample,
+      isOnRoute: _guidanceSnapshot?.isOnRoute ?? false,
+    );
+    // Elle est repartie : ce n'était pas sa place.
+    final isBack = _isCarNoted && _parkingDetector.car == null;
+    if (guess == before && !isBack) return;
+    if (isBack) unawaited(_forgetNotedCar());
+    setState(_syncMute);
+    if (guess == ParkingGuess.none) return;
+    if (!_isOnScreen) {
+      _restIfIdle();
+    } else if (before == ParkingGuess.none) {
+      Haptics.medium();
+    }
+  }
+
+  /// La voix ne poursuit pas un piéton.
+  void _syncMute() => _voiceGuidance.muted = _voiceMuted || _isCarLeft;
+
+  /// Garde l'endroit où la voiture est restée, avant toute question : d'ici à
+  /// ce qu'on rouvre l'app, le téléphone peut l'avoir fermée.
+  Future<void> _noteCar() async {
+    final car = _parkingDetector.car;
+    if (car == null || _isCarNoted) return;
+    _isCarNoted = true;
+    _syncMute();
+    try {
+      await _enqueueSessionStore(
+        () => _parkingSessionStore.save(
+          car.position,
+          car.timestamp.toLocal(),
+          sharedWithCommunity: false,
+        ),
+      );
+    } catch (_) {
+      // La question se posera quand même au retour dans l'app.
+    }
+  }
+
+  Future<void> _forgetNotedCar() async {
+    if (!_isCarNoted) return;
+    _isCarNoted = false;
+    try {
+      await _enqueueSessionStore(_parkingSessionStore.clear);
+    } catch (_) {
+      // Un stationnement noté ou effacé plus tard le remplacera.
+    }
+  }
+
+  /// « Non, je continue ».
+  void _keepDriving() {
+    Haptics.selection();
+    setState(_parkingDetector.dismiss);
+    unawaited(_forgetNotedCar());
+    _syncMute();
   }
 
   /// Hauteur occupée en haut par la recherche, puis par la légende ou les
@@ -1259,7 +1408,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   /// Cadre la destination et ce que l'app conseille autour, une fois par
   /// contenu, tant que l'utilisateur n'a pas bougé la carte.
   void _frameResults(ParkingMapState state) {
-    if (_mapMovedByUser) return;
+    if (_mapMovedByUser || _isLanding) return;
     final destination = state.destination;
     final mode = _layerMode(state);
     if (mode == _MapLayerMode.parked) {
@@ -1853,17 +2002,34 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
 
   // ── Départ d'un seul toucher ─────────────────────────────────────────────
 
-  /// Départ demandé depuis l'accueil, en attendant de savoir où se garer.
+  /// Départ demandé, en attendant de savoir où se garer.
   _Departure? _departure;
 
-  /// Part vers [place] sans passer par sa fiche : dès que les rues sont
-  /// connues, le guidage démarre.
-  Future<void> _leaveFor(SavedPlace place) async {
+  /// Part vers [place] sans passer par sa fiche.
+  Future<void> _leaveFor(SavedPlace place) {
     // Un navigateur ne laisse parler l'app que si un toucher l'a demandé.
     _voiceGuidance.engine.prepare();
-    final selection = _goToSavedPlace(place);
+    return _leaveWhenKnown(place.position, _goToSavedPlace(place));
+  }
+
+  /// « Y aller » alors que les rues se chargent encore : le toucher compte.
+  Future<void> _leaveEarly() {
+    Haptics.selection();
+    _voiceGuidance.engine.prepare();
+    return _leaveWhenKnown(
+      _controller.state.destination!,
+      _controller.destinationSettled,
+    );
+  }
+
+  /// Le guidage démarre dès que les rues sont connues. [selection] : fini
+  /// quand toutes les sources ont répondu.
+  Future<void> _leaveWhenKnown(
+    LatLng destination,
+    Future<void> selection,
+  ) async {
     // La position se cherche pendant que les rues se chargent.
-    final departure = _Departure(place.position, _locate(_LocationUse.leave));
+    final departure = _Departure(destination, _locate(_LocationUse.leave));
     setState(() => _departure = departure);
     unawaited(
       departure.origin.then((origin) {
@@ -2070,6 +2236,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
           generation,
           enabled: measured.speedMetersPerSecond > 2,
         );
+        // Avant que la voix ne parle : un piéton n'a rien à entendre.
+        _watchParking(measured);
         _controller.updateUserPosition(
           measured.position,
           accuracyMeters: measured.accuracyMeters,
@@ -2322,6 +2490,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     }
     _gpsRetryTimer?.cancel();
     _gpsSilenceTimer?.cancel();
+    // Écran éteint, un GPS qu'on arrête ne repart plus : celui-ci reste ouvert.
+    if (!_isOnScreen) return;
     _gpsRetryTimer = Timer(Duration(seconds: _gpsRetryDelaySeconds), () {
       if (!mounted || _controller.state.phase != ParkingMapPhase.guiding) {
         return;
@@ -2353,11 +2523,11 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   /// terre, le GPS se tait : son silence près du but dit qu'on y est.
   ParkingGarage? get _garageEntered {
     final garage = _controller.state.targetGarage;
-    final last = _lastSample;
     if (garage == null || _arrived) return garage;
-    return last != null &&
-            _freshSample == null &&
-            _distance(last.position, garage.position) < 250
+    final (last, reach) = _isCarLeft
+        ? (_parkingDetector.car, 120)
+        : (_freshSample == null ? _lastSample : null, 250);
+    return last != null && _distance(last.position, garage.position) < reach
         ? garage
         : null;
   }
@@ -2397,7 +2567,9 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     return isConfirming ? last : now;
   }
 
-  Future<void> _reportParked() async {
+  /// [isAutomatic] : personne n'a rien touché, on l'a compris au retour dans
+  /// l'app.
+  Future<void> _reportParked({bool isAutomatic = false}) async {
     if (_controller.state.phase != ParkingMapPhase.guiding) return;
     if (_simulating) {
       // Démonstration : on montre la célébration, on n'enregistre rien.
@@ -2411,8 +2583,11 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     }
     final direct = _controller.state.isDirectGuidance;
     final garage = _garageEntered;
+    final left = _isCarLeft ? _parkingDetector.car : null;
     // Le trajet vient de mesurer la voiture : inutile d'attendre encore.
-    final measured = garage == null ? _freshSample ?? await _locateCar() : null;
+    final measured = garage == null
+        ? left ?? _freshSample ?? await _locateCar()
+        : null;
     final position = garage?.position ?? measured?.position;
     if (position == null ||
         !mounted ||
@@ -2421,7 +2596,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     }
     // Parking couvert ou adresse choisie : rien à partager avec la
     // communauté de la voirie, on mémorise seulement où est la voiture.
-    final saveMode = direct
+    final saveMode = direct || isAutomatic
         ? _ParkingSaveMode.deviceOnly
         : await _chooseParkingSaveMode();
     if (saveMode == null || !mounted) return;
@@ -2431,7 +2606,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     _finalizePendingSearch(SearchOutcome.found);
     Haptics.medium();
     _showParkedCelebration();
-    final parkedAt = DateTime.now();
+    final parkedAt = left?.timestamp.toLocal() ?? DateTime.now();
     final share = saveMode == _ParkingSaveMode.shareZone;
     final sessionGeneration = ++_parkingSessionGeneration;
     // `sharedWithCommunity` décrit un fait confirmé par le backend, pas une
@@ -2486,7 +2661,10 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     if (share && isStillActive) {
       unawaited(_shareParkedAndConfirm(position, parkedAt, sessionGeneration));
     }
-    if (measured == null) return;
+    if (isAutomatic) {
+      _showSnack('Votre voiture est notée là où vous l’avez laissée.');
+    }
+    if (measured == null || left != null) return;
     if (parkedAt.difference(measured.timestamp) > _LocationUse.park.maxAge) {
       _showSnack(
         'Pas de GPS ici : voiture notée au dernier point connu. Un repère '
@@ -2929,9 +3107,11 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       _settings = settings;
       _voiceMuted = settings.voiceMuted;
     });
-    _voiceGuidance
-      ..muted = settings.voiceMuted
-      ..engine.configure(voiceId: settings.voiceId, pace: settings.voicePace);
+    _syncMute();
+    _voiceGuidance.engine.configure(
+      voiceId: settings.voiceId,
+      pace: settings.voicePace,
+    );
     _controller.setProfile(settings.parkingProfile);
     if (persist) {
       unawaited(_settingsStore.save(settings).catchError((Object _) {}));
@@ -5093,6 +5273,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         ),
       ),
       onStart: () => unawaited(_startGuidance()),
+      onLeaveEarly: () => unawaited(_leaveEarly()),
       onPreview: () => unawaited(_previewRoute()),
       onClosePreview: _controller.stopGuidance,
       onRetry: () => unawaited(_controller.retryDestination()),
@@ -5423,6 +5604,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final remainingMeters =
         snapshot?.remainingRouteMeters ?? route?.distanceMeters;
     final direct = state.isDirectGuidance;
+    if (_isCarLeft) return _buildParkedQuestion(state);
     final endOfLoopGarage = _arrived && !direct ? _nearestGarage(state) : null;
 
     String? caption;
@@ -5475,6 +5657,29 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                 demo: _simulating,
               ),
             ),
+    );
+  }
+
+  /// On est descendu de voiture sans rien toucher : un seul geste la note là où
+  /// elle est restée.
+  Widget _buildParkedQuestion(ParkingMapState state) {
+    final car = _parkingDetector.car?.position;
+    final me = state.userPosition;
+    return ParkNavBottomBar(
+      arrivalLabel: 'Garé ?',
+      etaLabel: null,
+      remainingLabel: car == null || me == null
+          ? 'La voiture s’est arrêtée'
+          : 'Voiture restée à ${_formatNavDistance(_distance(me, car))}',
+      onStop: _stopGuidance,
+      onToggleMute: _toggleVoiceMuted,
+      muted: _voiceMuted,
+      primaryLabel: 'Oui, garder la place',
+      primaryIcon: Icons.local_parking,
+      primaryBusy: state.reporting || _isLocating,
+      onPrimary: _reportParked,
+      secondaryLabel: 'Non, je continue',
+      onSecondary: _keepDriving,
     );
   }
 

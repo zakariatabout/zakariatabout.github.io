@@ -4,9 +4,8 @@ import '../design_system/design_system.dart';
 
 /// Écran de bienvenue, affiché une seule fois au premier lancement.
 ///
-/// Quatre idées, pas une de plus : ce que fait l'app, comment elle guide, ce
-/// qu'elle ne promet pas, et ce qu'elle fait de la position. Le ton est
-/// celui du reste de l'app : des indications, jamais une garantie.
+/// Trois lignes, lues en cinq secondes : ce qu'on fait, ce que fait l'app, et
+/// ce qu'elle ne promet pas. Le reste s'apprend en s'en servant.
 class ParkOnboardingSheet extends StatelessWidget {
   const ParkOnboardingSheet({super.key, required this.onStart, this.onAbout});
 
@@ -20,33 +19,17 @@ class ParkOnboardingSheet extends StatelessWidget {
     (
       icon: Icons.search,
       title: 'Dites où vous allez',
-      body:
-          'Une adresse, dans n’importe quelle ville : ParkRadar montre les '
-          'rues où se garer et leurs règles, les parkings et leurs prix, les '
-          'bornes de recharge.',
+      body: 'Rues, règles, parkings et prix s’affichent.',
     ),
     (
       icon: Icons.navigation,
       title: 'Laissez-vous guider',
-      body:
-          'Un guidage vocal vous mène de rue en rue, puis vers un parking si '
-          'la rue ne donne rien.',
+      body: 'La voix vous mène là où chercher.',
     ),
     (
-      icon: Icons.info_outline,
-      title: 'Des indications, pas des garanties',
-      body:
-          'Les villes ne publient pas toutes les mêmes données : ParkRadar '
-          'dit ce qu’il sait, et ce qu’il ne sait pas. Aucune place n’est '
-          'réservée, et le panneau sur place prévaut toujours.',
-    ),
-    (
-      icon: Icons.lock_outline,
-      title: 'Sans compte ni publicité',
-      body:
-          'Vos lieux et votre stationnement sont gardés sur cet appareil. '
-          'Votre position sert à vous situer et à vous guider ; elle part '
-          'arrondie vers les services qui répondent.',
+      icon: Icons.signpost_outlined,
+      title: 'Le panneau a le dernier mot',
+      body: 'Aucune place n’est réservée ni garantie.',
     ),
   ];
 
@@ -74,13 +57,6 @@ class ParkOnboardingSheet extends StatelessWidget {
               Text(
                 'Bienvenue dans ParkRadar',
                 style: theme.textTheme.headlineSmall,
-              ),
-              const SizedBox(height: ParkRadarSpacing.xxs),
-              Text(
-                'Se garer en ville, sans tourner au hasard.',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
               ),
               const SizedBox(height: ParkRadarSpacing.md),
               for (final point in _points)
@@ -132,7 +108,7 @@ class ParkOnboardingSheet extends StatelessWidget {
               if (onAbout != null)
                 TextButton(
                   onPressed: onAbout,
-                  child: const Text('Sources et usage de vos données'),
+                  child: const Text('Sans compte ni publicité · Vos données'),
                 ),
             ],
           ),

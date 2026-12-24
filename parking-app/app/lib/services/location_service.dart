@@ -113,14 +113,20 @@ abstract interface class LocationService {
 /// 65 m près, ou l'antenne, à un kilomètre. Le GPS suit en quelques secondes.
 /// Un navigateur, lui, répond parfois « indisponible » avant de trouver : cela
 /// passe, contrairement à un refus.
+///
+/// [patience] court à partir de la première réponse : lire et accepter la
+/// demande d'autorisation prend le temps qu'il faut.
 Future<LocationResult> locatePrecisely(
   LocationService service, {
   int attempts = 5,
   Duration pause = const Duration(milliseconds: 600),
   Duration patience = const Duration(seconds: 5),
 }) async {
-  final waited = Stopwatch()..start();
   var best = await service.current();
+  // Sans signal, le téléphone peut mettre longtemps à répondre : ce qu'on sait
+  // déjà n'attend pas.
+  final tooLate = Completer<LocationResult?>();
+  final limit = Timer(patience, () => tooLate.complete(null));
   for (var attempt = 1; attempt < attempts; attempt++) {
     final sample = best.sample;
     final isDone = sample == null
@@ -128,16 +134,9 @@ Future<LocationResult> locatePrecisely(
         : sample.isUsable(DateTime.now());
     if (isDone) break;
     await Future<void>.delayed(pause);
-    final left = patience - waited.elapsed;
-    if (left <= Duration.zero) break;
-    final LocationResult next;
-    try {
-      next = await service.current().timeout(left);
-    } on TimeoutException {
-      // Sans signal, le téléphone peut mettre longtemps à répondre : ce qu'on
-      // sait déjà n'attend pas.
-      break;
-    }
+    if (tooLate.isCompleted) break;
+    final next = await Future.any([tooLate.future, service.current()]);
+    if (next == null) break;
     if (next.sample case final other?
         when sample == null ||
             other.isUsable(DateTime.now()) ||
@@ -145,6 +144,7 @@ Future<LocationResult> locatePrecisely(
       best = next;
     }
   }
+  limit.cancel();
   return best;
 }
 
@@ -169,18 +169,28 @@ abstract interface class QuietLocation {
 /// Android n'en livre sinon qu'une toutes les cinq secondes, soit 70 m à
 /// 50 km/h : un virage serait annoncé trop tard. Et sans mesure à l'arrêt, le
 /// compteur garderait la vitesse d'avant le feu rouge.
+///
+/// Écran verrouillé ou autre app devant, le trajet continue : l'iPhone le
+/// montre par sa pastille bleue, Android par une notification.
 @visibleForTesting
 LocationSettings drivingLocationSettings(TargetPlatform platform) {
   return switch (platform) {
     TargetPlatform.android => AndroidSettings(
       accuracy: LocationAccuracy.high,
       intervalDuration: const Duration(seconds: 1),
+      foregroundNotificationConfig: const ForegroundNotificationConfig(
+        notificationTitle: 'Trajet en cours',
+        notificationText: 'ParkRadar vous guide jusqu’à l’arrivée.',
+        notificationChannelName: 'Guidage',
+        notificationIcon: AndroidResource(name: 'ic_guidage'),
+        enableWakeLock: true,
+        setOngoing: true,
+      ),
     ),
     TargetPlatform.iOS || TargetPlatform.macOS => AppleSettings(
       accuracy: LocationAccuracy.bestForNavigation,
       activityType: ActivityType.automotiveNavigation,
-      // La position n'est lue que l'app à l'écran.
-      allowBackgroundLocationUpdates: false,
+      showBackgroundLocationIndicator: true,
     ),
     _ => const LocationSettings(accuracy: LocationAccuracy.high),
   };
@@ -200,6 +210,7 @@ LocationSettings strollingLocationSettings(TargetPlatform platform) {
     TargetPlatform.iOS || TargetPlatform.macOS => AppleSettings(
       accuracy: LocationAccuracy.high,
       distanceFilter: step,
+      // Hors trajet, la position n'est lue que l'app à l'écran.
       allowBackgroundLocationUpdates: false,
     ),
     _ => const LocationSettings(
@@ -213,6 +224,10 @@ class DeviceLocationService implements LocationService, QuietLocation {
   const DeviceLocationService();
 
   static const _measureLimit = Duration(seconds: 12);
+
+  /// La demande d'autorisation reste à l'écran tant qu'on n'a pas répondu :
+  /// renoncer avant obligerait à tout redemander.
+  static const _answerLimit = Duration(minutes: 3);
 
   @override
   bool get measuresWhileFollowing => !kIsWeb;
@@ -276,9 +291,7 @@ class DeviceLocationService implements LocationService, QuietLocation {
         const Duration(seconds: 5),
       );
       if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission().timeout(
-          const Duration(seconds: 30),
-        );
+        permission = await Geolocator.requestPermission().timeout(_answerLimit);
       }
       if (permission == LocationPermission.deniedForever) {
         return const LocationResult.failure(

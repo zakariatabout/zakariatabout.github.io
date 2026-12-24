@@ -46,7 +46,7 @@ Contact pour toute question sur vos données :
   traceur publicitaire**. Vos données ne sont ni vendues ni utilisées pour
   vous profiler.
 - Votre **position** n'est lue que si vous l'avez autorisée, et seulement
-  quand l'app est ouverte.
+  quand l'app est à l'écran ou pendant un trajet, même écran verrouillé.
 - Pour répondre à vos demandes, l'app interroge des **services publics,
   associatifs ou gratuits** (adresses, données des villes, OpenStreetMap,
   cartes, itinéraires).
@@ -94,7 +94,7 @@ que le service répond, et cesse après trois échecs.
 |---|---|
 | **Donnée** | la position GPS de l'appareil |
 | **Finalité** | vous situer sur la carte, calculer l'itinéraire, vous guider, mémoriser l'endroit où vous êtes garé |
-| **Quand** | l'autorisation vous est demandée quand vous touchez le bouton de localisation, lancez un guidage ou signalez que vous êtes garé, jamais au lancement. Une fois donnée, la position est lue en continu tant que l'app est à l'écran, pour que votre point avance sur la carte, et jusqu'à la fin d'un guidage. La lecture s'arrête quand l'app quitte l'écran, hors guidage. Jamais quand l'app est fermée. |
+| **Quand** | l'autorisation vous est demandée quand vous touchez le bouton de localisation, lancez un guidage ou signalez que vous êtes garé, jamais au lancement. Une fois donnée, la position est lue en continu tant que l'app est à l'écran, pour que votre point avance sur la carte, et pendant un guidage, même écran verrouillé, pour que la voix continue de vous guider. Hors guidage, la lecture s'arrête quand l'app quitte l'écran. Écran verrouillé, elle s'arrête d'elle-même dès que vous êtes garé, trois minutes après l'arrivée, ou après un quart d'heure sans bouger. Jamais quand l'app est fermée. |
 | **Ce qui quitte l'appareil** | le **point de départ** de l'itinéraire, et votre position du moment lors d'un recalcul, **arrondis au mètre** et envoyés avec la destination au service d'itinéraire. Si vous roulez, votre **sens de marche** y est joint, pour que l'itinéraire parte devant vous. |
 | **Ce qui ne quitte pas l'appareil** | le suivi continu de votre position, sur la carte comme pendant le guidage : tout est calculé sur le téléphone, et vos déplacements ne sont pas enregistrés |
 | **Destinataire** | serveur d'itinéraire OSRM (`router.project-osrm.org`), exploité par l'association FOSSGIS. Celle-ci indique que les demandes d'itinéraire sont enregistrées dans les journaux du serveur. `[À COMPLÉTER : pays et durée]` |

@@ -23,16 +23,21 @@ http.Client mockReturning(Object json) {
   );
 }
 
-/// Client de la Ville : [records] sert l'inventaire, [names] la nomenclature
-/// des rues, vide par défaut.
+/// Client de la Ville : [records] sert l'inventaire page par page, [export]
+/// d'un seul coup (refusé par défaut), [names] la nomenclature des rues, vide
+/// par défaut.
 http.Client inventoryClient(
   Future<http.Response> Function(http.Request request) records, {
+  Future<http.Response> Function(http.Request request)? export,
   Future<http.Response> Function(http.Request request)? names,
-}) => MockClient(
-  (request) => request.url.path.endsWith('/records')
-      ? records(request)
-      : names?.call(request) ?? Future.value(http.Response('[]', 200)),
-);
+}) => MockClient((request) {
+  if (request.url.path.endsWith('/records')) return records(request);
+  if (request.url.path.contains('denominations')) {
+    return names?.call(request) ?? Future.value(http.Response('[]', 200));
+  }
+  return export?.call(request) ??
+      Future.value(http.Response('{"error_code": "ODSQLError"}', 400));
+});
 
 Map<String, dynamic> lineFeature(String regpri) => {
   'regpri': regpri,
@@ -249,6 +254,96 @@ void main() {
       client: MockClient((req) async => http.Response('nope', 500)),
     );
     expect(await service.fetchSpots(paris), isEmpty);
+  });
+
+  group('l’inventaire en une seule requête', () {
+    Future<http.Response> noPage(http.Request request) =>
+        fail('page demandée : ${request.url}');
+
+    test('les champs utiles seuls, sans page', () async {
+      final asked = <Uri>[];
+      final service = ParisParkingService(
+        client: inventoryClient(
+          noPage,
+          export: (request) async {
+            asked.add(request.url);
+            return http.Response(
+              jsonEncode([
+                lineFeature('Payant')..addAll({
+                  'typevoie': 'RUE',
+                  'nomvoie': 'AMELOT',
+                  'plarel': 4,
+                  'plage_hor1_debut': null,
+                }),
+                lineFeature('Gratuit')..addAll({'plage_hor1_debut': '08:00'}),
+              ]),
+              200,
+            );
+          },
+        ),
+      );
+      final spots = await service.fetchSpotsOrThrow(paris);
+      expect(spots.map((spot) => spot.regime), [
+        ParkingRegime.payant,
+        // Une plage horaire non lue : la règle reste inconnue.
+        ParkingRegime.autre,
+      ]);
+      expect(spots.first.capacity, 4);
+      final fields = asked.single.queryParameters['select']!.split(',');
+      expect(
+        fields,
+        containsAll(['geo_shape', 'regpar', 'plarel', 'plage_hor3_fin']),
+      );
+    });
+
+    test('un champ a changé de nom : page par page', () async {
+      final service = ParisParkingService(
+        client: inventoryClient(
+          (_) async => http.Response(
+            jsonEncode({
+              'total_count': 1,
+              'results': [lineFeature('Payant')],
+            }),
+            200,
+          ),
+        ),
+      );
+      expect(await service.fetchSpotsOrThrow(paris), hasLength(1));
+    });
+
+    test('la Ville en panne : l’erreur se dit, sans tout redemander', () async {
+      final service = ParisParkingService(
+        client: inventoryClient(
+          noPage,
+          export: (_) async => http.Response('nope', 503),
+        ),
+      );
+      await expectLater(
+        service.fetchSpotsOrThrow(paris),
+        throwsA(isA<NetworkHttpException>()),
+      );
+    });
+
+    test('un inventaire coupé à la limite est refusé', () async {
+      final service = ParisParkingService(
+        client: inventoryClient(
+          noPage,
+          export: (request) async => http.Response(
+            jsonEncode(
+              List.filled(
+                int.parse(request.url.queryParameters['limit']!),
+                const <String, Object?>{},
+              ),
+            ),
+            200,
+          ),
+        ),
+      );
+      await expectLater(
+        service.fetchSpotsOrThrow(paris),
+        throwsA(isA<NetworkPayloadException>()),
+      );
+    });
   });
 
   group('pages de l’inventaire', () {

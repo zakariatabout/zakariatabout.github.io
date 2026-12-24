@@ -28,6 +28,35 @@ Les chemins sont relatifs à `parking-app/app/` sauf mention contraire.
 
 ---
 
+## 0 ter. Mise à jour 1.7.0 (24 décembre 2026) — guidage écran verrouillé
+
+Aucun nouvel hôte. Ce qui change [V] :
+
+- **Position en arrière-plan** : pendant un trajet, et seulement alors, la
+  position se lit encore écran verrouillé ou derrière une autre app
+  (`drivingLocationSettings`, `lib/services/location_service.dart`). L'iPhone
+  affiche sa pastille bleue, Android une notification « Trajet en cours ».
+  L'autorisation reste « pendant l'utilisation » : l'app ne demande jamais
+  « toujours ».
+- **Arrêt tout seul** (`_restIfIdle`, `lib/screens/map_screen.dart` ;
+  `ParkingDetector.isIdle`, `lib/navigation/parking_detector.dart`) : la lecture
+  cesse dès que la voiture est garée, trois minutes après l'arrivée, après un
+  quart d'heure sans bouger, ou une demi-heure sans rouler.
+- **Voiture notée toute seule** (`ParkingDetector`) : quand la voiture s'arrête
+  puis que le téléphone s'en éloigne à pied, l'endroit est calculé et gardé
+  **sur l'appareil**, au même endroit que lorsqu'on touche « Place trouvée ».
+  Rien n'en part, et rien n'est proposé à la communauté dans ce cas.
+- **Recalcul** : la demande part dès le premier doute, sans attendre que
+  l'écart soit confirmé (`_prepareDetour`,
+  `lib/controllers/parking_map_controller.dart`). Elle porte ce que portait déjà
+  un recalcul : position au mètre, sens de marche, destination. Les demandes
+  s'espacent de 4 s à 2 min.
+- **Autorisations** : iOS, modes d'arrière-plan `location` et `audio`
+  (`ios/Runner/Info.plist`) ; Android, `FOREGROUND_SERVICE`,
+  `FOREGROUND_SERVICE_LOCATION` et `WAKE_LOCK`.
+
+---
+
 ## 0. Mise à jour 1.5.0 (22 décembre 2026) — toutes les grandes villes
 
 L'app n'est plus limitée à Paris. Le tableau du § 1 est à jour ; les §§ 2 à 10
@@ -579,6 +608,9 @@ de l'utilisateur, elle garde la voix réglée dans le téléphone, qui peut l'ê
 > Changé en 1.5.0 : le texte affiché par iOS cite aussi la recherche, et la
 > dernière position connue est relue à l'ouverture si elle est déjà autorisée.
 > Voir § 0.2 et `ios/Runner/Info.plist`.
+>
+> Changé en 1.7.0 : modes d'arrière-plan `location` et `audio`, pour guider
+> écran verrouillé. Voir § 0 ter.
 
 Texte affiché par iOS pour la position en 1.3.0 [V] : « ParkRadar utilise votre
 position pour calculer votre itinéraire et vous guider : elle est transmise,

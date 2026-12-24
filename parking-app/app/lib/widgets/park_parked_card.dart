@@ -13,6 +13,7 @@ import '../services/relative_hour.dart';
 import '../services/street_names.dart';
 import 'park_insights.dart';
 import 'park_responsive_map_panel.dart';
+import 'park_sheet_parts.dart';
 
 /// Durées proposées pour la fin du ticket. À Paris, le stationnement visiteur
 /// est limité à 6 heures consécutives au même emplacement ; ailleurs, la
@@ -264,6 +265,16 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
                       'sont affichées',
           );
 
+    final actions = _actions(
+      isPaymentDue:
+          widget.isParis &&
+          garage == null &&
+          !hasTimer &&
+          !widget.hasDisabledPermit &&
+          ParisStreetParkingRules.isPaidAt(atParis(_now)),
+      canPay: paidFrom == null,
+      canSetTimer: !hasTimer && paidFrom == null,
+    );
     final subtitle = [
       if (parkedAt != null) 'Garé ${_elapsedLabel(parkedAt)}',
       if (widget.distanceLabel != null) 'voiture ${widget.distanceLabel}',
@@ -343,68 +354,88 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
         const SizedBox(height: ParkRadarSpacing.xxs),
         if (widget.timer.endsAt case final endsAt?) _timerRow(context, endsAt),
         if (widget.timer.note case final note?) _noteRow(context, note),
-        Wrap(
-          children: [
-            if (!hasTimer && paidFrom == null) ?_timerButton(),
-            if (widget.timer.note == null) ?_noteButton(),
-          ],
-        ),
-        const SizedBox(height: ParkRadarSpacing.xxs),
-        Wrap(
-          spacing: ParkRadarSpacing.xs,
-          runSpacing: ParkRadarSpacing.xs,
-          children: [
-            if (widget.onWalkToCar != null)
-              FilledButton.tonalIcon(
-                onPressed: widget.onWalkToCar,
-                icon: const Icon(Icons.directions_walk, size: 18),
-                label: const Text('Y aller à pied'),
-              ),
-            if (widget.onPay != null && paidFrom == null)
-              OutlinedButton.icon(
-                onPressed: widget.onPay,
-                icon: const Icon(Icons.euro, size: 18),
-                label: const Text('Payer'),
-              ),
-            if (widget.destinationLabel != null &&
-                widget.onWalkToDestination != null)
-              Semantics(
-                label:
-                    'Itinéraire à pied vers votre destination, '
-                    '${widget.destinationLabel}',
-                button: true,
-                child: ExcludeSemantics(
-                  // À côté de la voiture, c'est la suite du chemin.
-                  child: widget.onWalkToCar == null
-                      ? FilledButton.tonalIcon(
-                          onPressed: widget.onWalkToDestination,
-                          icon: const Icon(Icons.directions_walk, size: 18),
-                          label: Text(widget.destinationLabel!),
-                        )
-                      : OutlinedButton.icon(
-                          onPressed: widget.onWalkToDestination,
-                          icon: const Icon(Icons.flag_outlined, size: 18),
-                          label: Text(widget.destinationLabel!),
-                        ),
-                ),
-              ),
-          ],
-        ),
+        const SizedBox(height: ParkRadarSpacing.xs),
+        ParkActionGrid(actions.others),
       ],
     );
     return ParkSheetContent(
       body: details,
       // Toujours sous les yeux, même quand le reste défile.
-      footer: FilledButton.icon(
-        onPressed: widget.busy ? null : widget.onRelease,
-        icon: widget.busy
-            ? const SizedBox.square(
-                dimension: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
-            : const Icon(Icons.directions_car_filled_outlined),
-        label: const Text('Je libère ma place'),
-      ),
+      footer: ParkMainAction(actions.main, isQuiet: actions.isQuiet),
+    );
+  }
+
+  /// Garé depuis si peu qu'on est encore devant la voiture, ou presque.
+  static const _justParked = Duration(minutes: 15);
+
+  /// L'action du moment, et les autres.
+  ///
+  /// On vient de se garer : payer, puis finir à pied. On revient : retrouver la
+  /// voiture, puis repartir.
+  ({ParkAction main, List<ParkAction> others, bool isQuiet}) _actions({
+    required bool isPaymentDue,
+    required bool canPay,
+    required bool canSetTimer,
+  }) {
+    final parkedAt = widget.parkedAt;
+    final isArriving =
+        parkedAt != null && _now.difference(parkedAt) < _justParked;
+    final pay = widget.onPay == null || !canPay
+        ? null
+        : ParkAction(icon: Icons.euro, label: 'Payer', onTap: widget.onPay);
+    final walkToCar = widget.onWalkToCar == null
+        ? null
+        : ParkAction(
+            icon: Icons.directions_walk,
+            label: 'Y aller à pied',
+            onTap: widget.onWalkToCar,
+          );
+    final destination = widget.destinationLabel;
+    final walkOn = destination == null || widget.onWalkToDestination == null
+        ? null
+        : ParkAction(
+            icon: widget.onWalkToCar == null
+                ? Icons.directions_walk
+                : Icons.flag_outlined,
+            label: destination,
+            semanticsLabel:
+                'Itinéraire à pied vers votre destination, $destination',
+            onTap: widget.onWalkToDestination,
+          );
+    final release = ParkAction(
+      icon: Icons.directions_car_filled_outlined,
+      label: 'Je libère ma place',
+      isBusy: widget.busy,
+      onTap: widget.onRelease,
+    );
+    final main = isArriving
+        ? (isPaymentDue ? pay : null) ?? walkOn ?? walkToCar ?? release
+        : walkToCar ?? release;
+    return (
+      main: main,
+      others: [
+        for (final action in [
+          pay,
+          walkToCar,
+          walkOn,
+          if (canSetTimer && widget.onSetTimer != null)
+            ParkAction(
+              icon: Icons.alarm_add,
+              label: 'Fin du ticket',
+              onTap: widget.onSetTimer,
+            ),
+          if (widget.timer.note == null && widget.onEditNote != null)
+            ParkAction(
+              icon: Icons.push_pin_outlined,
+              label: 'Ajouter un repère',
+              onTap: widget.onEditNote,
+            ),
+          release,
+        ])
+          if (action != null && action != main) action,
+      ],
+      // Libérer une place qu'on vient de prendre n'est pas ce qu'on cherche.
+      isQuiet: isArriving && main == release,
     );
   }
 
@@ -543,28 +574,6 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
       ),
     );
   }
-
-  static final _compact = TextButton.styleFrom(
-    padding: const EdgeInsets.symmetric(horizontal: ParkRadarSpacing.xs),
-  );
-
-  Widget? _timerButton() => widget.onSetTimer == null
-      ? null
-      : TextButton.icon(
-          style: _compact,
-          onPressed: widget.onSetTimer,
-          icon: const Icon(Icons.alarm_add),
-          label: const Text('Fin du ticket'),
-        );
-
-  Widget? _noteButton() => widget.onEditNote == null
-      ? null
-      : TextButton.icon(
-          style: _compact,
-          onPressed: widget.onEditNote,
-          icon: const Icon(Icons.push_pin_outlined),
-          label: const Text('Ajouter un repère'),
-        );
 
   /// La rue redevient payante à [paidFrom] : quand on sera prévenu.
   String _paidStartLabel(DateTime paidFrom, String remaining) {

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui';
 
@@ -166,6 +167,55 @@ class CitySceneController extends ChangeNotifier {
     _next = place;
     _tilesAskedAt = double.negativeInfinity;
     notifyListeners();
+  }
+
+  /// Ce qu'il faut de ville autour d'un lieu pour s'y poser.
+  static const _landingRadius = 260.0;
+
+  /// Attendre plus longtemps ferait croire que rien ne se passe.
+  static const _landingPatience = Duration(milliseconds: 900);
+
+  ({LatLng place, VoidCallback go, Timer timeout})? _landing;
+
+  /// Appelle [go] quand la ville sera prête autour de [place] : d'ici là, la
+  /// vue reste où elle est plutôt que de survoler du vide. Rend faux, sans rien
+  /// attendre, si elle l'est déjà ou si [place] est dans une autre région.
+  bool landAt(LatLng place, VoidCallback go) {
+    cancelLanding();
+    if (!isReady ||
+        !_isWithinReach(place) ||
+        _store.has(place, radius: _landingRadius)) {
+      return false;
+    }
+    _landing = (place: place, go: go, timeout: Timer(_landingPatience, _land));
+    warmUp(place);
+    return true;
+  }
+
+  void _land() {
+    final go = _landing?.go;
+    cancelLanding();
+    go?.call();
+  }
+
+  void cancelLanding() {
+    _landing?.timeout.cancel();
+    _landing = null;
+  }
+
+  /// Vrai si la ville est prête tout le long du chemin de [from] à [to].
+  bool isReadyBetween(LatLng from, LatLng to) {
+    final frame = _frame;
+    if (frame == null) return false;
+    final (x, y) = (frame.x(from.longitude), frame.y(from.latitude));
+    final dx = frame.x(to.longitude) - x;
+    final dy = frame.y(to.latitude) - y;
+    final steps = (math.sqrt(dx * dx + dy * dy) / 400).ceil();
+    return steps < 60 &&
+        Iterable<int>.generate(steps + 1).every((step) {
+          final part = steps == 0 ? 0 : step / steps;
+          return _store.has(frame.toLatLng(x + dx * part, y + dy * part));
+        });
   }
 
   /// Vrai si [place] se dessine dans le repère en cours.
@@ -623,6 +673,13 @@ class CitySceneController extends ChangeNotifier {
       // Sans animation, la ville est là d'un coup.
       _appearedAt.putIfAbsent(tile, () => reduceMotion ? -10 : _seconds);
     }
+    if (_landing case (
+      :final place,
+      go: _,
+      timeout: _,
+    ) when _store.has(place, radius: _landingRadius)) {
+      _land();
+    }
     notifyListeners();
   }
 
@@ -976,6 +1033,7 @@ class CitySceneController extends ChangeNotifier {
 
   @override
   void dispose() {
+    cancelLanding();
     _store
       ..removeListener(_onTiles)
       ..dispose();

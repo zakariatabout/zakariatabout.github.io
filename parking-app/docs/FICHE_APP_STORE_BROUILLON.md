@@ -97,7 +97,7 @@ La signalisation sur place prévaut toujours. Ne manipulez pas votre téléphone
 VOS DONNÉES
 
 • Pas de compte, pas de publicité, pas de traceur.
-• Votre position n’est utilisée que lorsque l’app est ouverte, pour vous situer, chercher près de vous, calculer l’itinéraire et vous guider.
+• Votre position n’est utilisée que lorsque l’app est à l’écran ou qu’un trajet est en cours, pour vous situer, chercher près de vous, calculer l’itinéraire et vous guider.
 • Ce que l’app mémorise reste sur votre téléphone et s’efface depuis les réglages.
 
 Les sources de données et leurs licences sont détaillées dans l’app, rubrique « À propos ».
@@ -212,7 +212,7 @@ viennent du relevé de la 1.3.0.
 | estimation de la difficulté à Paris seulement | contrôleur, `_recompute` et `_recomputeFromRules` ; `lib/services/probability_engine.dart` |
 | ne paie pas, ne sait pas ce qui a été payé | `parking_timer_store.dart`, l. 8-12 ; `map_screen.dart`, `_openPayment` (l. 1276) |
 | pas de compte, de publicité, de traceur | `FLUX_DE_DONNEES.md`, § 6 |
-| position utilisée seulement app ouverte | `ios/Runner/Info.plist`, l. 35-36 (aucune autorisation permanente) |
+| position lue app à l'écran, et pendant un trajet écran verrouillé | `lib/services/location_service.dart`, `drivingLocationSettings` (aucune autorisation permanente) ; arrêt automatique : `lib/navigation/parking_detector.dart`, `isIdle` |
 | effacement depuis les réglages | `map_screen.dart`, `_eraseLocalData` (l. 1331) |
 | rubrique « À propos » | `lib/widgets/park_about_sheet.dart` ; `map_screen.dart`, `_openAbout` (l. 1419) |
 | voix en mode silencieux, musique baissée | `voice_guidance_service.dart`, `_configureDrivingAudio` (l. 43) |

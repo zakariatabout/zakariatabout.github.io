@@ -36,6 +36,7 @@ class ParkDestinationPanel extends StatefulWidget {
     required this.onGoToStation,
     required this.onGoToDestination,
     required this.onStart,
+    required this.onLeaveEarly,
     required this.onPreview,
     required this.onClosePreview,
     required this.onRetry,
@@ -65,6 +66,9 @@ class ParkDestinationPanel extends StatefulWidget {
 
   /// Suivre le tour de rues conseillé.
   final VoidCallback onStart;
+
+  /// Partir dès que les rues, encore en chargement, seront connues.
+  final VoidCallback onLeaveEarly;
   final VoidCallback onPreview;
   final VoidCallback onClosePreview;
   final VoidCallback onRetry;
@@ -468,7 +472,7 @@ class _ParkDestinationPanelState extends State<ParkDestinationPanel> {
     final (label, onPressed) = switch (_view.lens) {
       PlaceLens.street when _view.advice == StreetAdvice.loading => (
         'Y aller',
-        null,
+        widget.onLeaveEarly,
       ),
       PlaceLens.street when _view.advice.hasTour => (
         _view.advice == StreetAdvice.loop ? 'Y aller' : 'Explorer ces rues',

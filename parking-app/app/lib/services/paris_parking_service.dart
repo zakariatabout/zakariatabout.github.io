@@ -102,11 +102,14 @@ class ParisParkingService {
         "${center.latitude.toStringAsFixed(4)})'";
     // L'orthographe des rues part en même temps que l'inventaire.
     final officialNames = _officialStreetNames(point, radiusMeters);
-    final records = await _fetchRecords(
-      'within_distance(geo_shape, $point, ${radiusMeters}m)',
-      pageSize: limit.clamp(1, 100),
-      maxRecords: maxRecords,
-    );
+    final where = 'within_distance(geo_shape, $point, ${radiusMeters}m)';
+    final records =
+        (maxRecords == null ? await _exportRecords(where) : null) ??
+        await _fetchRecords(
+          where,
+          pageSize: limit.clamp(1, 100),
+          maxRecords: maxRecords,
+        );
     final names = await officialNames;
     final spots = <ParkingSpot>[];
     try {
@@ -166,6 +169,64 @@ class ParisParkingService {
         '${_baseUri.path.replaceFirst(RegExp(r'/$'), '')}/'
         '$dataset/$endpoint',
   );
+
+  /// Champs lus. N'en demander que ceux-là divise la réponse par trois.
+  static const _fields = [
+    'geo_shape',
+    'regpri',
+    'regpar',
+    'typsta',
+    'arrond',
+    'placal',
+    'plarel',
+    'zoneres',
+    'numvoie',
+    'typevoie',
+    'nomvoie',
+    'compnumvoie',
+    'id',
+    'nummob',
+    'id_old',
+    'mtlast_edit_date_field',
+    'datereleve',
+    ..._slotFields,
+  ];
+
+  /// Heures où la règle change.
+  static const _slotFields = [
+    'plage_hor1_debut',
+    'plage_hor1_fin',
+    'plage_hor2_debut',
+    'plage_hor2_fin',
+    'plage_hor3_debut',
+    'plage_hor3_fin',
+  ];
+
+  static int get _mostRecords =>
+      100 * AppConfig.parisDataMaxPages.clamp(1, 1000);
+
+  /// Les mêmes lignes en une seule requête, trois fois plus vite que page par
+  /// page ; `null` si la Ville ne répond plus à cette question-là, un champ
+  /// ayant changé de nom.
+  Future<List<Object?>?> _exportRecords(String where) async {
+    final uri = _datasetUri(_dataset, 'exports/json').replace(
+      queryParameters: {
+        'where': where,
+        'select': _fields.join(','),
+        'limit': '$_mostRecords',
+      },
+    );
+    final response = await _network.get(uri, headers: kIdentity);
+    if (response.statusCode >= 500) _network.requireSuccess(response, uri);
+    if (response.statusCode != 200) return null;
+    final rows = _network.decodeJson(response, uri);
+    if (rows is! List) return null;
+    if (rows.length < _mostRecords) return rows;
+    throw NetworkPayloadException(
+      'Inventaire Paris Data anormalement long',
+      uri: uri,
+    );
+  }
 
   /// Toutes les lignes de l'inventaire qui vérifient [where]. Dès que la
   /// première page a dit combien il y en a, les autres partent ensemble.
@@ -526,14 +587,7 @@ class ParisParkingService {
       return true;
     }
     if (record == null) return false;
-    for (final field in const [
-      'plage_hor1_debut',
-      'plage_hor1_fin',
-      'plage_hor2_debut',
-      'plage_hor2_fin',
-      'plage_hor3_debut',
-      'plage_hor3_fin',
-    ]) {
+    for (final field in _slotFields) {
       final value = record[field];
       if (value != null && '$value'.trim().isNotEmpty) return true;
     }

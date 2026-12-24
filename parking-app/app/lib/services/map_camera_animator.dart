@@ -5,6 +5,9 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
+/// Ce que montre une carte.
+typedef MapView = ({LatLng center, double zoom});
+
 /// Anime les mouvements de caméra de flutter_map (centre, zoom, rotation)
 /// au lieu des sauts secs de `MapController.move`.
 ///
@@ -28,10 +31,15 @@ class MapCameraAnimator {
   /// défiler ne montrerait que des tuiles vides, chargées pour rien.
   static const double _longestTravelPixels = 4000;
 
+  /// Vrai s'il n'y a rien à voir entre deux vues : la carte passe de l'une à
+  /// l'autre d'un coup, et le dit par [onHop].
+  bool Function(MapView from, MapView to)? isHop;
+  VoidCallback? onHop;
+
   int? _pendingJump;
 
   /// Arrivée du glissement en cours ; null au repos.
-  ({LatLng center, double zoom})? _arrival;
+  MapView? _arrival;
   bool _isArrivalRequested = false;
 
   /// À donner au fond de carte. Pendant un glissement, seules les tuiles de
@@ -76,7 +84,15 @@ class MapCameraAnimator {
         camera.crs.latLngToOffset(toCenter, travelZoom) -
         camera.crs.latLngToOffset(fromCenter, travelZoom);
     stop();
+    final hops =
+        isHop?.call(
+          (center: fromCenter, zoom: fromZoom),
+          (center: toCenter, zoom: toZoom),
+        ) ??
+        false;
+    if (hops) onHop?.call();
     if (reduceMotion ||
+        hops ||
         duration == Duration.zero ||
         travel.distance > _longestTravelPixels) {
       _jumpTo(toCenter, toZoom, toRotation);

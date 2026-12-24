@@ -87,6 +87,7 @@ Future<void> _pump(
             onGoToStation: (station) => _taps.add('vers ${station.address}'),
             onGoToDestination: () => _taps.add('vers l’adresse'),
             onStart: () => _taps.add('tour'),
+            onLeaveEarly: () => _taps.add('dès que possible'),
             onPreview: () => _taps.add('aperçu'),
             onClosePreview: () => _taps.add('fermer'),
             onRetry: () => _taps.add('réessayer'),
@@ -117,6 +118,25 @@ Future<ParkingMapState> _state(
 }
 
 void main() {
+  testWidgets('rues encore en chargement : on peut déjà partir', (
+    tester,
+  ) async {
+    _taps.clear();
+    await _pump(
+      tester,
+      const ParkingMapState(
+        phase: ParkingMapPhase.loading,
+        query: 'Rue de Test',
+        destination: LatLng(48.8674, 2.3636),
+        destinationLabel: 'Rue de Test, Paris',
+        streetStatus: DataLayerStatus.loading,
+        legalStatus: DataLayerStatus.loading,
+      ),
+    );
+    await tester.tap(find.text('Y aller'));
+    expect(_taps, ['dès que possible']);
+  });
+
   testWidgets('Berlin : le tour, ses rues et leur règle', (tester) async {
     final state = await _state(tester, 'berlin', berlin);
     await _pump(tester, state);

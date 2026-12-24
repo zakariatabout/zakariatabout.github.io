@@ -4,8 +4,8 @@ import 'package:flutter/material.dart';
 import '../design_system/design_system.dart';
 import '../services/app_settings_store.dart';
 
-/// Feuille de réglages : véhicule, carte PMR, guidage vocal, relief, puis
-/// l'accès à « À propos, sources et vos données ».
+/// Réglages, d'un coup d'œil : le véhicule en trois cases, puis une ligne par
+/// choix, puis ce que l'app garde.
 ///
 /// Chaque changement est remonté immédiatement par [onChanged] : pas de
 /// bouton « Enregistrer » à oublier.
@@ -80,51 +80,38 @@ class _ParkSettingsSheetState extends State<ParkSettingsSheet> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text('Réglages', style: theme.textTheme.titleLarge),
-              const SizedBox(height: ParkRadarSpacing.sm),
-              Text('Mon véhicule', style: theme.textTheme.titleMedium),
+              const SizedBox(height: ParkRadarSpacing.md),
+              Text('Mon véhicule', style: theme.textTheme.labelLarge),
               const SizedBox(height: ParkRadarSpacing.xs),
-              // RadioListTile plutôt qu'un contrôle segmenté : trois libellés
-              // longs ne tiennent pas côte à côte sur un petit écran ou en
-              // texte agrandi.
-              RadioGroup<VehicleProfile>(
-                groupValue: _settings.vehicle,
-                onChanged: (value) {
-                  if (value != null) {
-                    _update(_settings.copyWith(vehicle: value));
-                  }
-                },
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    for (final vehicle in VehicleProfile.values)
-                      RadioListTile<VehicleProfile>(
-                        value: vehicle,
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(vehicle.label),
-                        subtitle: switch (vehicle) {
-                          VehicleProfile.car => null,
-                          VehicleProfile.motorbike => const Text(
-                            'Tarif et emplacements deux-roues motorisés',
-                          ),
-                          VehicleProfile.heavy => const Text(
-                            'Mêmes emplacements qu’une voiture ; à Paris, '
-                            'tarif spécifique',
-                          ),
-                        },
+                    for (final vehicle in VehicleProfile.values) ...[
+                      if (vehicle != VehicleProfile.values.first)
+                        const SizedBox(width: ParkRadarSpacing.xs),
+                      Expanded(
+                        child: _VehicleTile(
+                          vehicle: vehicle,
+                          isChosen: vehicle == _settings.vehicle,
+                          onTap: () =>
+                              _update(_settings.copyWith(vehicle: vehicle)),
+                        ),
                       ),
+                    ],
                   ],
                 ),
               ),
               if (_settings.vehicle == VehicleProfile.heavy)
                 Padding(
-                  padding: const EdgeInsets.only(bottom: ParkRadarSpacing.xs),
+                  padding: const EdgeInsets.only(top: ParkRadarSpacing.xs),
                   child: Row(
                     children: [
                       Expanded(
                         child: Text(
-                          'À Paris, le tarif «\u00A0véhicule lourd\u00A0» dépend du poids '
-                          'et de la motorisation : vérifiez votre cas auprès de '
-                          'la Ville.',
+                          'À Paris, ce tarif dépend du poids et de la '
+                          'motorisation : vérifiez votre cas auprès de la '
+                          'Ville.',
                           style: muted,
                         ),
                       ),
@@ -137,71 +124,55 @@ class _ParkSettingsSheetState extends State<ParkSettingsSheet> {
                     ],
                   ),
                 ),
-              const Divider(),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
+              const SizedBox(height: ParkRadarSpacing.sm),
+              _SwitchRow(
+                icon: Icons.accessible,
+                title: 'Carte mobilité inclusion',
+                detail: 'Places réservées, et voirie gratuite à Paris',
                 value: _settings.hasPmrPermit,
                 onChanged: _settings.vehicle == VehicleProfile.motorbike
                     ? null
                     : (value) =>
                           _update(_settings.copyWith(hasPmrPermit: value)),
-                title: const Text('Carte mobilité inclusion'),
-                subtitle: const Text(
-                  'Mention «\u00A0stationnement\u00A0» : emplacements réservés inclus, '
-                  'voirie gratuite à Paris. Ailleurs, les droits varient',
-                ),
               ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
+              _SwitchRow(
+                icon: Icons.volume_up_outlined,
+                title: 'Guidage vocal',
                 value: !_settings.voiceMuted,
                 onChanged: (value) =>
                     _update(_settings.copyWith(voiceMuted: !value)),
-                title: const Text('Guidage vocal'),
-                subtitle: const Text(
-                  'Annonce les manœuvres et les rues où chercher',
-                ),
               ),
               if (!_settings.voiceMuted && widget.onChooseVoice != null)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  minTileHeight: ParkRadarSizes.minimumTouchTarget,
-                  title: const Text('Voix et débit'),
-                  subtitle: const Text('Écouter et choisir'),
-                  trailing: const Icon(Icons.chevron_right),
+                _LinkRow(
+                  icon: Icons.graphic_eq,
+                  title: 'Voix et débit',
                   onTap: _chooseVoice,
                 ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
+              _SwitchRow(
+                icon: Icons.location_city,
+                title: 'Ville en 3D',
                 value: !_settings.prefersFlatMap,
                 onChanged: (value) =>
                     _update(_settings.copyWith(prefersFlatMap: !value)),
-                title: const Text('Ville en 3D'),
-                subtitle: const Text(
-                  'Immeubles en relief sur la carte et pendant la conduite',
-                ),
               ),
-              const Divider(),
+              const Divider(height: ParkRadarSpacing.md),
               if (widget.onAbout != null)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  minTileHeight: ParkRadarSizes.minimumTouchTarget,
-                  leading: const Icon(Icons.info_outline),
-                  title: const Text('À propos, sources et vos données'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: widget.onAbout,
+                _LinkRow(
+                  icon: Icons.info_outline,
+                  title: 'À propos, sources et vos données',
+                  onTap: widget.onAbout!,
                 ),
               if (widget.onEraseData != null)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  minTileHeight: ParkRadarSizes.minimumTouchTarget,
-                  leading: const Icon(Icons.delete_outline),
-                  title: const Text('Effacer mes données locales'),
-                  onTap: widget.onEraseData,
+                _LinkRow(
+                  icon: Icons.delete_outline,
+                  title: 'Effacer mes données locales',
+                  onTap: widget.onEraseData!,
+                  opensMore: false,
                 ),
               const SizedBox(height: ParkRadarSpacing.xs),
               Text(
-                'ParkRadar ${widget.version} · Vos réglages, lieux et '
-                'stationnements restent sur cet appareil.',
+                'ParkRadar ${widget.version} · Réglages et lieux restent sur '
+                'cet appareil.',
                 style: muted,
               ),
             ],
@@ -210,4 +181,126 @@ class _ParkSettingsSheetState extends State<ParkSettingsSheet> {
       ),
     );
   }
+}
+
+/// Un véhicule, en case à toucher.
+class _VehicleTile extends StatelessWidget {
+  const _VehicleTile({
+    required this.vehicle,
+    required this.isChosen,
+    required this.onTap,
+  });
+
+  final VehicleProfile vehicle;
+  final bool isChosen;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final ink = isChosen ? scheme.onPrimaryContainer : scheme.onSurfaceVariant;
+    return Semantics(
+      inMutuallyExclusiveGroup: true,
+      checked: isChosen,
+      button: true,
+      label: vehicle.label,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: ParkRadarMotion.standard,
+        decoration: BoxDecoration(
+          color: isChosen
+              ? scheme.primaryContainer
+              : scheme.onSurface.withValues(alpha: 0.05),
+          borderRadius: ParkRadarRadii.card,
+          border: Border.all(
+            color: isChosen ? scheme.primary : Colors.transparent,
+            width: 2,
+          ),
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: ParkRadarRadii.card,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(switch (vehicle) {
+                    VehicleProfile.car => Icons.directions_car_filled,
+                    VehicleProfile.motorbike => Icons.two_wheeler,
+                    VehicleProfile.heavy => Icons.airport_shuttle,
+                  }, color: ink),
+                  const SizedBox(height: 6),
+                  Text(
+                    vehicle.shortLabel,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: ink,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SwitchRow extends StatelessWidget {
+  const _SwitchRow({
+    required this.icon,
+    required this.title,
+    required this.value,
+    required this.onChanged,
+    this.detail,
+  });
+
+  final IconData icon;
+  final String title;
+  final String? detail;
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) => SwitchListTile(
+    contentPadding: EdgeInsets.zero,
+    secondary: Icon(icon),
+    title: Text(title),
+    subtitle: detail == null ? null : Text(detail!),
+    value: value,
+    onChanged: onChanged,
+  );
+}
+
+class _LinkRow extends StatelessWidget {
+  const _LinkRow({
+    required this.icon,
+    required this.title,
+    required this.onTap,
+    this.opensMore = true,
+  });
+
+  final IconData icon;
+  final String title;
+  final VoidCallback onTap;
+
+  /// Vrai si la ligne mène à une autre fiche.
+  final bool opensMore;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    contentPadding: EdgeInsets.zero,
+    minTileHeight: ParkRadarSizes.minimumTouchTarget,
+    leading: Icon(icon),
+    title: Text(title),
+    trailing: opensMore ? const Icon(Icons.chevron_right) : null,
+    onTap: onTap,
+  );
 }

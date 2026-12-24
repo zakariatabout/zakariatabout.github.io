@@ -61,10 +61,12 @@ class ParkAboutSheet extends StatelessWidget {
   static const List<String> dataFacts = [
     'Pas de compte à créer, pas de publicité, pas d’outil de mesure '
         'd’audience ni de traceur publicitaire dans l’app.',
-    'Votre position n’est lue que quand l’app est ouverte. Une fois que vous '
-        'l’avez autorisée, elle vous situe sur la carte, vous guide et note '
-        'où vous êtes garé. Vous êtes suivi sur cet appareil seulement\u00A0: '
-        'ce qui en part est dit ci-dessous.',
+    'Votre position n’est lue que quand l’app est à l’écran, et pendant un '
+        'trajet, même écran verrouillé\u00A0: jusqu’à l’arrivée, ou dès que '
+        'vous vous garez. Une fois que vous l’avez autorisée, elle vous situe '
+        'sur la carte, vous guide et note où vous êtes garé. Vous êtes suivi '
+        'sur cet appareil seulement\u00A0: ce qui en part est dit '
+        'ci-dessous.',
     'Votre destination et les rues proposées, arrondies au mètre, sont '
         'envoyées au service d’itinéraire OSRM, exploité par l’association '
         'FOSSGIS, qui indique enregistrer les requêtes dans ses journaux. '

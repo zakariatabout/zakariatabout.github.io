@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -267,6 +268,11 @@ class FakeCityServer {
 
   final List<Uri> requests = [];
 
+  Completer<void>? _held;
+
+  /// Retient les réponses jusqu'à ce que le retour soit complété.
+  Completer<void> hold() => _held = Completer<void>();
+
   Iterable<Uri> get tileRequests =>
       requests.where((uri) => uri.path.endsWith('.pbf'));
 
@@ -280,6 +286,7 @@ class FakeCityServer {
         200,
       );
     }
+    await _held?.future;
     return status == 200
         ? http.Response.bytes(tile, 200)
         : http.Response('', status);

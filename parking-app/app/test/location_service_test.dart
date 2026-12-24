@@ -38,9 +38,36 @@ void main() {
           )
           .having(
             (settings) => settings.allowBackgroundLocationUpdates,
-            'en arrière-plan',
-            isFalse,
+            'écran verrouillé',
+            isTrue,
+          )
+          .having(
+            (settings) => settings.showBackgroundLocationIndicator,
+            'pastille bleue',
+            isTrue,
           ),
+    );
+    expect(
+      (android as AndroidSettings).foregroundNotificationConfig,
+      isNotNull,
+      reason: 'Android coupe le GPS d’une app qu’on ne voit plus',
+    );
+    // Hors trajet, rien n'est lu quand l'app n'est pas à l'écran.
+    expect(
+      strollingLocationSettings(TargetPlatform.iOS),
+      isA<AppleSettings>().having(
+        (settings) => settings.allowBackgroundLocationUpdates,
+        'écran verrouillé',
+        isFalse,
+      ),
+    );
+    expect(
+      strollingLocationSettings(TargetPlatform.android),
+      isA<AndroidSettings>().having(
+        (settings) => settings.foregroundNotificationConfig,
+        'notification',
+        isNull,
+      ),
     );
     expect(iphone.accuracy, LocationAccuracy.bestForNavigation);
     expect(android.distanceFilter, 0);
@@ -125,10 +152,28 @@ void main() {
             phone,
           ).then((result) => found = result.sample?.accuracyMeters),
         );
-        time.elapse(const Duration(seconds: 5));
+        time.elapse(const Duration(seconds: 4));
         expect(found, isNull);
         time.elapse(const Duration(seconds: 1));
         expect(found, 65);
+      });
+    });
+
+    test('lire la demande d’autorisation n’use pas la patience', () {
+      fakeAsync((time) {
+        double? found;
+        final phone = _Phone([
+          within(1400),
+          within(65),
+          within(9),
+        ], consent: const Duration(seconds: 40));
+        unawaited(
+          locatePrecisely(
+            phone,
+          ).then((result) => found = result.sample?.accuracyMeters),
+        );
+        time.elapse(const Duration(seconds: 50));
+        expect(found, 9);
       });
     });
 
@@ -172,15 +217,21 @@ void main() {
 }
 
 class _Phone implements LocationService {
-  _Phone(this.answers, {this.goesSilent = false});
+  _Phone(this.answers, {this.goesSilent = false, this.consent = Duration.zero});
 
   final List<LocationResult> answers;
   final bool goesSilent;
+
+  /// Temps mis à lire et accepter la demande d'autorisation.
+  final Duration consent;
   int asked = 0;
 
   @override
   Future<LocationResult> current() async {
     final call = asked++;
+    if (call == 0 && consent > Duration.zero) {
+      await Future<void>.delayed(consent);
+    }
     if (call < answers.length) return answers[call];
     return goesSilent ? Completer<Never>().future : answers.last;
   }

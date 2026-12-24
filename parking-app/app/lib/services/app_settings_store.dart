@@ -10,13 +10,16 @@ import 'speech_voice.dart';
 /// Type de véhicule choisi par l'utilisateur. Il détermine le tarif affiché
 /// et les emplacements jugés compatibles.
 enum VehicleProfile {
-  car('Voiture'),
-  motorbike('Deux-roues motorisé'),
-  heavy('Véhicule lourd');
+  car('Voiture', 'Voiture'),
+  motorbike('Deux-roues motorisé', 'Moto, scooter'),
+  heavy('Véhicule lourd', 'Véhicule lourd');
 
-  const VehicleProfile(this.label);
+  const VehicleProfile(this.label, this.shortLabel);
 
   final String label;
+
+  /// Le même, pour une petite case.
+  final String shortLabel;
 
   /// Grille tarifaire correspondante dans le jeu « zones tarifaires ».
   TariffVehicle get tariffVehicle => switch (this) {

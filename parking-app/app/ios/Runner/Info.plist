@@ -37,7 +37,12 @@
 		<key>LSRequiresIPhoneOS</key>
 		<true/>
 		<key>NSLocationWhenInUseUsageDescription</key>
-		<string>ParkRadar utilise votre position pour vous situer, chercher près de vous et vous guider. Elle est transmise arrondie : au mètre près au service d’itinéraire, à une dizaine de kilomètres près aux services de recherche. Elle n’est partagée avec la communauté, sous forme de zone approximative, que si vous le choisissez.</string>
+		<string>ParkRadar utilise votre position pour vous situer, chercher près de vous et vous guider, y compris écran verrouillé pendant un trajet. Elle est transmise arrondie : au mètre près au service d’itinéraire, à une dizaine de kilomètres près aux services de recherche. Elle n’est partagée avec la communauté, sous forme de zone approximative, que si vous le choisissez.</string>
+		<key>UIBackgroundModes</key>
+		<array>
+			<string>location</string>
+			<string>audio</string>
+		</array>
 		<key>UIApplicationSceneManifest</key>
 		<dict>
 			<key>UIApplicationSupportsMultipleScenes</key>
