@@ -624,8 +624,9 @@ CurbSpotStatus _ruledStatus(
         'from': grammar.from(later.from, today),
       }),
     if (charge != null && access == CurbSpotAccess.paid)
-      if (chargeNote(charge) case final note?) '$note.',
-    if (stay == null && access.isOpen && limit != null) '$limit.',
+      if (chargeNote(charge) case final note?) '${capitalized(note)}.',
+    if (stay == null && access.isOpen && limit != null)
+      '${capitalized(limit)}.',
     if (!isTimely)
       wall == null
           ? tr(

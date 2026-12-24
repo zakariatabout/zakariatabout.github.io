@@ -26,8 +26,8 @@ const britishTexts = <String, String>{
   'En transports': 'By public transport',
   'Recentrer sur ma position': 'Recentre on my location',
   'Touchez un trottoir pour lire sa règle': 'Tap a kerb to read its rule',
-  'Parcmètres de la ville de Los Angeles. Point vert\u00A0: libre d’après son capteur\u00A0; gris\u00A0: occupé\u00A0; bleu\u00A0: sans capteur. Une place libre peut être prise avant votre arrivée.':
-      'City of Los Angeles parking meters. Green dot: available according to its sensor; grey: taken; blue: no sensor. An available space may be taken before you arrive.',
+  'Places publiées par {publisher}. Point vert\u00A0: libre d’après son capteur\u00A0; gris\u00A0: occupé\u00A0; bleu\u00A0: sans capteur. Une place libre peut être prise avant votre arrivée.':
+      'Spaces published by {publisher}. Green dot: available according to its sensor; grey: taken; blue: no sensor. An available space may be taken before you arrive.',
   'Règles relevées par les contributeurs d’OpenStreetMap\u00A0: rien ne dit si une place est libre, et le panneau sur place fait foi. Touchez un trottoir pour le détail.':
       'Rules recorded by OpenStreetMap contributors: nothing says whether a space is available, and the sign on site prevails. Tap a kerb for details.',
   'Retiré des favoris.': 'Removed from favourites.',
@@ -39,7 +39,6 @@ const britishTexts = <String, String>{
       'Check on site that your permit is recognised here, and whether the space is paid.',
   'parkings en direct': 'live car parks',
   'rues et parkings en direct': 'streets and live car parks',
-  'parkings et bornes': 'car parks and chargers',
   'parkings du quartier': 'neighbourhood car parks',
   'à étages': 'multi-storey',
   'en surface': 'open-air',
@@ -62,16 +61,12 @@ const britishTexts = <String, String>{
       'On-street parking (spaces, rate zones, resident areas), street names, car parks, pay machines, Belib’ chargers, roadworks affecting traffic, open-air markets, Paris Respire areas. City of Paris, data read live, under the ODbL.',
   'Rues, règles de stationnement, parkings et bornes du monde entier, relevés par les contributeurs d’OpenStreetMap (ODbL) et lus par le service Postpass.':
       'Streets, parking rules, car parks and chargers worldwide, recorded by OpenStreetMap contributors (ODbL) and read through the Postpass service.',
-  'Places libres des parkings publics de Nantes, sous licence ODbL.':
-      'Available spaces in Nantes public car parks, under the ODbL.',
-  'Places libres des parkings de Strasbourg, sous Licence Ouverte (Etalab).':
-      'Available spaces in Strasbourg car parks, under the Licence Ouverte (Etalab).',
-  'Places libres des parkings de Gand, sous licence Gratis Hergebruik.':
-      'Available spaces in Ghent car parks, under the Gratis Hergebruik licence.',
-  'Places libres des parkings du Bade-Wurtemberg (Stuttgart, Fribourg, Heidelberg, Karlsruhe…), avec les villes qui les fournissent.':
-      'Available spaces in car parks in Baden-Württemberg (Stuttgart, Freiburg, Heidelberg, Karlsruhe…), with the cities that provide them.',
-  'Les données changent d’une ville à l’autre. Hors de Paris et de Los Angeles, les règles des rues viennent de contributeurs bénévoles et manquent dans beaucoup de quartiers\u00A0: l’app le dit alors, et propose les parkings.':
-      'Data varies from city to city. Outside Paris and Los Angeles, street rules come from volunteer contributors and are missing in many neighbourhoods: the app then says so, and suggests car parks.',
+  'Règles publiées par {publisher}\u00A0: rien ne dit si une place est libre, et le panneau sur place fait foi. Touchez un trottoir pour le détail.':
+      'Rules published by {publisher}: nothing says whether a space is available, and the sign on site prevails. Tap a kerb for details.',
+  'Aucun parking public proche ne publie un prix pour cette durée.':
+      'No public car park nearby publishes a price for this length of stay.',
+  'Les données changent d’une ville à l’autre. Là où la ville ne publie pas ses règles, elles viennent de contributeurs bénévoles et manquent dans beaucoup de quartiers\u00A0: l’app le dit alors, et propose les parkings.':
+      'Data varies from city to city. Where the city doesn’t publish its rules, they come from volunteer contributors and are missing in many neighbourhoods: the app then says so, and suggests car parks.',
   'Les places libres en direct ne sont connues que dans les parkings et sur les places équipées de capteurs des villes citées ci-dessus.':
       'Live spaces are known only in the car parks and at the sensor-equipped spaces of the cities listed above.',
   'Pas de trafic en direct\u00A0: l’heure d’arrivée ne compte pas les bouchons, et l’itinéraire ne contourne pas les travaux.':
@@ -118,4 +113,6 @@ const britishTexts = <String, String>{
       'Search for an address in any city: streets, car parks and chargers around it.',
   'Aller au parking': 'Go to the car park',
   'Aller au parking, {street}': 'Go to the car park on {street}',
+  'parking gratuit': 'car park free',
+  'parking {price}': 'car park {price}',
 };

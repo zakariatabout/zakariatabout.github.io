@@ -338,8 +338,8 @@ const spanishTexts = <String, String>{
       'Gratis con su tarjeta de estacionamiento.',
   'Stationnement payant {until}.': 'Aparcamiento de pago {until}.',
   'Stationnement gratuit {until}.': 'Aparcamiento gratuito {until}.',
-  'Parcmètres de la ville de Los Angeles. Point vert\u00A0: libre d’après son capteur\u00A0; gris\u00A0: occupé\u00A0; bleu\u00A0: sans capteur. Une place libre peut être prise avant votre arrivée.':
-      'Parquímetros de la ciudad de Los Ángeles. Punto verde: libre según su sensor; gris: ocupado; azul: sin sensor. Una plaza libre puede ocuparse antes de que llegue.',
+  'Places publiées par {publisher}. Point vert\u00A0: libre d’après son capteur\u00A0; gris\u00A0: occupé\u00A0; bleu\u00A0: sans capteur. Une place libre peut être prise avant votre arrivée.':
+      'Plazas publicadas por {publisher}. Punto verde: libre según su sensor; gris: ocupado; azul: sin sensor. Una plaza libre puede ocuparse antes de que llegue.',
   'Règles relevées par les contributeurs d’OpenStreetMap\u00A0: rien ne dit si une place est libre, et le panneau sur place fait foi. Touchez un trottoir pour le détail.':
       'Reglas registradas por los colaboradores de OpenStreetMap: nada indica si una plaza está libre, y la señal de la calle es la que vale. Toque un bordillo para ver los detalles.',
   'Emplacements recensés par la Ville de Paris\u00A0: ils existent, mais rien ne dit s’ils sont libres. Touchez une pastille pour le détail.':
@@ -455,7 +455,7 @@ const spanishTexts = <String, String>{
   'Ensuite, livraisons uniquement.': 'Después, solo carga y descarga.',
   'Ensuite, réservé à la recharge.': 'Después, reservado a la carga eléctrica.',
   'Ensuite, réservé.': 'Después, reservado.',
-  '{stay} au plus.': '{stay} como máximo.',
+  '{stay} au plus': '{stay} como máximo',
   'Heure locale inconnue\u00A0: les horaires sont à lire sur place.':
       'Hora local desconocida: lea el horario en el lugar.',
   'Une condition est à lire sur place.':
@@ -480,7 +480,7 @@ const spanishTexts = <String, String>{
   'capteurs dans la rue': 'sensores en la calle',
   'parkings en direct': 'aparcamientos en directo',
   'rues et parkings en direct': 'calles y aparcamientos en directo',
-  'parkings et bornes': 'aparcamientos y cargadores',
+  'les heures payantes': 'el horario de pago',
   'parkings du quartier': 'aparcamientos de la zona',
   'à l’instant': 'ahora mismo',
   'il y a {minutes}\u00A0min': 'hace {minutes}\u00A0min',
@@ -629,26 +629,26 @@ const spanishTexts = <String, String>{
   'Apple Plans': 'Mapas de Apple',
   'Photos des rues, sur iPhone. Ce sont des photos d’archive, à la date écrite dessous\u00A0: elles montrent l’endroit, pas les places libres.':
       'Fotos de las calles, en el iPhone. Son fotos de archivo, de la fecha escrita debajo: muestran el lugar, no las plazas libres.',
-  'Parcmètres de la ville et état de leurs capteurs, publiés par le Los Angeles Department of Transportation.':
-      'Parquímetros de la ciudad y estado de sus sensores, publicados por el Los Angeles Department of Transportation.',
-  'Places libres des parkings publics de Nantes, sous licence ODbL.':
-      'Plazas libres de los aparcamientos públicos de Nantes, bajo licencia ODbL.',
-  'Places libres des parkings de Strasbourg, sous Licence Ouverte (Etalab).':
-      'Plazas libres de los aparcamientos de Estrasburgo, bajo Licence Ouverte (Etalab).',
-  'Places libres des parkings de Gand, sous licence Gratis Hergebruik.':
-      'Plazas libres de los aparcamientos de Gante, bajo licencia Gratis Hergebruik.',
-  'Places libres des parkings de Hong Kong, publiées sur DATA.GOV.HK.':
-      'Plazas libres de los aparcamientos de Hong Kong, publicadas en DATA.GOV.HK.',
-  'Places libres des parkings du Bade-Wurtemberg (Stuttgart, Fribourg, Heidelberg, Karlsruhe…), avec les villes qui les fournissent.':
-      'Plazas libres de los aparcamientos de Baden-Wurtemberg (Stuttgart, Friburgo, Heidelberg, Karlsruhe…), con las ciudades que las facilitan.',
+  'Dans la rue, on ne peut pas rester aussi longtemps ici\u00A0: {stay} au plus.':
+      'En la calle, aquí no se puede estar tanto tiempo: {stay} como máximo.',
+  'Règles publiées par {publisher}\u00A0: rien ne dit si une place est libre, et le panneau sur place fait foi. Touchez un trottoir pour le détail.':
+      'Reglas publicadas por {publisher}: nada indica si una plaza está libre, y la señal de la calle es la que vale. Toque un bordillo para ver los detalles.',
+  'Règles publiées par {publisher}\u00A0: le panneau sur place fait foi.':
+      'Reglas publicadas por {publisher}: vale la señal del lugar.',
+  'Places libres en direct, ville par ville':
+      'Plazas libres en directo, ciudad por ciudad',
+  'Prix publiés, qui peuvent avoir changé\u00A0: le panneau et la borne font foi. Une place dans la rue n’est jamais garantie.':
+      'Precios publicados, que pueden haber cambiado: valen la señal y el parquímetro. Una plaza en la calle nunca está garantizada.',
+  'Aucun parking public proche ne publie un prix pour cette durée.':
+      'Ningún aparcamiento público cercano publica un precio para esta duración.',
   'Annuaire des villes': 'Directorio de ciudades',
   'Noms et populations des grandes villes tirés de Wikidata (CC0) et d’OpenStreetMap (ODbL).':
       'Nombres y poblaciones de las grandes ciudades tomados de Wikidata (CC0) y de OpenStreetMap (ODbL).',
   'Une erreur sur la carte\u00A0?': '¿Un error en el mapa?',
   'OpenStreetMap est une carte collaborative\u00A0: vous pouvez signaler ou corriger une erreur.':
       'OpenStreetMap es un mapa colaborativo: puede señalar o corregir un error.',
-  'Les données changent d’une ville à l’autre. Hors de Paris et de Los Angeles, les règles des rues viennent de contributeurs bénévoles et manquent dans beaucoup de quartiers\u00A0: l’app le dit alors, et propose les parkings.':
-      'Los datos cambian de una ciudad a otra. Fuera de París y de Los Ángeles, las reglas de las calles vienen de colaboradores voluntarios y faltan en muchos barrios: la app lo dice entonces y propone los aparcamientos.',
+  'Les données changent d’une ville à l’autre. Là où la ville ne publie pas ses règles, elles viennent de contributeurs bénévoles et manquent dans beaucoup de quartiers\u00A0: l’app le dit alors, et propose les parkings.':
+      'Los datos cambian de una ciudad a otra. Donde la ciudad no publica sus reglas, estas vienen de colaboradores voluntarios y faltan en muchos barrios: la app lo dice entonces y propone los aparcamientos.',
   'Le temps de recherche n’est estimé qu’à Paris, par un modèle qui n’a pas encore été vérifié par des relevés de terrain.':
       'El tiempo de búsqueda solo se estima en París, con un modelo que todavía no se ha comprobado con mediciones sobre el terreno.',
   'Les places libres en direct ne sont connues que dans les parkings et sur les places équipées de capteurs des villes citées ci-dessus.':
@@ -692,16 +692,15 @@ const spanishTexts = <String, String>{
   'Tarif quand c’est payant\u00A0: {price}.':
       'Precio cuando es de pago: {price}.',
   'Zone de stationnement {zone}.': 'Zona de aparcamiento {zone}.',
-  'Les heures payantes et les jours de nettoyage ne sont pas publiés\u00A0: lisez-les sur le parcmètre et les panneaux.':
-      'El horario de pago y los días de limpieza no están publicados: léalos en el parquímetro y en las señales.',
+  'Non publié par {publisher}, à lire sur les panneaux\u00A0: {gaps}.':
+      'No publicado por {publisher}, léalo en las señales: {gaps}.',
   'La règle change les jours fériés\u00A0: l’app ne les connaît pas ici.':
       'La regla cambia los días festivos: la app no los conoce aquí.',
   'Règle d’origine\u00A0: {rules}': 'Regla original: {rules}',
   'Inventaire Ville de Paris': 'Inventario de la Ciudad de París',
   'relevé du {date}': 'registrado el {date}',
   'la signalisation sur place prévaut': 'valen las señales del lugar',
-  'Parcmètres de la ville de Los Angeles (LADOT)':
-      'Parquímetros de la ciudad de Los Ángeles (LADOT)',
+  'Règles des rues, ville par ville': 'Reglas de las calles, ciudad por ciudad',
   'Contributeurs d’OpenStreetMap': 'Colaboradores de OpenStreetMap',
   'à vérifier sur les panneaux': 'por comprobar en las señales',
   'Tarif visiteur en journée': 'Tarifa de visitante durante el día',
@@ -725,8 +724,8 @@ const spanishTexts = <String, String>{
       'Plazas registradas por la Ciudad de París{years}: vale la señal del lugar.',
   'Le temps de recherche est une estimation, pas encore vérifiée sur le terrain.':
       'El tiempo de búsqueda es una estimación, todavía no comprobada sobre el terreno.',
-  'Parcmètres et capteurs de la ville de Los Angeles (LADOT). Une place libre peut être prise avant votre arrivée.':
-      'Parquímetros y sensores de la ciudad de Los Ángeles (LADOT). Una plaza libre puede ocuparse antes de que llegue.',
+  'Places et capteurs publiés par {publisher}. Une place libre peut être prise avant votre arrivée.':
+      'Plazas y sensores publicados por {publisher}. Una plaza libre puede ocuparse antes de que llegue.',
   'Règles relevées par les contributeurs d’OpenStreetMap\u00A0: le panneau sur place fait foi.':
       'Reglas registradas por los colaboradores de OpenStreetMap: vale la señal del lugar.',
   '≈\u00A0: nombre estimé d’après la longueur du trottoir.':
@@ -1108,4 +1107,40 @@ const spanishTexts = <String, String>{
   'Oublier ce trajet': 'Olvidar este trayecto',
   'Aller au parking': 'Ir al aparcamiento',
   'Aller au parking, {street}': 'Ir al aparcamiento de {street}',
+  'les tarifs': 'las tarifas',
+  'les jours de nettoyage': 'los días de limpieza',
+  'les interdictions': 'las prohibiciones',
+  'les exceptions des jours fériés': 'las excepciones de los días festivos',
+  'dépose de passagers': 'subida y bajada de pasajeros',
+  'véhicules partagés': 'vehículos compartidos',
+  '{stay} gratuites': '{stay} gratis',
+  '{stay}\u00A0: {offers}': '{stay}: {offers}',
+  'Gratuit · {stay}, sauf panneau contraire':
+      'Gratis · {stay}, salvo señal en contra',
+  'Gratuit, sauf panneau contraire': 'Gratis, salvo señal en contra',
+  'Gratuit {until}, sauf panneau contraire':
+      'Gratis {until}, salvo señal en contra',
+  'Gratuit · {stay}': 'Gratis · {stay}',
+  'Interdit {until} · nettoyage de la rue':
+      'Prohibido {until} · limpieza de la calle',
+  'Ensuite, nettoyage de la rue\u00A0: stationnement interdit.':
+      'Después, limpieza de la calle: prohibido aparcar.',
+  '{price} {from}.': '{price} {from}.',
+  '{stay} au plus {from}': '{stay} como máximo {from}',
+  'Interdit {from}\u00A0: nettoyage de la rue.':
+      'Prohibido {from}: limpieza de la calle.',
+  'Réservé {from}.': 'Reservado {from}.',
+  '{count} source': '{count} fuente',
+  '{count} sources': '{count} fuentes',
+  'rue gratuite': 'calle gratis',
+  'rue {price}': 'calle {price}',
+  'rue {stay} au plus': 'calle {stay} como máximo',
+  'parking gratuit': 'aparcamiento gratis',
+  'parking {price}': 'aparcamiento {price}',
+  'Changer la durée': 'Cambiar la duración',
+  'Combien de temps restez-vous\u00A0?': '¿Cuánto tiempo se queda?',
+  'Arrivée à {from}, départ à {to}.': 'Llegada: {from}, salida: {to}.',
+  'Le prix de la rue n’est pas connu pour cette durée.':
+      'No se conoce el precio en la calle para esta duración.',
+  '{price} · le moins cher': '{price} · lo más barato',
 };

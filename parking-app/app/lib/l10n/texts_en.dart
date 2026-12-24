@@ -327,8 +327,8 @@ const englishTexts = <String, String>{
       'Free with your disabled permit.',
   'Stationnement payant {until}.': 'Paid parking {until}.',
   'Stationnement gratuit {until}.': 'Free parking {until}.',
-  'Parcmètres de la ville de Los Angeles. Point vert\u00A0: libre d’après son capteur\u00A0; gris\u00A0: occupé\u00A0; bleu\u00A0: sans capteur. Une place libre peut être prise avant votre arrivée.':
-      'City of Los Angeles parking meters. Green dot: available according to its sensor; gray: taken; blue: no sensor. An available space may be taken before you arrive.',
+  'Places publiées par {publisher}. Point vert\u00A0: libre d’après son capteur\u00A0; gris\u00A0: occupé\u00A0; bleu\u00A0: sans capteur. Une place libre peut être prise avant votre arrivée.':
+      'Spaces published by {publisher}. Green dot: available according to its sensor; gray: taken; blue: no sensor. An available space may be taken before you arrive.',
   'Règles relevées par les contributeurs d’OpenStreetMap\u00A0: rien ne dit si une place est libre, et le panneau sur place fait foi. Touchez un trottoir pour le détail.':
       'Rules recorded by OpenStreetMap contributors: nothing says whether a space is available, and the sign on site prevails. Tap a curb for details.',
   'Emplacements recensés par la Ville de Paris\u00A0: ils existent, mais rien ne dit s’ils sont libres. Touchez une pastille pour le détail.':
@@ -438,7 +438,7 @@ const englishTexts = <String, String>{
   'Ensuite, livraisons uniquement.': 'Then loading only.',
   'Ensuite, réservé à la recharge.': 'Then EV charging only.',
   'Ensuite, réservé.': 'Then reserved.',
-  '{stay} au plus.': '{stay} maximum.',
+  '{stay} au plus': '{stay} maximum',
   'Heure locale inconnue\u00A0: les horaires sont à lire sur place.':
       'Local time unknown: read the hours on site.',
   'Une condition est à lire sur place.': 'One condition must be read on site.',
@@ -462,7 +462,7 @@ const englishTexts = <String, String>{
   'capteurs dans la rue': 'sensors in the street',
   'parkings en direct': 'live garages',
   'rues et parkings en direct': 'streets and live garages',
-  'parkings et bornes': 'garages and chargers',
+  'les heures payantes': 'paid hours',
   'parkings du quartier': 'neighborhood garages',
   'à l’instant': 'just now',
   'il y a {minutes}\u00A0min': '{minutes}\u00A0min ago',
@@ -610,26 +610,25 @@ const englishTexts = <String, String>{
   'Apple Plans': 'Apple Maps',
   'Photos des rues, sur iPhone. Ce sont des photos d’archive, à la date écrite dessous\u00A0: elles montrent l’endroit, pas les places libres.':
       'Street photos, on iPhone. These are archive photos, taken on the date shown below them: they show the place, not the available spaces.',
-  'Parcmètres de la ville et état de leurs capteurs, publiés par le Los Angeles Department of Transportation.':
-      'City parking meters and the state of their sensors, published by the Los Angeles Department of Transportation.',
-  'Places libres des parkings publics de Nantes, sous licence ODbL.':
-      'Available spaces in Nantes public garages, under the ODbL.',
-  'Places libres des parkings de Strasbourg, sous Licence Ouverte (Etalab).':
-      'Available spaces in Strasbourg garages, under the Licence Ouverte (Etalab).',
-  'Places libres des parkings de Gand, sous licence Gratis Hergebruik.':
-      'Available spaces in Ghent garages, under the Gratis Hergebruik license.',
-  'Places libres des parkings de Hong Kong, publiées sur DATA.GOV.HK.':
-      'Available spaces in Hong Kong car parks, published on DATA.GOV.HK.',
-  'Places libres des parkings du Bade-Wurtemberg (Stuttgart, Fribourg, Heidelberg, Karlsruhe…), avec les villes qui les fournissent.':
-      'Available spaces in garages in Baden-Württemberg (Stuttgart, Freiburg, Heidelberg, Karlsruhe…), with the cities that provide them.',
+  'Dans la rue, on ne peut pas rester aussi longtemps ici\u00A0: {stay} au plus.':
+      'You can’t stay that long on the street here: {stay} maximum.',
+  'Règles publiées par {publisher}\u00A0: rien ne dit si une place est libre, et le panneau sur place fait foi. Touchez un trottoir pour le détail.':
+      'Rules published by {publisher}: nothing says whether a space is available, and the sign on site prevails. Tap a curb for details.',
+  'Règles publiées par {publisher}\u00A0: le panneau sur place fait foi.':
+      'Rules published by {publisher}: the sign on site prevails.',
+  'Places libres en direct, ville par ville': 'Live availability, city by city',
+  'Prix publiés, qui peuvent avoir changé\u00A0: le panneau et la borne font foi. Une place dans la rue n’est jamais garantie.':
+      'Published prices may have changed: the sign and the meter prevail. A space on the street is never guaranteed.',
+  'Aucun parking public proche ne publie un prix pour cette durée.':
+      'No public garage nearby publishes a price for this length of stay.',
   'Annuaire des villes': 'City directory',
   'Noms et populations des grandes villes tirés de Wikidata (CC0) et d’OpenStreetMap (ODbL).':
       'Names and populations of large cities from Wikidata (CC0) and OpenStreetMap (ODbL).',
   'Une erreur sur la carte\u00A0?': 'A mistake on the map?',
   'OpenStreetMap est une carte collaborative\u00A0: vous pouvez signaler ou corriger une erreur.':
       'OpenStreetMap is a collaborative map: you can report or fix a mistake.',
-  'Les données changent d’une ville à l’autre. Hors de Paris et de Los Angeles, les règles des rues viennent de contributeurs bénévoles et manquent dans beaucoup de quartiers\u00A0: l’app le dit alors, et propose les parkings.':
-      'Data varies from city to city. Outside Paris and Los Angeles, street rules come from volunteer contributors and are missing in many neighborhoods: the app then says so, and suggests garages.',
+  'Les données changent d’une ville à l’autre. Là où la ville ne publie pas ses règles, elles viennent de contributeurs bénévoles et manquent dans beaucoup de quartiers\u00A0: l’app le dit alors, et propose les parkings.':
+      'Data varies from city to city. Where the city doesn’t publish its rules, they come from volunteer contributors and are missing in many neighborhoods: the app then says so, and suggests garages.',
   'Le temps de recherche n’est estimé qu’à Paris, par un modèle qui n’a pas encore été vérifié par des relevés de terrain.':
       'Search time is estimated in Paris only, by a model that has not yet been checked against field surveys.',
   'Les places libres en direct ne sont connues que dans les parkings et sur les places équipées de capteurs des villes citées ci-dessus.':
@@ -671,16 +670,15 @@ const englishTexts = <String, String>{
       'The City links this space to a street market: on market days, trust the signs.',
   'Tarif quand c’est payant\u00A0: {price}.': 'Price when paid: {price}.',
   'Zone de stationnement {zone}.': 'Parking zone {zone}.',
-  'Les heures payantes et les jours de nettoyage ne sont pas publiés\u00A0: lisez-les sur le parcmètre et les panneaux.':
-      'Paid hours and street cleaning days are not published: read them on the meter and the signs.',
+  'Non publié par {publisher}, à lire sur les panneaux\u00A0: {gaps}.':
+      'Not published by {publisher}, check the signs: {gaps}.',
   'La règle change les jours fériés\u00A0: l’app ne les connaît pas ici.':
       'The rule changes on public holidays: the app doesn’t know them here.',
   'Règle d’origine\u00A0: {rules}': 'Original rule: {rules}',
   'Inventaire Ville de Paris': 'City of Paris inventory',
   'relevé du {date}': 'surveyed on {date}',
   'la signalisation sur place prévaut': 'the signs on site prevail',
-  'Parcmètres de la ville de Los Angeles (LADOT)':
-      'City of Los Angeles parking meters (LADOT)',
+  'Règles des rues, ville par ville': 'Street rules, city by city',
   'Contributeurs d’OpenStreetMap': 'OpenStreetMap contributors',
   'à vérifier sur les panneaux': 'check the signs',
   'Tarif visiteur en journée': 'Daytime visitor price',
@@ -705,8 +703,8 @@ const englishTexts = <String, String>{
       'Spaces surveyed by the City of Paris{years}: the sign on site prevails.',
   'Le temps de recherche est une estimation, pas encore vérifiée sur le terrain.':
       'The search time is an estimate, not yet checked in the field.',
-  'Parcmètres et capteurs de la ville de Los Angeles (LADOT). Une place libre peut être prise avant votre arrivée.':
-      'City of Los Angeles meters and sensors (LADOT). An available space may be taken before you arrive.',
+  'Places et capteurs publiés par {publisher}. Une place libre peut être prise avant votre arrivée.':
+      'Spaces and sensors published by {publisher}. An available space may be taken before you arrive.',
   'Règles relevées par les contributeurs d’OpenStreetMap\u00A0: le panneau sur place fait foi.':
       'Rules recorded by OpenStreetMap contributors: the sign on site prevails.',
   '≈\u00A0: nombre estimé d’après la longueur du trottoir.':
@@ -1085,4 +1083,40 @@ const englishTexts = <String, String>{
   'Oublier ce trajet': 'Forget this trip',
   'Aller au parking': 'Go to the garage',
   'Aller au parking, {street}': 'Go to the garage on {street}',
+  'les tarifs': 'prices',
+  'les jours de nettoyage': 'street cleaning days',
+  'les interdictions': 'no-parking rules',
+  'les exceptions des jours fériés': 'public holiday exceptions',
+  'dépose de passagers': 'passenger loading',
+  'véhicules partagés': 'shared vehicles',
+  '{stay} gratuites': '{stay} free',
+  '{stay}\u00A0: {offers}': '{stay}: {offers}',
+  'Gratuit · {stay}, sauf panneau contraire':
+      'Free · {stay}, unless signs say otherwise',
+  'Gratuit, sauf panneau contraire': 'Free, unless signs say otherwise',
+  'Gratuit {until}, sauf panneau contraire':
+      'Free {until}, unless signs say otherwise',
+  'Gratuit · {stay}': 'Free · {stay}',
+  'Interdit {until} · nettoyage de la rue':
+      'No parking {until} · street cleaning',
+  'Ensuite, nettoyage de la rue\u00A0: stationnement interdit.':
+      'Then street cleaning: no parking.',
+  '{price} {from}.': '{price} {from}.',
+  '{stay} au plus {from}': '{stay} maximum {from}',
+  'Interdit {from}\u00A0: nettoyage de la rue.':
+      'No parking {from}: street cleaning.',
+  'Réservé {from}.': 'Reserved {from}.',
+  '{count} source': '{count} source',
+  '{count} sources': '{count} sources',
+  'rue gratuite': 'street free',
+  'rue {price}': 'street {price}',
+  'rue {stay} au plus': 'street {stay} maximum',
+  'parking gratuit': 'garage free',
+  'parking {price}': 'garage {price}',
+  'Changer la durée': 'Change the duration',
+  'Combien de temps restez-vous\u00A0?': 'How long are you staying?',
+  'Arrivée à {from}, départ à {to}.': 'Arriving at {from}, leaving at {to}.',
+  'Le prix de la rue n’est pas connu pour cette durée.':
+      'The street price isn’t known for this length of stay.',
+  '{price} · le moins cher': '{price} · cheapest',
 };

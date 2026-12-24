@@ -128,8 +128,8 @@ const latinAmericanTexts = <String, String>{
   'Places à proximité': 'Lugares cercanos',
   'Stationnement payant {until}.': 'Estacionamiento de pago {until}.',
   'Stationnement gratuit {until}.': 'Estacionamiento gratuito {until}.',
-  'Parcmètres de la ville de Los Angeles. Point vert\u00A0: libre d’après son capteur\u00A0; gris\u00A0: occupé\u00A0; bleu\u00A0: sans capteur. Une place libre peut être prise avant votre arrivée.':
-      'Parquímetros de la ciudad de Los Ángeles. Punto verde: libre según su sensor; gris: ocupado; azul: sin sensor. Un lugar libre puede ocuparse antes de que llegue.',
+  'Places publiées par {publisher}. Point vert\u00A0: libre d’après son capteur\u00A0; gris\u00A0: occupé\u00A0; bleu\u00A0: sans capteur. Une place libre peut être prise avant votre arrivée.':
+      'Lugares publicados por {publisher}. Punto verde: libre según su sensor; gris: ocupado; azul: sin sensor. Un lugar libre puede ocuparse antes de que llegue.',
   'Règles relevées par les contributeurs d’OpenStreetMap\u00A0: rien ne dit si une place est libre, et le panneau sur place fait foi. Touchez un trottoir pour le détail.':
       'Reglas registradas por los colaboradores de OpenStreetMap: nada indica si un lugar está libre, y la señal de la calle es la que vale. Toque el borde de la acera para ver los detalles.',
   'Emplacements recensés par la Ville de Paris\u00A0: ils existent, mais rien ne dit s’ils sont libres. Touchez une pastille pour le détail.':
@@ -170,7 +170,6 @@ const latinAmericanTexts = <String, String>{
   'place par place': 'lugar por lugar',
   'parkings en direct': 'estacionamientos en vivo',
   'rues et parkings en direct': 'calles y estacionamientos en vivo',
-  'parkings et bornes': 'estacionamientos y cargadores',
   'parkings du quartier': 'estacionamientos de la zona',
   '{count} place libre': '{count} lugar libre',
   '{count} places libres': '{count} lugares libres',
@@ -230,18 +229,16 @@ const latinAmericanTexts = <String, String>{
       'Calles, reglas de estacionamiento, estacionamientos y cargadores de todo el mundo, registrados por los colaboradores de OpenStreetMap (ODbL) y leídos por el servicio Postpass.',
   'Photos des rues, sur iPhone. Ce sont des photos d’archive, à la date écrite dessous\u00A0: elles montrent l’endroit, pas les places libres.':
       'Fotos de las calles, en el iPhone. Son fotos de archivo, de la fecha escrita debajo: muestran el lugar, no los lugares libres.',
-  'Places libres des parkings publics de Nantes, sous licence ODbL.':
-      'Lugares libres de los estacionamientos públicos de Nantes, bajo licencia ODbL.',
-  'Places libres des parkings de Strasbourg, sous Licence Ouverte (Etalab).':
-      'Lugares libres de los estacionamientos de Estrasburgo, bajo Licence Ouverte (Etalab).',
-  'Places libres des parkings de Gand, sous licence Gratis Hergebruik.':
-      'Lugares libres de los estacionamientos de Gante, bajo licencia Gratis Hergebruik.',
-  'Places libres des parkings de Hong Kong, publiées sur DATA.GOV.HK.':
-      'Lugares libres de los estacionamientos de Hong Kong, publicados en DATA.GOV.HK.',
-  'Places libres des parkings du Bade-Wurtemberg (Stuttgart, Fribourg, Heidelberg, Karlsruhe…), avec les villes qui les fournissent.':
-      'Lugares libres de los estacionamientos de Baden-Wurtemberg (Stuttgart, Friburgo, Heidelberg, Karlsruhe…), con las ciudades que los facilitan.',
-  'Les données changent d’une ville à l’autre. Hors de Paris et de Los Angeles, les règles des rues viennent de contributeurs bénévoles et manquent dans beaucoup de quartiers\u00A0: l’app le dit alors, et propose les parkings.':
-      'Los datos cambian de una ciudad a otra. Fuera de París y de Los Ángeles, las reglas de las calles vienen de colaboradores voluntarios y faltan en muchos barrios: la app lo dice entonces y propone los estacionamientos.',
+  'Règles publiées par {publisher}\u00A0: rien ne dit si une place est libre, et le panneau sur place fait foi. Touchez un trottoir pour le détail.':
+      'Reglas publicadas por {publisher}: nada indica si un lugar está libre, y la señal de la calle es la que vale. Toque el borde de la acera para ver los detalles.',
+  'Places libres en direct, ville par ville':
+      'Lugares libres en vivo, ciudad por ciudad',
+  'Prix publiés, qui peuvent avoir changé\u00A0: le panneau et la borne font foi. Une place dans la rue n’est jamais garantie.':
+      'Precios publicados, que pueden haber cambiado: valen la señal y el parquímetro. Un lugar en la calle nunca está garantizado.',
+  'Aucun parking public proche ne publie un prix pour cette durée.':
+      'Ningún estacionamiento público cercano publica un precio para esta duración.',
+  'Les données changent d’une ville à l’autre. Là où la ville ne publie pas ses règles, elles viennent de contributeurs bénévoles et manquent dans beaucoup de quartiers\u00A0: l’app le dit alors, et propose les parkings.':
+      'Los datos cambian de una ciudad a otra. Donde la ciudad no publica sus reglas, estas vienen de colaboradores voluntarios y faltan en muchos barrios: la app lo dice entonces y propone los estacionamientos.',
   'Les places libres en direct ne sont connues que dans les parkings et sur les places équipées de capteurs des villes citées ci-dessus.':
       'Los lugares libres en vivo solo se conocen en los estacionamientos y en los lugares con sensor de las ciudades citadas más arriba.',
   'Pas de trafic en direct\u00A0: l’heure d’arrivée ne compte pas les bouchons, et l’itinéraire ne contourne pas les travaux.':
@@ -264,8 +261,8 @@ const latinAmericanTexts = <String, String>{
       'La app no sabe si se puede estacionar en estas calles: solo lo dice la señal del lugar. Se descartan las calles privadas, los puentes y los túneles.',
   'Places relevées par la Ville de Paris{years}\u00A0: le panneau sur place fait foi.':
       'Lugares registrados por la Ciudad de París{years}: vale la señal del lugar.',
-  'Parcmètres et capteurs de la ville de Los Angeles (LADOT). Une place libre peut être prise avant votre arrivée.':
-      'Parquímetros y sensores de la ciudad de Los Ángeles (LADOT). Un lugar libre puede ocuparse antes de que llegue.',
+  'Places et capteurs publiés par {publisher}. Une place libre peut être prise avant votre arrivée.':
+      'Lugares y sensores publicados por {publisher}. Un lugar libre puede ocuparse antes de que llegue.',
   '≈\u00A0: nombre estimé d’après la longueur du trottoir.':
       '≈: número estimado según la longitud de la acera.',
   'Un parking à proximité': 'Un estacionamiento cerca',
@@ -364,4 +361,8 @@ const latinAmericanTexts = <String, String>{
       'Busque una dirección en cualquier ciudad: calles, estacionamientos y cargadores a su alrededor.',
   'Aller au parking': 'Ir al estacionamiento',
   'Aller au parking, {street}': 'Ir al estacionamiento de {street}',
+  'Ensuite, nettoyage de la rue\u00A0: stationnement interdit.':
+      'Después, limpieza de la calle: prohibido estacionar.',
+  'parking gratuit': 'estacionamiento gratis',
+  'parking {price}': 'estacionamiento {price}',
 };
