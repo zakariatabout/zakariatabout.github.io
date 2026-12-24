@@ -31,31 +31,34 @@ Widget _host(Widget child, {double textScale = 1}) => MaterialApp(
 void main() {
   group('mise en forme', () {
     test('montants à la française', () {
-      expect(formatEuros(6), '6 €');
-      expect(formatEuros(4.4), '4,40 €');
-      expect(formatEuros(37.5), '37,50 €');
+      expect(formatEuros(6), '6\u00A0€');
+      expect(formatEuros(4.4), '4,40\u00A0€');
+      expect(formatEuros(37.5), '37,50\u00A0€');
     });
 
     test('distances de marche', () {
-      expect(formatWalkDistance(84), '80 m');
-      expect(formatWalkDistance(1240), '1,2 km');
+      expect(formatWalkDistance(84), '80\u00A0m');
+      expect(formatWalkDistance(1240), '1,2\u00A0km');
     });
 
     test('heures relatives', () {
       final now = DateTime(2026, 11, 13, 15, 5); // vendredi
-      expect(formatRelativeHour(DateTime(2026, 11, 13, 20), now), '20 h');
+      expect(formatRelativeHour(DateTime(2026, 11, 13, 20), now), '20\u00A0h');
       expect(
         formatRelativeHour(
           DateTime(2026, 11, 13, 20),
           now,
           sameDayPrefix: 'aujourd’hui ',
         ),
-        'aujourd’hui 20 h',
+        'aujourd’hui 20\u00A0h',
       );
-      expect(formatRelativeHour(DateTime(2026, 11, 14, 9), now), 'demain 9 h');
+      expect(
+        formatRelativeHour(DateTime(2026, 11, 14, 9), now),
+        'demain 9\u00A0h',
+      );
       expect(
         formatRelativeHour(DateTime(2026, 11, 16, 7, 30), now),
-        'lundi 7 h 30',
+        'lundi 7\u00A0h\u00A030',
       );
     });
   });
@@ -91,7 +94,7 @@ void main() {
       );
     });
 
-    test('la grille ne couvre pas plus de 6 h payantes', () {
+    test('la grille ne couvre pas plus de 6\u00A0h payantes', () {
       expect(
         estimateStreetCost(
           _zone1,
@@ -127,12 +130,12 @@ void main() {
         ),
       );
 
-      expect(find.text('6 €/h · zone 1'), findsOneWidget);
+      expect(find.text('6\u00A0€/h · zone 1'), findsOneWidget);
       expect(find.text('Zone à trafic limité'), findsOneWidget);
       expect(find.textContaining('chantier'), findsNothing);
       expect(find.textContaining('Marché'), findsNothing);
 
-      await tester.tap(find.text('6 €/h · zone 1'));
+      await tester.tap(find.text('6\u00A0€/h · zone 1'));
       await tester.tap(find.text('Zone à trafic limité'));
       expect(opened, [InsightSection.tariff, InsightSection.restrictions]);
     });
@@ -149,7 +152,7 @@ void main() {
           ),
         ),
       );
-      expect(find.text('Gratuit jusqu’à lundi 9 h'), findsOneWidget);
+      expect(find.text('Gratuit jusqu’à lundi 9\u00A0h'), findsOneWidget);
     });
 
     testWidgets('arrivée prévue : les règles de ce moment, datées d’'
@@ -164,7 +167,7 @@ void main() {
           ),
         ),
       );
-      expect(find.text('Gratuit jusqu’à samedi 9 h'), findsOneWidget);
+      expect(find.text('Gratuit jusqu’à samedi 9\u00A0h'), findsOneWidget);
     });
 
     testWidgets('carte mobilité inclusion : gratuité annoncée, pas de prix', (
@@ -195,7 +198,7 @@ void main() {
           ),
         ),
       );
-      expect(find.text('3 €/h · zone 1'), findsOneWidget);
+      expect(find.text('3\u00A0€/h · zone 1'), findsOneWidget);
     });
 
     testWidgets('rien à dire : rien d’affiché', (tester) async {
@@ -227,7 +230,7 @@ void main() {
         ),
       );
       expect(tester.takeException(), isNull);
-      expect(find.text('6 €/h · zone 1'), findsOneWidget);
+      expect(find.text('6\u00A0€/h · zone 1'), findsOneWidget);
     });
   });
 
@@ -266,8 +269,8 @@ void main() {
         find.text('Payant en ce moment, jusqu’à 20\u00A0h.'),
         findsOneWidget,
       );
-      expect(find.text('12 €'), findsOneWidget); // 2 h
-      expect(find.text('75 €'), findsOneWidget); // 6 h
+      expect(find.text('12\u00A0€'), findsOneWidget); // 2 h
+      expect(find.text('75\u00A0€'), findsOneWidget); // 6 h
       expect(find.text('11C'), findsOneWidget);
       expect(find.textContaining('hors dimanches et jours'), findsOneWidget);
       // À 10 h, 6 h tiennent dans la plage payante : pas de note de gratuité.
@@ -284,8 +287,11 @@ void main() {
         now: DateTime(2026, 11, 13, 18),
       );
       // 18 h : 2 h payantes au plus, quelle que soit la durée demandée.
-      expect(find.text('12 €'), findsNWidgets(4)); // 2 h, 3 h, 4 h, 6 h
-      expect(find.textContaining('redevient gratuit à 20 h'), findsOneWidget);
+      expect(find.text('12\u00A0€'), findsNWidgets(4)); // 2 h, 3 h, 4 h, 6 h
+      expect(
+        find.textContaining('redevient gratuit à 20\u00A0h'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('tarifs : la carte mobilité inclusion rend la voirie '
@@ -342,7 +348,7 @@ void main() {
         find.textContaining('(véhicule lourd, tarif visiteur)'),
         findsOneWidget,
       );
-      expect(find.text('36 €'), findsOneWidget); // 2 h : 18 + 18
+      expect(find.text('36\u00A0€'), findsOneWidget); // 2 h : 18 + 18
     });
 
     testWidgets('tarifs : gratuit un dimanche', (tester) async {
@@ -380,12 +386,12 @@ void main() {
       );
       expect(
         find.text(
-          'À votre arrivée, 22 h\u00A0: gratuit jusqu’à demain\u00A09\u00A0h.',
+          'À votre arrivée, 22\u00A0h\u00A0: gratuit jusqu’à demain\u00A09\u00A0h.',
         ),
         findsOneWidget,
       );
       expect(
-        find.text('Si vous vous garez à 22 h (voiture, tarif visiteur)'),
+        find.text('Si vous vous garez à 22\u00A0h (voiture, tarif visiteur)'),
         findsOneWidget,
       );
       expect(find.text('gratuit'), findsNWidgets(5));

@@ -312,7 +312,7 @@ void main() {
       final full = place(_garage(0, live: live(isFull: true)));
       expect(full.label, 'Complet');
       expect(full.isUsable, isFalse);
-      expect(place(_garage(0, price1h: 4.4)).label, '4,40 €/h');
+      expect(place(_garage(0, price1h: 4.4)).label, '4,40\u00A0€/h');
       // « Payant » partout n'aide pas à choisir.
       expect(place(_garage(0, hasFee: true)).label, isNull);
       expect(place(_garage(0, hasFee: true), isBest: true).label, 'Payant');
@@ -362,11 +362,15 @@ void main() {
           home: Column(children: [for (final marker in markers) marker.child]),
         ),
       );
-      expect(find.text('3 €/h'), findsOneWidget);
-      expect(find.text('2 €/h'), findsOneWidget);
-      expect(find.text('5 €/h'), findsNothing, reason: 'réduit à son « P »');
+      expect(find.text('3\u00A0€/h'), findsOneWidget);
+      expect(find.text('2\u00A0€/h'), findsOneWidget);
       expect(
-        find.bySemanticsLabel(RegExp('^Parking Voisin, .*5 €/h')),
+        find.text('5\u00A0€/h'),
+        findsNothing,
+        reason: 'réduit à son « P »',
+      );
+      expect(
+        find.bySemanticsLabel(RegExp('^Parking Voisin, .*5\u00A0€/h')),
         findsOneWidget,
       );
       // Le meilleur se dessine en dernier, donc au-dessus.

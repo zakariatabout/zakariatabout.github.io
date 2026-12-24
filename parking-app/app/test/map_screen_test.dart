@@ -517,10 +517,10 @@ void main() {
     final store = _FakeSessionStore(null);
     await _pumpMap(tester, controller: controller, store: store);
 
-    expect(find.text('Trajet de 3 min'), findsOneWidget);
-    expect(find.text('700 m, par 1 rue où se garer'), findsOneWidget);
+    expect(find.text('Trajet de 3\u00A0min'), findsOneWidget);
+    expect(find.text('700\u00A0m, par 1 rue où se garer'), findsOneWidget);
     // D'où vient la liste, et ce qu'elle ne garantit pas.
-    expect(find.text('Tour conseillé · 3 min environ'), findsOneWidget);
+    expect(find.text('Tour conseillé · 3\u00A0min environ'), findsOneWidget);
     expect(
       find.text(
         'Places relevées par la Ville de Paris\u00A0: le panneau sur place fait '
@@ -633,7 +633,7 @@ void main() {
       expect(find.text('Démarrer avec le GPS'), findsOneWidget);
     });
 
-    testWidgets('à 5 km près, on ne part pas et on dit pourquoi', (
+    testWidgets('à 5\u00A0km près, on ne part pas et on dit pourquoi', (
       tester,
     ) async {
       final (controller, _) = await pumpWith(tester, [within(5000)]);
@@ -641,13 +641,13 @@ void main() {
       await insist(tester);
       expect(controller.state.phase, ParkingMapPhase.preview);
       expect(
-        find.textContaining('Position connue à 5 km près seulement'),
+        find.textContaining('Position connue à 5\u00A0km près seulement'),
         findsOneWidget,
       );
     });
 
     for (final (name, fix, message) in [
-      ('vague', within(400), 'Votre position est connue à 400 m près.'),
+      ('vague', within(400), 'Votre position est connue à 400\u00A0m près.'),
       (
         'ancienne',
         within(5, age: const Duration(minutes: 3)),
@@ -680,7 +680,10 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(store.session?.position, position);
-      expect(find.textContaining('Voiture notée à 90 m près'), findsOneWidget);
+      expect(
+        find.textContaining('Voiture notée à 90\u00A0m près'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('une seconde mesure qui tarde ne retient pas le départ', (
@@ -777,11 +780,11 @@ void main() {
           then: at(beyond, 120),
         );
         expect(session?.position, beyond);
-        expect(find.textContaining('notée à 120 m près'), findsOneWidget);
+        expect(find.textContaining('notée à 120\u00A0m près'), findsOneWidget);
       });
     });
 
-    testWidgets('« Place trouvée » à 400 m près : le guidage continue', (
+    testWidgets('« Place trouvée » à 400\u00A0m près : le guidage continue', (
       tester,
     ) async {
       final (controller, store) = await pumpWith(tester, [

@@ -16,7 +16,7 @@ void main() {
     expect(schedule.isActiveAt(_at(7, 12)), isFalse);
     expect(schedule.nextChange(_at(1, 12)), _at(1, 20));
     expect(schedule.nextChange(_at(6, 21)), _at(8, 9));
-    expect(schedule.describe(), 'lun.–sam. 9 h–20 h');
+    expect(schedule.describe(), 'lun.–sam. 9\u00A0h–20\u00A0h');
   });
 
   test('plusieurs plages et un jour entier (règle réelle de Berlin)', () {
@@ -49,7 +49,7 @@ void main() {
       expect(schedule.isActiveAt(_at(day, 6)), isTrue);
       expect(schedule.isActiveAt(_at(day, 22)), isFalse);
     }
-    expect(schedule.describe(), '6 h–22 h');
+    expect(schedule.describe(), '6\u00A0h–22\u00A0h');
   });
 
   test('« ; » remplace un jour, « , » ajoute une plage', () {
@@ -68,7 +68,7 @@ void main() {
 
     expect(schedule.isAlways, isTrue);
     expect(schedule.nextChange(_at(1, 0)), isNull);
-    expect(schedule.describe(), '24 h/24');
+    expect(schedule.describe(), '24\u00A0h/24');
   });
 
   test('les jours fériés sont signalés, jamais supposés', () {

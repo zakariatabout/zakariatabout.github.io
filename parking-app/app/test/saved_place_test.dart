@@ -62,7 +62,7 @@ void main() {
       );
     });
 
-    test('isSameSpot reconnaît le même lieu à ~15 m près', () {
+    test('isSameSpot reconnaît le même lieu à ~15\u00A0m près', () {
       final place = _place('12 Rue Oberkampf 75011 Paris', _oberkampf);
 
       expect(place.isSameSpot(_oberkampf), isTrue);

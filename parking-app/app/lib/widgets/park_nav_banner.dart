@@ -93,9 +93,9 @@ class ParkNavBanner extends StatelessWidget {
   /// change : par paliers, pas tous les dix mètres.
   static String _spokenDistance(double? meters, String label) {
     if (meters == null || meters > 2000) return label;
-    if (meters > 1000) return 'à moins de 2 km';
+    if (meters > 1000) return 'à moins de 2\u00A0km';
     final step = const [50, 100, 200, 500, 1000].firstWhere((s) => meters <= s);
-    return step == 1000 ? 'à moins de 1 km' : 'à moins de $step m';
+    return step == 1000 ? 'à moins de 1\u00A0km' : 'à moins de $step\u00A0m';
   }
 
   /// Ce qu'on lit en premier : la voie sur laquelle on s'engage. La flèche
@@ -489,7 +489,7 @@ class _DistanceText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final space = label.lastIndexOf(' ');
+    final space = label.lastIndexOf('\u00A0');
     final value = space == -1 ? label : label.substring(0, space);
     final unit = space == -1 ? '' : label.substring(space + 1);
     return FittedBox(
@@ -507,7 +507,7 @@ class _DistanceText extends StatelessWidget {
         suffix: unit.isEmpty
             ? null
             : TextSpan(
-                text: ' $unit',
+                text: '\u00A0$unit',
                 style: const TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.w700,

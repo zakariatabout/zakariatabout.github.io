@@ -478,7 +478,7 @@ void main() {
         expect(sheet.bottom, greaterThan(size.height - 60), reason: '$size');
         for (final east in const [0.0, 2000.0, 4000.0]) {
           final place = camera.latLngToScreenOffset(at(east, 0));
-          final reason = '$east m, $size : $place';
+          final reason = '$east\u00A0m, $size : $place';
           expect((Offset.zero & size).contains(place), isTrue, reason: reason);
           expect(sheet.contains(place), isFalse, reason: reason);
           expect(banner.contains(place), isFalse, reason: reason);
@@ -518,7 +518,7 @@ void main() {
         await drive(tester, from, speed: 0);
         await tester.tap(overview);
         await settle(tester, seconds: 2);
-        expect(numbers, matcher, reason: 'à ${4000 - from} m');
+        expect(numbers, matcher, reason: 'à ${4000 - from}\u00A0m');
         await close(tester);
       }
     });
@@ -530,11 +530,14 @@ void main() {
       await leave(tester, from: 3300, streets: _streets);
       // Deux rues en 1,1 km, puis la destination : la première est à 500 m.
       expect(map.state.route!.distanceMeters, greaterThan(1100));
-      expect(bar().remainingLabel, matches(r'^1 min · [45]\d0 m$'));
+      expect(bar().remainingLabel, matches(r'^1\smin · [45]\d0\sm$'));
       await drive(tester, 3500);
-      expect(bar().remainingLabel, matches(r'^1 min · (2[5-9]|30)0? m$'));
+      expect(bar().remainingLabel, matches(r'^1\smin · (2[5-9]|30)0?\sm$'));
       await drive(tester, 3850);
-      expect(bar().remainingLabel, matches(r'^Rue suivante · 1 min · \d+ m$'));
+      expect(
+        bar().remainingLabel,
+        matches(r'^Rue suivante · 1\smin · \d+\sm$'),
+      );
       await close(tester);
     });
 

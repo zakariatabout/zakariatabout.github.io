@@ -131,7 +131,9 @@ void main() {
       expect(note, 'Repère\u00A0: Niveau -2, place 214.');
       expect(
         ticket,
-        matches(RegExp(r'^Ticket jusqu’à (demain )?(\d+ h( \d\d)?|minuit)\.$')),
+        matches(
+          RegExp(r'^Ticket jusqu’à (demain )?(\d+\sh(\s\d\d)?|minuit)\.$'),
+        ),
       );
       expect(link, startsWith('$kWebAppUrl#voiture='));
       final read = SharedPlace.read(Uri.parse(link).fragment)!;
@@ -168,7 +170,7 @@ void main() {
       await tap(tester, find.text('Partager'));
       expect(
         sheet.shared.single.text.split('\n')[1],
-        matches(RegExp(r'^Payant dès ([a-z]+ )?9 h\.$')),
+        matches(RegExp(r'^Payant dès ([a-z]+ )?9\sh\.$')),
       );
     });
 

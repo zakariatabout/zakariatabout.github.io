@@ -159,7 +159,7 @@ void main() {
 
     expect(spots.first.regime, ParkingRegime.payant);
     expect(spots.first.layout, 'Longitudinal');
-    expect(spots.first.rules!.at(null).maxStay, '2 h');
+    expect(spots.first.rules!.at(null).maxStay, '2\u00A0h');
     expect(spots.last.regime, ParkingRegime.interdit);
   });
 

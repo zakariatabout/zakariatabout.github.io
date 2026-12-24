@@ -104,19 +104,22 @@ void main() {
       );
       expect(find.text('Parking Hôtel de Ville'), findsOneWidget);
       expect(find.textContaining('Indigo'), findsOneWidget);
-      expect(find.textContaining('100 m · 2 min à pied'), findsOneWidget);
+      expect(
+        find.textContaining('100\u00A0m · 2\u00A0min à pied'),
+        findsOneWidget,
+      );
       expect(find.text('3 rue de la Tacherie, 75004 Paris'), findsOneWidget);
       // Les paliers qui servent à décider ; le quart d'heure n'en est pas.
       for (final tier in [
-        '30 min\n2,40 €',
-        '1 h\n4,80 €',
-        '2 h\n9,60 €',
-        '24 h\n42 €',
+        '30\u00A0min\n2,40\u00A0€',
+        '1\u00A0h\n4,80\u00A0€',
+        '2\u00A0h\n9,60\u00A0€',
+        '24\u00A0h\n42\u00A0€',
       ]) {
         expect(find.text(tier), findsOneWidget, reason: tier);
       }
-      expect(find.textContaining('15 min'), findsNothing);
-      expect(find.text('24 h/24'), findsOneWidget);
+      expect(find.textContaining('15\u00A0min'), findsNothing);
+      expect(find.text('24\u00A0h/24'), findsOneWidget);
       expect(find.text('Hauteur maximale 1,90\u00A0m'), findsOneWidget);
       expect(
         find.text('385 places · 8 places PMR · 12 places avec recharge'),
@@ -140,8 +143,8 @@ void main() {
     testWidgets('à moto : la grille moto, et ses places', (tester) async {
       await _pump(tester, _sheet(_saemes, vehicle: TariffVehicle.motorbike));
       expect(find.text('Tarif moto'), findsOneWidget);
-      expect(find.text('1 h\n1,50 €'), findsOneWidget);
-      expect(find.text('1 h\n4,80 €'), findsNothing);
+      expect(find.text('1\u00A0h\n1,50\u00A0€'), findsOneWidget);
+      expect(find.text('1\u00A0h\n4,80\u00A0€'), findsNothing);
       expect(find.textContaining('30 places moto'), findsOneWidget);
     });
 
@@ -176,7 +179,7 @@ void main() {
       );
       expect(find.text('154 places libres'), findsOneWidget);
       expect(
-        find.text('Relevé il y a 3 min · Nantes Métropole'),
+        find.text('Relevé il y a 3\u00A0min · Nantes Métropole'),
         findsOneWidget,
       );
       expect(find.text('Places libres non publiées'), findsNothing);
@@ -216,7 +219,7 @@ void main() {
           ),
         ),
       );
-      expect(find.text('3 €/h'), findsOneWidget);
+      expect(find.text('3\u00A0€/h'), findsOneWidget);
       expect(
         find.text('Indiqué par un contributeur, à vérifier sur place.'),
         findsOneWidget,
@@ -242,8 +245,8 @@ void main() {
         ),
       );
       expect(find.text('Abonnés uniquement'), findsOneWidget);
-      expect(find.text('Résident\n95 €'), findsOneWidget);
-      expect(find.text('Non-résident\n180 €'), findsOneWidget);
+      expect(find.text('Résident\n95\u00A0€'), findsOneWidget);
+      expect(find.text('Non-résident\n180\u00A0€'), findsOneWidget);
       expect(find.text('Y aller'), findsNothing);
       expect(find.text('Démo'), findsNothing);
     });
@@ -304,7 +307,7 @@ void main() {
       expect(find.textContaining('Type 2, CCS'), findsOneWidget);
       expect(
         find.textContaining(
-          'Relevé il y a 4 min\u00A0: une borne libre peut être',
+          'Relevé il y a 4\u00A0min\u00A0: une borne libre peut être',
         ),
         findsOneWidget,
       );
@@ -374,7 +377,10 @@ void main() {
           onSelected: chosen.add,
         ),
       );
-      expect(find.textContaining('il est 21 h 05 là-bas'), findsOneWidget);
+      expect(
+        find.textContaining('il est 21\u00A0h\u00A005 là-bas'),
+        findsOneWidget,
+      );
       expect(find.text('Aujourd’hui'), findsOneWidget);
       // Aujourd'hui : 22 h et 23 h ; demain : de 0 h à 21 h.
       expect(find.byType(ChoiceChip), findsNWidgets(1 + 2 + 22));
@@ -391,7 +397,7 @@ void main() {
       expect(chosen, [9, null]);
     });
 
-    testWidgets('à 23 h passées, plus rien aujourd’hui', (tester) async {
+    testWidgets('à 23\u00A0h passées, plus rien aujourd’hui', (tester) async {
       await _pump(
         tester,
         ParkArrivalSheet(

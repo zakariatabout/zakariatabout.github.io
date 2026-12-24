@@ -69,10 +69,10 @@ GarageSummary _summary(
 
 void main() {
   test('montants à la française, sans décimales inutiles', () {
-    expect(formatEuros(6), '6 €');
-    expect(formatEuros(4.4), '4,40 €');
-    expect(formatEuros(3.999), '4 €');
-    expect(formatEuros(0.75), '0,75 €');
+    expect(formatEuros(6), '6\u00A0€');
+    expect(formatEuros(4.4), '4,40\u00A0€');
+    expect(formatEuros(3.999), '4\u00A0€');
+    expect(formatEuros(0.75), '0,75\u00A0€');
   });
 
   test('âge d’un relevé en direct', () {
@@ -87,7 +87,7 @@ void main() {
     );
     expect(
       liveAgeLabel(_now.subtract(const Duration(minutes: 7)), _now),
-      'il y a 7 min',
+      'il y a 7\u00A0min',
     );
   });
 
@@ -184,10 +184,10 @@ void main() {
   });
 
   test('prix : la grille, puis le tarif de la source, puis « payant »', () {
-    expect(_summary(_garage(price1h: 4.4)).price, '4,40 €/h');
+    expect(_summary(_garage(price1h: 4.4)).price, '4,40\u00A0€/h');
     expect(
       _summary(_garage(charge: '3 EUR/hour', hasFee: true)).price,
-      '3 €/h',
+      '3\u00A0€/h',
     );
     expect(_summary(_garage(hasFee: true)).price, 'Payant');
     expect(_summary(_garage()).price, isNull);
@@ -238,9 +238,9 @@ void main() {
 
   test('horaires lisibles, ceux de la Ville compris', () {
     String? label(String? hours) => garageHoursLabel(_garage(hours: hours));
-    expect(label('24h / 24'), '24 h/24');
-    expect(label('07h / 23h'), '7 h–23 h');
-    expect(label('Mo-Sa 07:00-20:00'), 'lun.–sam. 7 h–20 h');
+    expect(label('24h / 24'), '24\u00A0h/24');
+    expect(label('07h / 23h'), '7\u00A0h–23\u00A0h');
+    expect(label('Mo-Sa 07:00-20:00'), 'lun.–sam. 7\u00A0h–20\u00A0h');
     // Incompris : recopié plutôt que deviné.
     expect(label('sur demande'), 'sur demande');
     expect(label('  '), isNull);

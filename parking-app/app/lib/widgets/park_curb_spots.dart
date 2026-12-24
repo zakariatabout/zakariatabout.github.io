@@ -47,7 +47,10 @@ Color curbSpotColor(
     CurbSpotKind.charging => (icon: Icons.ev_station, text: null),
     CurbSpotKind.motorbike => (icon: Icons.two_wheeler, text: null),
     _ => switch (access) {
-      CurbSpotAccess.free => (icon: null, text: inEuros ? '0 €' : 'Gratuit'),
+      CurbSpotAccess.free => (
+        icon: null,
+        text: inEuros ? '0\u00A0€' : 'Gratuit',
+      ),
       CurbSpotAccess.paid => (icon: null, text: inEuros ? '€' : 'Payant'),
       CurbSpotAccess.allowed => (icon: null, text: 'P'),
       _ => (icon: Icons.block, text: null),
@@ -188,7 +191,7 @@ class ParkSpotFilterBar extends StatelessWidget {
   });
 
   /// Légende par défaut : comment lire une pastille.
-  static const String legend = '€ payant · 0 € gratuit · ×N places';
+  static const String legend = '€ payant · 0\u00A0€ gratuit · ×N places';
 
   final List<CurbSpotFilter> filters;
   final CurbSpotFilter selected;
@@ -348,7 +351,7 @@ class ParkSpotSheet extends StatelessWidget {
       for (final hours in const [1, 2, 6])
         if (tariff.costFor(Duration(hours: hours), vehicle: vehicle)
             case final cost?)
-          ('$hours h', formatEuros(cost)),
+          ('$hours\u00A0h', formatEuros(cost)),
     ];
   }
 

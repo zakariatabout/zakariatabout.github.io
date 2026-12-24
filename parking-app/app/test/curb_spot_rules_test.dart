@@ -157,7 +157,7 @@ void main() {
         tariffs: const [_zone1],
       );
       expect(status.access, CurbSpotAccess.paid);
-      expect(status.headline, 'Payant jusqu’à 20 h · 6 €/h');
+      expect(status.headline, 'Payant jusqu’à 20\u00A0h · 6\u00A0€/h');
       expect(
         status.detail,
         'Ensuite, gratuit. 6 heures au plus pour un visiteur.',
@@ -167,7 +167,7 @@ void main() {
       // Sans grille, ou grille d'une autre zone : pas de prix inventé.
       expect(
         curbSpotStatus(mixed, _fridayAfternoon).headline,
-        'Payant jusqu’à 20 h',
+        'Payant jusqu’à 20\u00A0h',
       );
       final other = _spot('PAYANT MIXTE', 'Mixte', arrondissement: 12);
       final elsewhere = curbSpotStatus(
@@ -175,7 +175,7 @@ void main() {
         _fridayAfternoon,
         tariffs: const [_zone1],
       );
-      expect(elsewhere.headline, 'Payant jusqu’à 20 h');
+      expect(elsewhere.headline, 'Payant jusqu’à 20\u00A0h');
       expect(elsewhere.hourlyRate, isNull);
 
       // À la limite des deux zones, chaque place a le prix de la sienne.
@@ -188,7 +188,10 @@ void main() {
           for (final spot in [mixed, other])
             curbSpotStatus(spot, _fridayAfternoon, tariffs: zones).headline,
         ],
-        ['Payant jusqu’à 20 h · 6 €/h', 'Payant jusqu’à 20 h · 4 €/h'],
+        [
+          'Payant jusqu’à 20\u00A0h · 6\u00A0€/h',
+          'Payant jusqu’à 20\u00A0h · 4\u00A0€/h',
+        ],
       );
       expect(
         curbSpotStatus(
@@ -196,7 +199,7 @@ void main() {
           _fridayAfternoon,
           tariffs: const [_zone1],
         ).headline,
-        'Payant jusqu’à 20 h',
+        'Payant jusqu’à 20\u00A0h',
       );
     });
 
@@ -208,7 +211,7 @@ void main() {
           tariffs: const [_zone1],
           vehicle: TariffVehicle.heavy,
         ).headline,
-        'Payant jusqu’à 20 h · 18 €/h',
+        'Payant jusqu’à 20\u00A0h · 18\u00A0€/h',
       );
       final moto = _spot('2 ROUES', 'Motos payant Mixte');
       expect(
@@ -218,7 +221,7 @@ void main() {
           tariffs: const [_zone1],
           vehicle: TariffVehicle.motorbike,
         ).headline,
-        'Payant jusqu’à 20 h · 3 €/h',
+        'Payant jusqu’à 20\u00A0h · 3\u00A0€/h',
       );
       // Une voiture n'a rien à faire sur un emplacement motos.
       final car = curbSpotStatus(
@@ -237,24 +240,24 @@ void main() {
         tariffs: const [_zone1],
       );
       expect(night.access, CurbSpotAccess.free);
-      expect(night.headline, 'Gratuit jusqu’à demain 9 h');
-      expect(night.detail, 'Ensuite, payant\u00A0: 6 €/h.');
+      expect(night.headline, 'Gratuit jusqu’à demain 9\u00A0h');
+      expect(night.detail, 'Ensuite, payant\u00A0: 6\u00A0€/h.');
 
       final sunday = curbSpotStatus(mixed, _sundayNoon);
       expect(sunday.access, CurbSpotAccess.free);
-      expect(sunday.headline, 'Gratuit jusqu’à demain 9 h');
+      expect(sunday.headline, 'Gratuit jusqu’à demain 9\u00A0h');
       expect(sunday.detail, 'Ensuite, payant.');
 
       final holiday = curbSpotStatus(mixed, _holiday);
       expect(holiday.access, CurbSpotAccess.free);
-      expect(holiday.headline, 'Gratuit jusqu’à demain 9 h');
+      expect(holiday.headline, 'Gratuit jusqu’à demain 9\u00A0h');
 
       // Samedi soir : le prochain jour payant est lundi.
       final saturdayNight = curbSpotStatus(
         mixed,
         DateTime.utc(2026, 11, 14, 20),
       );
-      expect(saturdayNight.headline, 'Gratuit jusqu’à lundi 9 h');
+      expect(saturdayNight.headline, 'Gratuit jusqu’à lundi 9\u00A0h');
     });
 
     test('arrivée prévue : « demain » se compte du jour où on lit', () {
@@ -265,7 +268,7 @@ void main() {
           DateTime.utc(2026, 11, 14, 20),
           readAt: _fridayAfternoon,
         ).headline,
-        'Gratuit jusqu’à lundi 9 h',
+        'Gratuit jusqu’à lundi 9\u00A0h',
       );
       // Jeudi soir, pour vendredi soir : pas « demain 9 h », mais samedi.
       expect(
@@ -274,7 +277,7 @@ void main() {
           _fridayNight,
           readAt: DateTime.utc(2026, 11, 12, 20),
         ).headline,
-        'Gratuit jusqu’à samedi 9 h',
+        'Gratuit jusqu’à samedi 9\u00A0h',
       );
       // Pour vendredi après-midi : 20 h, mais demain.
       expect(
@@ -283,7 +286,7 @@ void main() {
           _fridayAfternoon,
           readAt: DateTime.utc(2026, 11, 12, 20),
         ).headline,
-        'Payant jusqu’à demain 20 h',
+        'Payant jusqu’à demain 20\u00A0h',
       );
       expect(
         curbSpotStatus(
@@ -291,7 +294,7 @@ void main() {
           _fridayNight,
           readAt: DateTime.utc(2026, 11, 12, 20),
         ).headline,
-        'Ouverte à tous jusqu’à samedi 7 h',
+        'Ouverte à tous jusqu’à samedi 7\u00A0h',
       );
     });
 
@@ -317,47 +320,50 @@ void main() {
       );
     });
 
-    test('zone de livraison partagée : ouverte de 20 h à 7 h, dimanches et '
-        'jours fériés', () {
-      final shared = _spot('LIVRAISON', 'ZL périodique');
-      final day = curbSpotStatus(shared, _fridayAfternoon);
-      expect(day.access, CurbSpotAccess.reserved);
-      expect(day.headline, 'Livraisons jusqu’à 20 h');
-      expect(day.detail, contains('de 20 h à 7 h'));
+    test(
+      'zone de livraison partagée : ouverte de 20\u00A0h à 7\u00A0h, dimanches et '
+      'jours fériés',
+      () {
+        final shared = _spot('LIVRAISON', 'ZL périodique');
+        final day = curbSpotStatus(shared, _fridayAfternoon);
+        expect(day.access, CurbSpotAccess.reserved);
+        expect(day.headline, 'Livraisons jusqu’à 20\u00A0h');
+        expect(day.detail, contains('de 20\u00A0h à 7\u00A0h'));
 
-      final night = curbSpotStatus(shared, _fridayNight);
-      expect(night.access, CurbSpotAccess.free);
-      expect(night.headline, 'Ouverte à tous jusqu’à demain 7 h');
+        final night = curbSpotStatus(shared, _fridayNight);
+        expect(night.access, CurbSpotAccess.free);
+        expect(night.headline, 'Ouverte à tous jusqu’à demain 7\u00A0h');
 
-      // Dimanche : ouverte toute la journée, jusqu'au lundi 7 h.
-      final sunday = curbSpotStatus(shared, _sundayNoon);
-      expect(sunday.access, CurbSpotAccess.free);
-      expect(sunday.headline, 'Ouverte à tous jusqu’à demain 7 h');
+        // Dimanche : ouverte toute la journée, jusqu'au lundi 7 h.
+        final sunday = curbSpotStatus(shared, _sundayNoon);
+        expect(sunday.access, CurbSpotAccess.free);
+        expect(sunday.headline, 'Ouverte à tous jusqu’à demain 7\u00A0h');
 
-      // Jour férié en semaine : ouverte jusqu'au lendemain 7 h.
-      expect(
-        curbSpotStatus(shared, _holiday).headline,
-        'Ouverte à tous jusqu’à demain 7 h',
-      );
+        // Jour férié en semaine : ouverte jusqu'au lendemain 7 h.
+        expect(
+          curbSpotStatus(shared, _holiday).headline,
+          'Ouverte à tous jusqu’à demain 7\u00A0h',
+        );
 
-      // Lundi 6 h 30 : encore ouverte, plus pour longtemps.
-      expect(
-        curbSpotStatus(shared, _mondayDawn).headline,
-        'Ouverte à tous jusqu’à 7 h',
-      );
-      // Lundi 8 h : livraisons, alors que les places payantes sont encore
-      // gratuites jusqu'à 9 h.
-      expect(
-        curbSpotStatus(shared, _mondayEarly).access,
-        CurbSpotAccess.reserved,
-      );
-      expect(curbSpotStatus(mixed, _mondayEarly).access, CurbSpotAccess.free);
+        // Lundi 6 h 30 : encore ouverte, plus pour longtemps.
+        expect(
+          curbSpotStatus(shared, _mondayDawn).headline,
+          'Ouverte à tous jusqu’à 7\u00A0h',
+        );
+        // Lundi 8 h : livraisons, alors que les places payantes sont encore
+        // gratuites jusqu'à 9 h.
+        expect(
+          curbSpotStatus(shared, _mondayEarly).access,
+          CurbSpotAccess.reserved,
+        );
+        expect(curbSpotStatus(mixed, _mondayEarly).access, CurbSpotAccess.free);
 
-      expect(sharedDeliveryOpenAt(DateTime(2026, 11, 13, 19, 59)), isFalse);
-      expect(sharedDeliveryOpenAt(DateTime(2026, 11, 13, 20)), isTrue);
-      expect(sharedDeliveryOpenAt(DateTime(2026, 11, 14, 6, 59)), isTrue);
-      expect(sharedDeliveryOpenAt(DateTime(2026, 11, 14, 7)), isFalse);
-    });
+        expect(sharedDeliveryOpenAt(DateTime(2026, 11, 13, 19, 59)), isFalse);
+        expect(sharedDeliveryOpenAt(DateTime(2026, 11, 13, 20)), isTrue);
+        expect(sharedDeliveryOpenAt(DateTime(2026, 11, 14, 6, 59)), isTrue);
+        expect(sharedDeliveryOpenAt(DateTime(2026, 11, 14, 7)), isFalse);
+      },
+    );
 
     test('emplacements réservés : jamais proposés comme solution', () {
       const reserved = <(String, String), String>{
@@ -504,7 +510,7 @@ void main() {
       );
       expect(find.text('€'), findsOneWidget);
       expect(find.text('×4'), findsOneWidget);
-      expect(find.text('0 €'), findsOneWidget);
+      expect(find.text('0\u00A0€'), findsOneWidget);
       // Une seule place : pas de « ×1 ».
       expect(find.text('×1'), findsNothing);
       expect(find.text('×2'), findsOneWidget);
@@ -633,7 +639,10 @@ void main() {
         onGo: () => go++,
         onPay: () => pay++,
       );
-      expect(find.text('Payant jusqu’à 20 h · 6 €/h'), findsOneWidget);
+      expect(
+        find.text('Payant jusqu’à 20\u00A0h · 6\u00A0€/h'),
+        findsOneWidget,
+      );
       expect(
         find.text('Visiteurs et résidents · 4 places · en créneau'),
         findsOneWidget,
@@ -641,7 +650,11 @@ void main() {
       expect(find.text('Au niveau du 2 rue Amelot'), findsOneWidget);
       expect(find.text('Tarif visiteur en journée · zone 1'), findsOneWidget);
       // Chaque durée est lue avec son prix.
-      for (final price in const ['1 h\n6 €', '2 h\n12 €', '6 h\n60 €']) {
+      for (final price in const [
+        '1\u00A0h\n6\u00A0€',
+        '2\u00A0h\n12\u00A0€',
+        '6\u00A0h\n60\u00A0€',
+      ]) {
         expect(find.text(price), findsOneWidget);
       }
       expect(find.text('Zone résidentielle 11G.'), findsOneWidget);
@@ -682,7 +695,7 @@ void main() {
         arrival: _fridayNight,
       );
       expect(find.textContaining('À votre arrivée, '), findsOneWidget);
-      expect(find.text('Gratuit jusqu’à demain 9 h'), findsOneWidget);
+      expect(find.text('Gratuit jusqu’à demain 9\u00A0h'), findsOneWidget);
       expect(find.text('Payer'), findsNothing);
       expect(find.text('Y aller'), findsOneWidget);
     });
@@ -694,7 +707,7 @@ void main() {
         _spot('PAYANT ROTATIF', 'Rotatif Marché'),
         _fridayNight,
       );
-      expect(find.text('Gratuit jusqu’à demain 9 h'), findsOneWidget);
+      expect(find.text('Gratuit jusqu’à demain 9\u00A0h'), findsOneWidget);
       expect(find.text('Payer'), findsNothing);
       expect(find.text('Y aller'), findsOneWidget);
       expect(find.textContaining('Tarif visiteur en journée'), findsOneWidget);
@@ -716,7 +729,7 @@ void main() {
         _spot('PAYANT MIXTE', 'Mixte', arrondissement: 12, houseNumber: null),
         _fridayAfternoon,
       );
-      expect(find.text('Payant jusqu’à 20 h'), findsOneWidget);
+      expect(find.text('Payant jusqu’à 20\u00A0h'), findsOneWidget);
       expect(find.textContaining('Tarif visiteur'), findsNothing);
       expect(find.text('Rue Amelot'), findsOneWidget);
     });

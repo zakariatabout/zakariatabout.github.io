@@ -226,7 +226,7 @@ class _ParkDestinationPanelState extends State<ParkDestinationPanel> {
     final arrival = _state.plannedArrival;
     if (arrival == null) return 'Maintenant';
     final today = _state.place?.localTime(widget.now);
-    if (today == null) return 'À ${arrival.hour} h';
+    if (today == null) return 'À ${arrival.hour}\u00A0h';
     final label = formatRelativeHour(arrival, today, sameDayPrefix: 'à ');
     return '${label.substring(0, 1).toUpperCase()}${label.substring(1)}';
   }
@@ -275,7 +275,8 @@ class _ParkDestinationPanelState extends State<ParkDestinationPanel> {
       _view.advice == StreetAdvice.exploring
           ? 'Tour à explorer'
           : 'Tour conseillé',
-      if (seconds != null) '${(seconds / 60).ceil().clamp(1, 999)} min environ',
+      if (seconds != null)
+        '${(seconds / 60).ceil().clamp(1, 999)}\u00A0min environ',
     ].join(' · ');
   }
 

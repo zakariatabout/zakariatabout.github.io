@@ -245,7 +245,7 @@ void main() {
       expect(tester.binding.hasScheduledFrame, isFalse);
     });
 
-    testWidgets('téléporte au lieu d’animer un saut de plus de 250 m', (
+    testWidgets('téléporte au lieu d’animer un saut de plus de 250\u00A0m', (
       tester,
     ) async {
       final poses = <NavPose>[];
@@ -326,7 +326,7 @@ void main() {
               street: 'Rue Oberkampf',
             ),
             nextStep: _step('Tournez à gauche', maneuver: 'turn:left'),
-            distanceLabel: '350 m',
+            distanceLabel: '350\u00A0m',
             zoneLabel: 'Étape 2/6 · Rue Saint-Maur',
             demo: true,
           ),
@@ -343,7 +343,7 @@ void main() {
         ManeuverKind.right,
       );
       expect(
-        find.bySemanticsLabel('350 m, Tournez à droite sur Rue Oberkampf'),
+        find.bySemanticsLabel('350\u00A0m, Tournez à droite sur Rue Oberkampf'),
         findsOneWidget,
       );
     });
@@ -360,7 +360,7 @@ void main() {
             ParkNavBanner(
               step: _step('Tournez à droite sur Rue Oberkampf'),
               nextStep: _step('Tournez à gauche', maneuver: 'turn:left'),
-              distanceLabel: '350 m',
+              distanceLabel: '350\u00A0m',
               zoneLabel: 'Étape 2/6 · Avenue de La Bourdonnais',
               hasNewRoute: hasNewRoute,
               rerouting: rerouting,
@@ -403,7 +403,7 @@ void main() {
           host(
             ParkNavBanner(
               step: step,
-              distanceLabel: '${meters.round()} m',
+              distanceLabel: '${meters.round()}\u00A0m',
               metersToTurn: meters,
               rerouting: rerouting,
             ),
@@ -418,7 +418,7 @@ void main() {
       expect(find.byType(ParkLaneGuide), findsOneWidget);
       expect(
         find.bySemanticsLabel(
-          'à moins de 500 m, Tournez à droite sur Rue Oberkampf, '
+          'à moins de 500\u00A0m, Tournez à droite sur Rue Oberkampf, '
           'voie 2 sur 2, depuis la gauche',
         ),
         findsOneWidget,
@@ -444,7 +444,7 @@ void main() {
                 towards: ['Lille', 'Saint-Denis', 'Pierrefitte'],
               ),
             ),
-            distanceLabel: '600 m',
+            distanceLabel: '600\u00A0m',
           ),
         ),
       );
@@ -465,13 +465,13 @@ void main() {
             data: const MediaQueryData(textScaler: TextScaler.linear(2)),
             child: ParkNavBanner(
               step: _step('Tournez à gauche', street: 'Admiralstraße'),
-              distanceLabel: '140 m',
+              distanceLabel: '140\u00A0m',
               demo: true,
             ),
           ),
         ),
       );
-      final distance = find.text('140 m', findRichText: true);
+      final distance = find.text('140\u00A0m', findRichText: true);
       expect(
         tester.renderObject<RenderParagraph>(distance).didExceedMaxLines,
         isFalse,
@@ -490,7 +490,7 @@ void main() {
         host(
           ParkNavBanner(
             step: _step('Tournez à droite'),
-            distanceLabel: '120 m',
+            distanceLabel: '120\u00A0m',
             rerouting: true,
             gps: GpsSignal.lost,
           ),
@@ -509,7 +509,7 @@ void main() {
         host(
           ParkNavBanner(
             step: _step('Tournez à droite'),
-            distanceLabel: '120 m',
+            distanceLabel: '120\u00A0m',
             gps: GpsSignal.rough,
           ),
         ),
@@ -566,12 +566,12 @@ void main() {
           ParkNavBanner(
             step: _step('Tournez à gauche', maneuver: 'turn:left'),
             nextStep: entry,
-            distanceLabel: '120 m',
+            distanceLabel: '120\u00A0m',
           ),
         ),
       );
       await tester.pumpWidget(
-        host(ParkNavBanner(step: entry, distanceLabel: '40 m')),
+        host(ParkNavBanner(step: entry, distanceLabel: '40\u00A0m')),
       );
       await tester.pumpAndSettle();
 
@@ -581,7 +581,9 @@ void main() {
       expect(icon.drivesOnLeft, isTrue);
     });
 
-    testWidgets('arrivé, le bandeau le dit au lieu de « 0 m »', (tester) async {
+    testWidgets('arrivé, le bandeau le dit au lieu de « 0\u00A0m »', (
+      tester,
+    ) async {
       Widget banner({required String label, bool hasArrived = false}) => host(
         ParkNavBanner(
           step: _step(
@@ -594,12 +596,12 @@ void main() {
           hasArrived: hasArrived,
         ),
       );
-      await tester.pumpWidget(banner(label: '230 m'));
+      await tester.pumpWidget(banner(label: '230\u00A0m'));
       expect(find.text('Indigo Bastille, à\u00A0droite'), findsOneWidget);
       expect(find.textContaining('230', findRichText: true), findsOneWidget);
       expect(find.text('Vous êtes arrivé'), findsNothing);
 
-      await tester.pumpWidget(banner(label: '0 m', hasArrived: true));
+      await tester.pumpWidget(banner(label: '0\u00A0m', hasArrived: true));
       await tester.pumpAndSettle();
       expect(find.text('Vous êtes arrivé'), findsOneWidget);
       expect(find.text('Indigo Bastille, à\u00A0droite'), findsOneWidget);
@@ -623,8 +625,8 @@ void main() {
       await tester.pumpWidget(
         host(
           ParkNavBottomBar(
-            etaLabel: '18 h 42',
-            remainingLabel: '6 min · 2.4 km',
+            etaLabel: '18\u00A0h\u00A042',
+            remainingLabel: '6\u00A0min · 2.4\u00A0km',
             onStop: () => stops++,
             onToggleMute: () => mutes++,
             muted: false,
@@ -640,8 +642,8 @@ void main() {
         ),
       );
 
-      expect(find.text('18 h 42'), findsOneWidget);
-      expect(find.text('6 min · 2.4 km'), findsOneWidget);
+      expect(find.text('18\u00A0h\u00A042'), findsOneWidget);
+      expect(find.text('6\u00A0min · 2.4\u00A0km'), findsOneWidget);
       await tester.tap(find.byTooltip('Arrêter le guidage'));
       await tester.tap(find.byTooltip('Couper le guidage vocal'));
       await tester.tap(find.text('Place trouvée'));
@@ -661,12 +663,12 @@ void main() {
         return tester.pumpWidget(
           host(
             ParkNavBottomBar(
-              etaLabel: '18 h 42',
-              remainingLabel: '6 min · 2,4 km',
+              etaLabel: '18\u00A0h\u00A042',
+              remainingLabel: '6\u00A0min · 2,4\u00A0km',
               onStop: () {},
               onToggleMute: () {},
               muted: false,
-              caption: 'Gratuit · 3 min à pied',
+              caption: 'Gratuit · 3\u00A0min à pied',
               primaryLabel: 'Place trouvée',
               primaryIcon: Icons.local_parking,
               onPrimary: () {},
@@ -678,7 +680,7 @@ void main() {
       final caption = find.text('Gratuit · 3\u00a0min à pied');
       await show(const Size(320, 568));
       expect(caption, findsNothing);
-      expect(find.text('18 h 42'), findsOneWidget);
+      expect(find.text('18\u00A0h\u00A042'), findsOneWidget);
       // Couché, la barre est à côté de la route.
       for (final size in const [Size(390, 844), Size(844, 390)]) {
         await show(size);
@@ -701,8 +703,10 @@ void main() {
           host(
             ParkNavBottomBar(
               arrivalLabel: isThere ? 'Arrivé' : null,
-              etaLabel: '18 h 42',
-              remainingLabel: isThere ? name : '1 h 15 min · 112 km',
+              etaLabel: '18\u00A0h\u00A042',
+              remainingLabel: isThere
+                  ? name
+                  : '1\u00A0h\u00A015\u00A0min · 112\u00A0km',
               onStop: () {},
               onToggleMute: () {},
               muted: false,
@@ -713,7 +717,9 @@ void main() {
             ),
           ),
         );
-        final text = find.text(isThere ? name : '1 h 15 min · 112 km');
+        final text = find.text(
+          isThere ? name : '1\u00A0h\u00A015\u00A0min · 112\u00A0km',
+        );
         final line = tester.renderObject<RenderParagraph>(
           find.descendant(of: text, matching: find.byType(RichText)),
         );
@@ -735,7 +741,7 @@ void main() {
         host(
           ParkNavBottomBar(
             arrivalLabel: 'Arrivé',
-            etaLabel: '18 h 42',
+            etaLabel: '18\u00A0h\u00A042',
             remainingLabel: 'Indigo Bastille',
             onStop: () {},
             onToggleMute: () {},
@@ -748,7 +754,7 @@ void main() {
       );
       expect(find.text('Arrivé'), findsOneWidget);
       expect(find.text('Indigo Bastille'), findsOneWidget);
-      expect(find.text('18 h 42'), findsNothing);
+      expect(find.text('18\u00A0h\u00A042'), findsNothing);
       expect(find.bySemanticsLabel('Arrivé, Indigo Bastille'), findsOneWidget);
     });
 

@@ -163,8 +163,12 @@ void main() {
       }
       delays.sort();
       expect(delays, hasLength(greaterThan(12)));
-      expect(delays[delays.length ~/ 2], lessThan(usual), reason: '$kmh km/h');
-      expect(delays.last, lessThan(longest), reason: '$kmh km/h, au pire');
+      expect(
+        delays[delays.length ~/ 2],
+        lessThan(usual),
+        reason: '$kmh\u00A0km/h',
+      );
+      expect(delays.last, lessThan(longest), reason: '$kmh\u00A0km/h, au pire');
     }
   });
 
@@ -178,7 +182,11 @@ void main() {
         }
       }
       // Environ soixante kilomètres de ville.
-      expect(changes, lessThanOrEqualTo(most), reason: '$noise m de bruit');
+      expect(
+        changes,
+        lessThanOrEqualTo(most),
+        reason: '$noise\u00A0m de bruit',
+      );
     }
   });
 

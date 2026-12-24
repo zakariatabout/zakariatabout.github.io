@@ -12,6 +12,10 @@
 # `tools/windows/premake5.exe` a disparu) ; l'empreinte de `tiny_gltf.h` est
 # contrôlée avant usage.
 #
+# Depuis la 1.7, le dépôt embarque ce paquet sans son outil 3D
+# (`app/third_party/flutter_scene_importer`) : il n'y a plus rien à préparer.
+# Le reste ne sert que si l'on revient au paquet publié.
+#
 # Le script ne touche qu'au dossier `build/` du paquet dans le cache pub. Il
 # ne fait rien si la source est déjà en place. Usage :
 #   ./parking-app/prepare_native_deps.sh [dossier du paquet flutter_scene_importer]
@@ -48,6 +52,10 @@ fi
 
 if [[ -z "$package_dir" ]]; then
   echo "flutter_scene_importer absent des dépendances : rien à préparer."
+  exit 0
+fi
+if [[ "$package_dir" == *third_party/flutter_scene_importer* ]]; then
+  echo "flutter_scene_importer est embarqué dans le dépôt : rien à préparer."
   exit 0
 fi
 if [[ ! -f "$package_dir/CMakeLists.txt" ]]; then

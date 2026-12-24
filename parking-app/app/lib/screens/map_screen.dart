@@ -3691,7 +3691,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       builder: (context) => AlertDialog(
         title: const Text('Mémoriser votre stationnement'),
         content: const Text(
-          'ParkRadar peut transmettre une zone arrondie d’environ 70 à 110 m. '
+          'ParkRadar peut transmettre une zone arrondie d’environ 70 à 110\u00A0m. '
           'Le flux public ne montre pas votre GPS exact et tronque '
           'l’horodatage à la minute\u00A0; la ligne privée est supprimée après '
           'environ 24 heures. Vous pouvez aussi tout conserver uniquement sur cet '
@@ -6117,9 +6117,9 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   /// près sous 500 m, aux 50 m au-delà), jamais « 347 m ».
   String _formatNavDistance(double meters) {
     if (meters >= 1000) return _formatDistance(meters);
-    if (meters >= 500) return '${(meters / 50).round() * 50} m';
-    if (meters >= 30) return '${(meters / 10).round() * 10} m';
-    return '${math.max(0, (meters / 5).round() * 5)} m';
+    if (meters >= 500) return '${(meters / 50).round() * 50}\u00A0m';
+    if (meters >= 30) return '${(meters / 10).round() * 10}\u00A0m';
+    return '${math.max(0, (meters / 5).round() * 5)}\u00A0m';
   }
 
   /// Micro-célébration « place trouvée » : le moment banal devient une petite
@@ -6633,7 +6633,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       // La page de paiement connue est celle de la Ville de Paris.
       onPay: isParis ? () => unawaited(_openPayment()) : null,
       destinationLabel: walkToDestination
-          ? 'Destination à\u00a0${_formatDistance(walkMeters).replaceAll(' ', '\u00a0')}'
+          ? 'Destination à\u00a0${_formatDistance(walkMeters)}'
           : null,
       onWalkToDestination: walkToDestination
           ? () => unawaited(_startWalk(destination, isToCar: false))
@@ -6975,7 +6975,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       // Ce qu'il faut savoir avant de s'arrêter dans cette rue.
       caption = [
         ?street.ruleLabel,
-        '${walkMinutes(street.distanceMeters)} min à pied',
+        '${walkMinutes(street.distanceMeters)}\u00A0min à pied',
       ].join(' · ');
     }
 
@@ -7106,28 +7106,28 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
 
   String _formatAge(Duration age) {
     final safeAge = age.isNegative ? Duration.zero : age;
-    if (safeAge.inSeconds < 60) return '${safeAge.inSeconds} s';
-    if (safeAge.inMinutes < 60) return '${safeAge.inMinutes} min';
-    return '${safeAge.inHours} h';
+    if (safeAge.inSeconds < 60) return '${safeAge.inSeconds}\u00A0s';
+    if (safeAge.inMinutes < 60) return '${safeAge.inMinutes}\u00A0min';
+    return '${safeAge.inHours}\u00A0h';
   }
 
   String _formatDistance(double meters) =>
       // Au-delà de 20 km, la décimale n'apprend plus rien.
       meters >= 20000
-      ? '${(meters / 1000).round()} km'
+      ? '${(meters / 1000).round()}\u00A0km'
       : formatWalkDistance(meters);
 
   /// Ordre de grandeur d'une erreur : « 90 m », « 5 km ».
   String _formatError(double meters) => meters >= 1000
-      ? '${(meters / 1000).round()} km'
+      ? '${(meters / 1000).round()}\u00A0km'
       : formatWalkDistance(meters);
 
   String _formatDuration(double seconds) {
     final minutes = (seconds / 60).ceil();
-    if (minutes < 60) return '$minutes min';
+    if (minutes < 60) return '$minutes\u00A0min';
     final hours = minutes ~/ 60;
     final rest = minutes % 60;
-    return rest == 0 ? '$hours h' : '$hours h $rest';
+    return rest == 0 ? '$hours\u00A0h' : '$hours\u00A0h\u00A0$rest';
   }
 }
 

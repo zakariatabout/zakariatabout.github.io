@@ -76,12 +76,12 @@ void main() {
 
     test('le parking où l’on est garé, et son prix, se retiennent', () {
       const timer = ParkingTimer(
-        garage: ParkedGarage(name: 'Indigo Bastille', price: '4,80 €/h'),
+        garage: ParkedGarage(name: 'Indigo Bastille', price: '4,80\u00A0€/h'),
       );
       expect(timer.isEmpty, isFalse);
       final restored = ParkingTimer.fromJson(timer.toJson());
       expect(restored.garage?.name, 'Indigo Bastille');
-      expect(restored.withNote('Niveau -2').garage?.price, '4,80 €/h');
+      expect(restored.withNote('Niveau -2').garage?.price, '4,80\u00A0€/h');
       expect(
         ParkingTimer.fromJson({
           'garage': {'name': 12},
@@ -184,7 +184,7 @@ void main() {
         items[0]['at'],
         end.subtract(const Duration(minutes: 10)).millisecondsSinceEpoch,
       );
-      expect(items[0]['title'], contains('10 min'));
+      expect(items[0]['title'], contains('10\u00A0min'));
       expect(items[1]['id'], 'parkradar.reminder.end');
       expect(items[1]['at'], end.millisecondsSinceEpoch);
       expect(items[1]['body'], contains('Niveau -2'));
@@ -202,7 +202,7 @@ void main() {
       );
       final items = ((calls.single.arguments as Map)['items'] as List)
           .cast<Map>();
-      expect(items[0]['title'], 'Stationnement payant dans 10 min');
+      expect(items[0]['title'], 'Stationnement payant dans 10\u00A0min');
       expect(items[1]['title'], 'Stationnement payant');
       for (final item in items) {
         expect(item['body'], isNot(contains('de votre ticket')));
@@ -222,7 +222,7 @@ void main() {
       );
       final items = ((calls.single.arguments as Map)['items'] as List)
           .cast<Map>();
-      expect(items[0]['title'], 'Déplacez la voiture dans les 30 min');
+      expect(items[0]['title'], 'Déplacez la voiture dans les 30\u00A0min');
       expect(
         items[0]['at'],
         ban.subtract(const Duration(minutes: 30)).millisecondsSinceEpoch,

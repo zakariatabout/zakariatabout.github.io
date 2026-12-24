@@ -572,10 +572,10 @@ void main() {
       final map = await _berlin(tester, isSelected: false);
       final phone = _KnownPosition(north(80));
       await _pump(tester, map, location: phone, parked: berlin);
-      expect(find.textContaining('80 m'), findsWidgets);
+      expect(find.textContaining('80\u00A0m'), findsWidgets);
       phone.walkTo(north(240));
       await settle(tester);
-      expect(find.textContaining('240 m'), findsWidgets);
+      expect(find.textContaining('240\u00A0m'), findsWidgets);
       await _dispose(tester, map);
     });
   });
@@ -1087,7 +1087,7 @@ void main() {
     expect(find.byKey(const Key('arrival-sheet')), findsNothing);
     expect(map.state.plannedArrival!.hour, 3);
     expect(find.text('Maintenant'), findsNothing);
-    expect(find.textContaining('3 h'), findsWidgets);
+    expect(find.textContaining('3\u00A0h'), findsWidgets);
 
     await tester.tap(find.byTooltip('Changer l’heure d’arrivée'));
     await tester.pumpAndSettle();

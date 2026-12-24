@@ -116,22 +116,25 @@ void main() {
     expect(half.state.legalStatus, DataLayerStatus.unavailable);
   });
 
-  test('« 18 h » reste 18 h, à l’heure de la nouvelle ville', () async {
-    final map = controller(
-      streets: (_) async => const [],
-      spots: (_) async => const [],
-    );
-    addTearDown(map.dispose);
-    await map.selectDestination(at('Berlin', berlin));
-    map.setArrivalHour(18);
-    expect(map.state.plannedArrival!.toUtc(), DateTime.utc(2026, 12, 22, 17));
-    await map.selectDestination(at('New York', newYork));
-    expect(map.state.plannedArrival!.hour, 18);
-    expect(map.state.plannedArrival!.toUtc(), DateTime.utc(2026, 12, 22, 23));
-    await map.selectDestination(at('Tokyo', tokyo));
-    expect(map.state.plannedArrival!.hour, 18);
-    expect(map.state.plannedArrival!.toUtc(), DateTime.utc(2026, 12, 23, 9));
-  });
+  test(
+    '« 18\u00A0h » reste 18\u00A0h, à l’heure de la nouvelle ville',
+    () async {
+      final map = controller(
+        streets: (_) async => const [],
+        spots: (_) async => const [],
+      );
+      addTearDown(map.dispose);
+      await map.selectDestination(at('Berlin', berlin));
+      map.setArrivalHour(18);
+      expect(map.state.plannedArrival!.toUtc(), DateTime.utc(2026, 12, 22, 17));
+      await map.selectDestination(at('New York', newYork));
+      expect(map.state.plannedArrival!.hour, 18);
+      expect(map.state.plannedArrival!.toUtc(), DateTime.utc(2026, 12, 22, 23));
+      await map.selectDestination(at('Tokyo', tokyo));
+      expect(map.state.plannedArrival!.hour, 18);
+      expect(map.state.plannedArrival!.toUtc(), DateTime.utc(2026, 12, 23, 9));
+    },
+  );
 
   group('Los Angeles', () {
     test('une place dite libre par son capteur attire le tour', () async {

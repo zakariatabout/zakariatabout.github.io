@@ -353,8 +353,8 @@ CurbSpotStatus curbSpotStatus(
     case CurbSpotKind.deliveryShared:
       final change = _sharedDeliveryNextChange(paris);
       const rule =
-          'Zone de livraison partagée\u00A0: stationnement autorisé de 20 h à '
-          '7 h, le dimanche et les jours fériés.';
+          'Zone de livraison partagée\u00A0: stationnement autorisé de 20\u00A0h à '
+          '7\u00A0h, le dimanche et les jours fériés.';
       return sharedDeliveryOpenAt(paris)
           ? CurbSpotStatus(
               access: CurbSpotAccess.free,

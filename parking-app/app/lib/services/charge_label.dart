@@ -18,7 +18,9 @@ String chargeLabel(String raw) {
       .replaceAllMapped(_leadingSymbol, (m) => '${m[2]} ${m[1]}')
       .replaceAll(RegExp(r',00(?!\d)'), '')
       .replaceAll(RegExp('(?<=[$_signs])\\s*[-–]\\s*(?=\\d)'), ' à ')
-      .replaceAll(RegExp(r'\s+'), ' ');
+      .replaceAll(RegExp(r'\s+'), ' ')
+      // Un montant ne quitte ni sa monnaie ni son unité en fin de ligne.
+      .replaceAllMapped(_amount, (m) => '${m[1]}\u00A0');
 }
 
 final _per = RegExp(
@@ -49,6 +51,10 @@ final _code = RegExp('\\b(?:${_symbols.keys.join('|')})\\b');
 const _signs = r'$€£¥₹₩₺₴₪₫';
 
 final _leadingSymbol = RegExp('([$_signs])\\s?(\\d+(?:[.,]\\d+)*)');
+
+final _amount = RegExp(
+  '(\\d) (?=[$_signs]|(?:[A-Z]{3}|min|h|jours?|semaines?|mois)\\b)',
+);
 
 String _unit(String word) => switch (word.toLowerCase()) {
   final unit when unit.startsWith('min') => 'min',

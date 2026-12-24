@@ -26,9 +26,9 @@ void main() {
   const turn = TripStatus(
     headline: 'Rue du Louvre',
     maneuver: ManeuverKind.left,
-    distance: '350 m',
-    eta: '18 h 42',
-    remaining: '8 min · 2,3 km',
+    distance: '350\u00A0m',
+    eta: '18\u00A0h\u00A042',
+    remaining: '8\u00A0min · 2,3\u00A0km',
   );
 
   group('le trajet', () {
@@ -40,9 +40,9 @@ void main() {
         'headline': 'Rue du Louvre',
         'maneuver': 'left',
         'drivesOnLeft': false,
-        'distance': '350 m',
-        'eta': '18 h 42',
-        'remaining': '8 min · 2,3 km',
+        'distance': '350\u00A0m',
+        'eta': '18\u00A0h\u00A042',
+        'remaining': '8\u00A0min · 2,3\u00A0km',
         'isDone': false,
         'isLast': false,
       });

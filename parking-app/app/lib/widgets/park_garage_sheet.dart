@@ -366,10 +366,10 @@ class ParkGarageSheet extends StatelessWidget {
   static String _durationLabel(Duration duration) {
     final hours = duration.inHours;
     final minutes = duration.inMinutes % 60;
-    if (hours == 0) return '$minutes min';
+    if (hours == 0) return '$minutes\u00A0min';
     return minutes == 0
-        ? '$hours h'
-        : '$hours h ${minutes.toString().padLeft(2, '0')}';
+        ? '$hours\u00A0h'
+        : '$hours\u00A0h\u00A0${minutes.toString().padLeft(2, '0')}';
   }
 
   static String _spaces(int count, String? kind) =>

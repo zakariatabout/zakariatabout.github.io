@@ -449,7 +449,7 @@ void main() {
         .caption;
     final isPaid = ParisStreetParkingRules.isPaidAt(atParis(DateTime.now()));
     expect(caption, startsWith(isPaid ? 'Payant' : 'Gratuit'));
-    expect(caption, endsWith(' · 1 min à pied'));
+    expect(caption, endsWith(' · 1\u00A0min à pied'));
     expect(location.currentCalls, 1, reason: 'le guidage part d’un vrai GPS');
     expect(find.byType(ParkNavBanner), findsOneWidget);
     expect(find.byType(ParkVehicleArrow), findsOneWidget);
@@ -944,7 +944,7 @@ void main() {
       phone.controller.add(at(900, speed: 1.4));
       await _settleAsync(tester);
       expect(find.text('Garé\u00A0?'), findsOneWidget);
-      expect(find.text('Voiture restée à 400 m'), findsOneWidget);
+      expect(find.text('Voiture restée à 400\u00A0m'), findsOneWidget);
       expect(voice.spoken.length, said, reason: 'la voix ne suit pas à pied');
       expect(store.session, isNull);
 
@@ -1406,7 +1406,7 @@ void main() {
     await _openBastille(tester);
     final sheet = find.byKey(const Key('garage-sheet'));
     expect(
-      find.descendant(of: sheet, matching: find.text('1 h\n4,40 €')),
+      find.descendant(of: sheet, matching: find.text('1\u00A0h\n4,40\u00A0€')),
       findsOneWidget,
     );
     expect(
@@ -1503,7 +1503,7 @@ void main() {
     expect(location.currentCalls, asked, reason: 'rien à redemander au GPS');
     expect(store.session!.position, _garagePosition);
     expect(timerStore.timer.garage!.name, 'Parking Bastille');
-    expect(find.text('Parking Bastille · 4,40 €/h'), findsOneWidget);
+    expect(find.text('Parking Bastille · 4,40\u00A0€/h'), findsOneWidget);
     // Ni les heures ni le paiement de la rue.
     expect(find.textContaining('zone'), findsNothing);
     expect(find.text('Payer'), findsNothing);
@@ -1544,7 +1544,7 @@ void main() {
     await tester.tap(find.text('Je suis garé'));
     await _settleAsync(tester);
     expect(store.session!.position, _garagePosition);
-    expect(find.text('Parking Bastille · 4,40 €/h'), findsOneWidget);
+    expect(find.text('Parking Bastille · 4,40\u00A0€/h'), findsOneWidget);
     expect(find.text('Payer'), findsNothing);
 
     unawaited(location.controller.close());
@@ -1572,7 +1572,8 @@ void main() {
       (kind: GarageKind.rooftop, meters: 90, isHidden: false, isInside: false),
       (kind: null, meters: 200, isHidden: true, isInside: false),
     ]) {
-      final reason = '$kind à $meters m, ${isHidden ? 'sans' : 'avec'} GPS';
+      final reason =
+          '$kind à $meters\u00A0m, ${isHidden ? 'sans' : 'avec'} GPS';
       final controller = await _readyController(
         fetchInsights: (_) async => CityInsights(
           garages: [
@@ -1864,14 +1865,14 @@ void main() {
     await tester.tap(find.text('Fin du ticket'));
     await tester.pumpAndSettle();
     final before = DateTime.now();
-    await tester.tap(find.text('1 h'));
+    await tester.tap(find.text('1\u00A0h'));
     await tester.pumpAndSettle();
 
     final end = reminders.scheduled.single;
     expect(
       end.difference(before).inMinutes,
       inInclusiveRange(59, 60),
-      reason: 'fin du ticket = maintenant + 1 h',
+      reason: 'fin du ticket = maintenant + 1\u00A0h',
     );
     expect(timerStore.timer.endsAt, end);
     expect(reminders.changes, [null]);

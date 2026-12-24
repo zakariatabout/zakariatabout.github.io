@@ -68,7 +68,7 @@ void main() {
           maneuver: turn,
           meters: meters,
           speedMetersPerSecond: speed,
-          labelOf: (meters) => '${(meters / 10).round() * 10} m',
+          labelOf: (meters) => '${(meters / 10).round() * 10}\u00A0m',
           builder: (_, _, label) {
             builds++;
             return Text(label ?? '–');
@@ -81,12 +81,12 @@ void main() {
 
     testWidgets('les chiffres descendent entre deux mesures', (tester) async {
       await tester.pumpWidget(banner(1, 300));
-      expect(find.text('300 m'), findsOneWidget);
+      expect(find.text('300\u00A0m'), findsOneWidget);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
-      expect(find.text('290 m'), findsOneWidget);
+      expect(find.text('290\u00A0m'), findsOneWidget);
       await tester.pump(const Duration(milliseconds: 600));
-      expect(find.text('290 m'), findsNothing);
+      expect(find.text('290\u00A0m'), findsNothing);
       // Le bandeau ne se redessine que lorsque ses chiffres changent.
       for (var frame = 0; frame < 20; frame++) {
         await tester.pump(const Duration(milliseconds: 16));
@@ -100,18 +100,18 @@ void main() {
     testWidgets('sans animation, la distance de la mesure', (tester) async {
       await tester.pumpWidget(banner(1, 300, still: true));
       await tester.pump(const Duration(seconds: 1));
-      expect(find.text('300 m'), findsOneWidget);
+      expect(find.text('300\u00A0m'), findsOneWidget);
       await tester.pumpWidget(banner(2, 285, still: true));
-      expect(find.text('290 m'), findsOneWidget);
+      expect(find.text('290\u00A0m'), findsOneWidget);
     });
 
     testWidgets('distance inconnue, puis connue', (tester) async {
       await tester.pumpWidget(banner(1, null));
       expect(find.text('–'), findsOneWidget);
       await tester.pumpWidget(banner(2, 120, speed: 0));
-      expect(find.text('120 m'), findsOneWidget);
+      expect(find.text('120\u00A0m'), findsOneWidget);
       await tester.pump(const Duration(seconds: 1));
-      expect(find.text('120 m'), findsOneWidget);
+      expect(find.text('120\u00A0m'), findsOneWidget);
     });
   });
 }

@@ -249,7 +249,7 @@ void main() {
         curb: before,
       )!.at;
       for (final (endsAt, isKept, reason) in [
-        (paidAgain, false, '« payant dès 9 h » ne vaut plus'),
+        (paidAgain, false, '« payant dès 9\u00A0h » ne vaut plus'),
         (paidAgain.add(const Duration(hours: 2)), true, 'un ticket reste'),
       ]) {
         await open(
@@ -299,7 +299,7 @@ void main() {
         );
         await settle(tester);
         await tap(tester, find.text('Ma voiture est ici'));
-        expect(timers.timer.garage?.name, name, reason: 'à $meters m');
+        expect(timers.timer.garage?.name, name, reason: 'à $meters\u00A0m');
         await tester.pumpWidget(const SizedBox.shrink());
       }
     });
@@ -341,7 +341,7 @@ void main() {
       );
       await settle(tester);
       expect(timers.timer.tariff!.zone, '1');
-      expect(find.textContaining('6 €/h'), findsOneWidget);
+      expect(find.textContaining('6\u00A0€/h'), findsOneWidget);
     });
 
     testWidgets('loin de soi, c’est le point montré qui compte', (

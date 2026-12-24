@@ -26,14 +26,14 @@ void main() {
       ParkRollingText(
         text,
         style: const TextStyle(fontSize: 40),
-        suffix: const TextSpan(text: ' m'),
+        suffix: const TextSpan(text: '\u00A0m'),
       ),
       isStill: isStill,
     );
 
     testWidgets('seuls les chiffres qui changent défilent', (tester) async {
       await tester.pumpWidget(number('250'));
-      expect(find.text('250 m', findRichText: true), findsOneWidget);
+      expect(find.text('250\u00A0m', findRichText: true), findsOneWidget);
 
       await tester.pumpWidget(number('240'));
       await tester.pump(const Duration(milliseconds: 60));
@@ -49,7 +49,7 @@ void main() {
       );
 
       await tester.pumpAndSettle();
-      expect(find.text('240 m', findRichText: true), findsOneWidget);
+      expect(find.text('240\u00A0m', findRichText: true), findsOneWidget);
     });
 
     testWidgets('change de longueur sans se perdre', (tester) async {
@@ -58,13 +58,13 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
       expect(tester.takeException(), isNull);
       await tester.pumpAndSettle();
-      expect(find.text('100 m', findRichText: true), findsOneWidget);
+      expect(find.text('100\u00A0m', findRichText: true), findsOneWidget);
     });
 
     testWidgets('sans animations, change d’un coup', (tester) async {
       await tester.pumpWidget(number('250', isStill: true));
       await tester.pumpWidget(number('240', isStill: true));
-      expect(find.text('240 m', findRichText: true), findsOneWidget);
+      expect(find.text('240\u00A0m', findRichText: true), findsOneWidget);
       expect(tester.hasRunningAnimations, isFalse);
     });
   });

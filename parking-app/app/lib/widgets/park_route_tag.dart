@@ -9,9 +9,9 @@ String extraTimeLabel(double seconds) {
   if (minutes == 0) return 'Même durée';
   final sign = minutes < 0 ? '−' : '+';
   final total = minutes.abs();
-  if (total < 60) return '$sign$total min';
+  if (total < 60) return '$sign$total\u00A0min';
   final rest = total % 60;
-  return '$sign${total ~/ 60} h${rest == 0 ? '' : ' ${'$rest'.padLeft(2, '0')}'}';
+  return '$sign${total ~/ 60}\u00A0h${rest == 0 ? '' : ' ${'$rest'.padLeft(2, '0')}'}';
 }
 
 String _spokenExtra(double seconds) {

@@ -26,7 +26,7 @@ void main() {
     expect(after.minute, 1);
   });
 
-  test('distingue les deux occurrences de 2 h en automne', () {
+  test('distingue les deux occurrences de 2\u00A0h en automne', () {
     final summerOccurrence = atParis(DateTime.utc(2026, 10, 25, 0, 30));
     final winterOccurrence = atParis(DateTime.utc(2026, 10, 25, 1, 30));
 

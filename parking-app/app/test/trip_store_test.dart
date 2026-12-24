@@ -35,12 +35,15 @@ void main() {
         name: 'Parking Bastille',
         isTour: false,
         startedAt: start,
-        garage: const ParkedGarage(name: 'Parking Bastille', price: '4,40 €/h'),
+        garage: const ParkedGarage(
+          name: 'Parking Bastille',
+          price: '4,40\u00A0€/h',
+        ),
       ),
     );
     final garage = (await after(Duration.zero).load())!.garage!;
     expect(garage.name, 'Parking Bastille');
-    expect(garage.price, '4,40 €/h');
+    expect(garage.price, '4,40\u00A0€/h');
   });
 
   test('deux heures plus tard, il n’en reste rien', () async {

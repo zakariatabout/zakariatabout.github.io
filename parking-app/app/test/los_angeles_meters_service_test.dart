@@ -98,7 +98,7 @@ void main() {
       (spot) => spot.streetName == 'Hill St' && spot.houseNumber == '700',
     );
     expect(hill.rules!.charge, r'$4.00 - $7.00 /h');
-    expect(hill.rules!.at(null).maxStay, '2 h');
+    expect(hill.rules!.at(null).maxStay, '2\u00A0h');
   });
 
   test(
@@ -137,14 +137,17 @@ void main() {
     },
   );
 
-  test('un service muet depuis 15 min ne dit plus rien des places', () async {
-    final spots = await fake(
-      clock: () => recordedAt.add(const Duration(minutes: 16)),
-    ).service.fetchSpots(downtown);
-    expect(spots, isNotEmpty);
-    expect(spots.every((spot) => spot.monitoredSpaces == 0), isTrue);
-    expect(spots.every((spot) => spot.occupancyAsOf == null), isTrue);
-  });
+  test(
+    'un service muet depuis 15\u00A0min ne dit plus rien des places',
+    () async {
+      final spots = await fake(
+        clock: () => recordedAt.add(const Duration(minutes: 16)),
+      ).service.fetchSpots(downtown);
+      expect(spots, isNotEmpty);
+      expect(spots.every((spot) => spot.monitoredSpaces == 0), isTrue);
+      expect(spots.every((spot) => spot.occupancyAsOf == null), isTrue);
+    },
+  );
 
   test('des capteurs en panne laissent les tarifs', () async {
     final spots = await fake(

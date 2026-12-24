@@ -152,7 +152,7 @@ void main() {
     );
   });
 
-  test('parcmètres de Los Angeles : centre arrondi à ~11 m', () async {
+  test('parcmètres de Los Angeles : centre arrondi à ~11\u00A0m', () async {
     final requested = <Uri>[];
     final service = LosAngelesMetersService(
       client: MockClient((request) async {
@@ -169,7 +169,7 @@ void main() {
     );
   });
 
-  test('OpenStreetMap : centre arrondi à ~11 m', () async {
+  test('OpenStreetMap : centre arrondi à ~11\u00A0m', () async {
     late String body;
     final service = OsmAreaService(
       postpassUrl: 'https://postpass.example.test/api/interpreter',
@@ -192,29 +192,32 @@ void main() {
     );
   });
 
-  test('Paris Data, places et noms de rue : centre arrondi à ~11 m', () async {
-    final requested = <Uri>[];
-    final service = ParisParkingService(
-      baseUrl: 'https://paris.example.test/datasets',
-      client: MockClient((request) async {
-        requested.add(request.url);
-        return http.Response(
-          jsonEncode({'total_count': 0, 'results': <Object>[]}),
-          200,
-        );
-      }),
-    );
+  test(
+    'Paris Data, places et noms de rue : centre arrondi à ~11\u00A0m',
+    () async {
+      final requested = <Uri>[];
+      final service = ParisParkingService(
+        baseUrl: 'https://paris.example.test/datasets',
+        client: MockClient((request) async {
+          requested.add(request.url);
+          return http.Response(
+            jsonEncode({'total_count': 0, 'results': <Object>[]}),
+            200,
+          );
+        }),
+      );
 
-    await service.fetchSpotsOrThrow(_precise);
+      await service.fetchSpotsOrThrow(_precise);
 
-    // Les noms, l'inventaire d'un coup, puis page par page en secours.
-    expect(requested, hasLength(3));
-    for (final uri in requested) {
-      final where = uri.queryParameters['where']!;
-      expect(where, contains("POINT(2.3522 48.8566)"));
-      expect(where, isNot(contains('48.85661')));
-    }
-  });
+      // Les noms, l'inventaire d'un coup, puis page par page en secours.
+      expect(requested, hasLength(3));
+      for (final uri in requested) {
+        final where = uri.queryParameters['where']!;
+        expect(where, contains("POINT(2.3522 48.8566)"));
+        expect(where, isNot(contains('48.85661')));
+      }
+    },
+  );
 
   test(
     'communauté : le rectangle de lecture ne trahit pas la destination',

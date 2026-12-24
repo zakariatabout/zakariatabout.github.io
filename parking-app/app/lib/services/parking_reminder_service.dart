@@ -85,19 +85,19 @@ class NativeParkingReminderScheduler implements ParkingReminderScheduler {
     final minutes = lead.inMinutes;
     final (:soon, :hint, :end, :state) = switch (change) {
       null => (
-        soon: 'Stationnement\u00A0: plus que $minutes min',
+        soon: 'Stationnement\u00A0: plus que $minutes\u00A0min',
         hint: 'Votre ticket se termine bientôt.',
         end: 'Stationnement terminé',
         state: 'L’heure de fin de votre ticket est atteinte.',
       ),
       StreetChange(isBan: false) => (
-        soon: 'Stationnement payant dans $minutes min',
+        soon: 'Stationnement payant dans $minutes\u00A0min',
         hint: 'Déplacez la voiture ou prenez un ticket.',
         end: 'Stationnement payant',
         state: 'La rue est de nouveau payante.',
       ),
       StreetChange() => (
-        soon: 'Déplacez la voiture dans les $minutes min',
+        soon: 'Déplacez la voiture dans les $minutes\u00A0min',
         hint: 'Le stationnement va être interdit dans cette rue.',
         end: 'Stationnement interdit',
         state: 'Votre voiture n’a plus le droit de rester dans cette rue.',

@@ -1,7 +1,7 @@
 /// « 350 m », « 1,2 km ».
 String formatWalkDistance(double meters) {
-  if (meters < 995) return '${(meters / 10).round() * 10} m';
-  return '${(meters / 1000).toStringAsFixed(1).replaceAll('.', ',')} km';
+  if (meters < 995) return '${(meters / 10).round() * 10}\u00A0m';
+  return '${(meters / 1000).toStringAsFixed(1).replaceAll('.', ',')}\u00A0km';
 }
 
 /// Durée de marche estimée, en secondes, pour une distance à vol d'oiseau :

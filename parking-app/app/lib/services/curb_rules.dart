@@ -449,8 +449,8 @@ class CurbRules {
     if (match == null) return text;
     final amount = match.group(1)!.replaceAll('.', ',');
     final unit = match.group(2)!;
-    if (unit.startsWith('m')) return '$amount min';
-    if (unit.startsWith('h')) return '$amount h';
-    return '$amount jour${amount == '1' ? '' : 's'}';
+    if (unit.startsWith('m')) return '$amount\u00A0min';
+    if (unit.startsWith('h')) return '$amount\u00A0h';
+    return '$amount\u00A0jour${amount == '1' ? '' : 's'}';
   }
 }

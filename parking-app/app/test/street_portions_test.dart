@@ -136,11 +136,11 @@ void main() {
   });
 
   test('distance et durée de marche', () {
-    expect(formatWalkDistance(4), '0 m');
-    expect(formatWalkDistance(346), '350 m');
-    expect(formatWalkDistance(994), '990 m');
-    expect(formatWalkDistance(996), '1,0 km');
-    expect(formatWalkDistance(1234), '1,2 km');
+    expect(formatWalkDistance(4), '0\u00A0m');
+    expect(formatWalkDistance(346), '350\u00A0m');
+    expect(formatWalkDistance(994), '990\u00A0m');
+    expect(formatWalkDistance(996), '1,0\u00A0km');
+    expect(formatWalkDistance(1234), '1,2\u00A0km');
     // 300 m à vol d'oiseau, 400 m à pied à 78 m par minute.
     expect(walkMinutes(300), 5);
     expect(walkMinutes(10), 1);

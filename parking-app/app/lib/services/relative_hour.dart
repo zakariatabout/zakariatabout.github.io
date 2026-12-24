@@ -10,11 +10,11 @@ const _weekdays = [
 
 /// « 16 h 40 », « 9 h 05 ».
 String formatClock(DateTime moment) =>
-    '${moment.hour} h ${moment.minute.toString().padLeft(2, '0')}';
+    '${moment.hour}\u00A0h\u00A0${moment.minute.toString().padLeft(2, '0')}';
 
 /// « 20 h », « 20 h 30 ».
 String formatHour(DateTime moment) =>
-    moment.minute == 0 ? '${moment.hour} h' : formatClock(moment);
+    moment.minute == 0 ? '${moment.hour}\u00A0h' : formatClock(moment);
 
 /// « 20 h », « minuit », « demain 9 h », « lundi 9 h ». Le jour même, minuit
 /// compris, l'heure seule suffit ; [sameDayPrefix] permet d'écrire « à 7 h » ou

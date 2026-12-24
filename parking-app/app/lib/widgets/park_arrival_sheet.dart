@@ -40,7 +40,7 @@ class ParkArrivalSheet extends StatelessWidget {
             for (final hour in hours)
               ChoiceChip(
                 key: Key('arrival-$hour'),
-                label: Text('$hour h'),
+                label: Text('$hour\u00A0h'),
                 showCheckmark: false,
                 selected: hour == selectedHour,
                 onSelected: (_) => onSelected(hour),

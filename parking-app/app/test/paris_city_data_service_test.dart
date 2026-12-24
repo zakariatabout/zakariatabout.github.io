@@ -1002,7 +1002,7 @@ void main() {
       expect(api.requests, hasLength(18));
     });
 
-    test('Belib expire après 90 s, le reste après 10 min', () async {
+    test('Belib expire après 90\u00A0s, le reste après 10\u00A0min', () async {
       var current = now;
       final api = FakeParisData(fullNeighbourhood());
       final service = ParisCityDataService(

@@ -3,7 +3,7 @@ import 'package:parking_app/services/paris_parking_rules.dart';
 
 void main() {
   group('ParisStreetParkingRules', () {
-    test('payant du lundi au samedi de 9 h à 20 h', () {
+    test('payant du lundi au samedi de 9\u00A0h à 20\u00A0h', () {
       // Vendredi 13 novembre 2026.
       expect(
         ParisStreetParkingRules.isPaidAt(DateTime(2026, 11, 13, 8, 59)),

@@ -259,7 +259,7 @@ class DestinationView {
     if (state.route case final route?) {
       // L'aperçu : le trajet entier, du départ à la dernière rue.
       return (
-        'Trajet de ${math.max(1, (route.durationSeconds / 60).ceil())} min',
+        'Trajet de ${math.max(1, (route.durationSeconds / 60).ceil())}\u00A0min',
         '${formatWalkDistance(route.distanceMeters)}, par '
             '${_count(countStreets(streets), 'rue')} où se garer',
       );
@@ -303,7 +303,7 @@ class DestinationView {
     final count = '${_count(countStreets(streets), 'rue')} à explorer';
     if (state.route case final route?) {
       return (
-        'Trajet de ${math.max(1, (route.durationSeconds / 60).ceil())} min',
+        'Trajet de ${math.max(1, (route.durationSeconds / 60).ceil())}\u00A0min',
         '${formatWalkDistance(route.distanceMeters)}, par $count',
       );
     }

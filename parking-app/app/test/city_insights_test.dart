@@ -489,7 +489,7 @@ void main() {
       expect(rate.hashCode, const GarageRate(Duration(hours: 1), 4.8).hashCode);
       expect(rate, isNot(const GarageRate(Duration(hours: 1), 4.5)));
       expect(rate, isNot(const GarageRate(Duration(hours: 2), 4.8)));
-      expect('$rate', 'GarageRate(60 min, 4.8 €)');
+      expect('$rate', 'GarageRate(60\u00A0min, 4.8\u00A0€)');
     });
 
     test('la date de grille est le jour civil de Paris', () {
@@ -624,63 +624,69 @@ void main() {
       expect(garage.ratesDate, isNull);
     });
 
-    test('paliers à 0 € après un palier payant : écartés, pas corrigés', () {
-      // Cas réel (Wagram Courcelles, 13/11/2026) : 9 h à 50,40 € puis 10 h,
-      // 11 h et 12 h publiés à 0 €.
-      final garage = ParkingGarage.fromRecord(
-        bastilleRecord()..addAll({
-          'tf_9h_e': 50.4,
-          'tf_10h_e': 0.0,
-          'tf_11h_e': 0.0,
-          'tf_12h_e': 0.0,
-          'tarif_24h': 50.4,
-        }),
-      )!;
+    test(
+      'paliers à 0\u00A0€ après un palier payant : écartés, pas corrigés',
+      () {
+        // Cas réel (Wagram Courcelles, 13/11/2026) : 9 h à 50,40 € puis 10 h,
+        // 11 h et 12 h publiés à 0 €.
+        final garage = ParkingGarage.fromRecord(
+          bastilleRecord()..addAll({
+            'tf_9h_e': 50.4,
+            'tf_10h_e': 0.0,
+            'tf_11h_e': 0.0,
+            'tf_12h_e': 0.0,
+            'tarif_24h': 50.4,
+          }),
+        )!;
 
-      expect(
-        garage.carRates.map((rate) => rate.duration.inHours),
-        isNot(contains(anyOf(10, 11, 12))),
-      );
-      expect(garage.priceAt(const Duration(hours: 10)), isNull);
-      // 10 h retombe sur le palier cohérent suivant : 24 h.
-      expect(garage.costFor(const Duration(hours: 10)), 50.4);
-      expect(garage.costFor(const Duration(hours: 9)), 50.4);
-    });
+        expect(
+          garage.carRates.map((rate) => rate.duration.inHours),
+          isNot(contains(anyOf(10, 11, 12))),
+        );
+        expect(garage.priceAt(const Duration(hours: 10)), isNull);
+        // 10 h retombe sur le palier cohérent suivant : 24 h.
+        expect(garage.costFor(const Duration(hours: 10)), 50.4);
+        expect(garage.costFor(const Duration(hours: 9)), 50.4);
+      },
+    );
 
-    test('grille entièrement à 0 € sans gratuité déclarée : non publiée', () {
-      final zeros = {
-        for (final field in [
-          'tf_15mn_e',
-          'tf_30mn_e',
-          'tarif_1h',
-          'tf_1h30_e',
-          'tarif_2h',
-          'tarif_3h',
-          'tarif_4h',
-          'tf_7h_e',
-          'tf_8h_e',
-          'tf_9h_e',
-          'tf_10h_e',
-          'tf_11h_e',
-          'tf_12h_e',
-          'tarif_24h',
-        ])
-          field: 0,
-      };
-      final unfilled = ParkingGarage.fromRecord(
-        bastilleRecord()..addAll(zeros),
-      )!;
-      final free = ParkingGarage.fromRecord(
-        bastilleRecord()
-          ..addAll(zeros)
-          ..['gratuit'] = 1,
-      )!;
+    test(
+      'grille entièrement à 0\u00A0€ sans gratuité déclarée : non publiée',
+      () {
+        final zeros = {
+          for (final field in [
+            'tf_15mn_e',
+            'tf_30mn_e',
+            'tarif_1h',
+            'tf_1h30_e',
+            'tarif_2h',
+            'tarif_3h',
+            'tarif_4h',
+            'tf_7h_e',
+            'tf_8h_e',
+            'tf_9h_e',
+            'tf_10h_e',
+            'tf_11h_e',
+            'tf_12h_e',
+            'tarif_24h',
+          ])
+            field: 0,
+        };
+        final unfilled = ParkingGarage.fromRecord(
+          bastilleRecord()..addAll(zeros),
+        )!;
+        final free = ParkingGarage.fromRecord(
+          bastilleRecord()
+            ..addAll(zeros)
+            ..['gratuit'] = 1,
+        )!;
 
-      expect(unfilled.carRates, isEmpty);
-      expect(unfilled.costFor(const Duration(hours: 1)), isNull);
-      expect(free.carRates, hasLength(14));
-      expect(free.costFor(const Duration(hours: 1)), 0);
-    });
+        expect(unfilled.carRates, isEmpty);
+        expect(unfilled.costFor(const Duration(hours: 1)), isNull);
+        expect(free.carRates, hasLength(14));
+        expect(free.costFor(const Duration(hours: 1)), 0);
+      },
+    );
 
     test('un premier quart d heure gratuit reste un palier publié', () {
       final garage = ParkingGarage.fromRecord(
@@ -949,7 +955,7 @@ void main() {
 
       expect(height('1.9'), 190);
       expect(height('2,10'), 210);
-      expect(height('1.85 m'), 185);
+      expect(height('1.85\u00A0m'), 185);
       expect(height('190 cm'), 190);
       expect(height('2'), 200);
       // « 190 » sans unité serait 190 m : on ne devine pas.
@@ -1051,7 +1057,7 @@ void main() {
       ),
     )!;
 
-    test('même ouvrage : à moins de 80 m', () {
+    test('même ouvrage : à moins de 80\u00A0m', () {
       // Relevé réel : « Parking Bastille » à 19 m de la fiche de la Ville.
       final near = osm(247347521, 'Autre nom', lat: 48.84962, lon: 2.36802);
       final away = osm(1, 'Autre nom', lat: 48.8506, lon: 2.3681);
@@ -1538,14 +1544,14 @@ void main() {
       expect(zone1.hourlyHeavyVehicle, [18, 18, 36, 45, 54, 54]);
     });
 
-    test('voiture en zone 1 : 2 h = 12 €, 6 h = 75 €', () {
+    test('voiture en zone 1 : 2\u00A0h = 12\u00A0€, 6\u00A0h = 75\u00A0€', () {
       expect(zone1.costFor(const Duration(hours: 1)), 6);
       expect(zone1.costFor(const Duration(hours: 2)), 12);
       expect(zone1.costFor(const Duration(hours: 3)), 24);
       expect(zone1.costFor(const Duration(hours: 6)), 75);
     });
 
-    test('au-delà de 6 h : null, la donnée ne couvre pas', () {
+    test('au-delà de 6\u00A0h : null, la donnée ne couvre pas', () {
       expect(zone1.costFor(const Duration(hours: 6, minutes: 1)), isNull);
       expect(zone1.costFor(const Duration(hours: 7)), isNull);
       expect(zone1.costFor(const Duration(days: 1)), isNull);
@@ -1557,7 +1563,7 @@ void main() {
       expect(zone1.costFor(const Duration(hours: 5, minutes: 30)), 75);
     });
 
-    test('durée nulle : 0 € ; durée négative : null', () {
+    test('durée nulle : 0\u00A0€ ; durée négative : null', () {
       expect(zone1.costFor(Duration.zero), 0);
       expect(zone1.costFor(const Duration(minutes: -5)), isNull);
     });

@@ -142,7 +142,7 @@ void main() {
 
       here.moveTo(sample(at(-150, 80)));
       await pumpEventQueue();
-      expect(asked, hasLength(1), reason: 'pas plus d’un toutes les 12 s');
+      expect(asked, hasLength(1), reason: 'pas plus d’un toutes les 12\u00A0s');
       now = now.add(const Duration(seconds: 13));
       here.moveTo(sample(at(-150, 90)));
       await pumpEventQueue();

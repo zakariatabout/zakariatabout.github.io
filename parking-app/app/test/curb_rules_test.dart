@@ -16,7 +16,7 @@ void main() {
     expect(answer.until, isNull);
   });
 
-  test('zone payante de Berlin : payant puis gratuit à 22 h', () {
+  test('zone payante de Berlin : payant puis gratuit à 22\u00A0h', () {
     final rules = _rules(const {
       'fee': 'yes',
       'fee:conditional': 'no @ (Mo-Sa 00:00-09:00,22:00-24:00; Su)',
@@ -119,10 +119,10 @@ void main() {
   });
 
   test('durée maximale traduite, ou laissée telle quelle', () {
-    expect(CurbRules.maxStayLabel('2 hours'), '2 h');
-    expect(CurbRules.maxStayLabel('30 minutes'), '30 min');
-    expect(CurbRules.maxStayLabel('1.5 h'), '1,5 h');
-    expect(CurbRules.maxStayLabel('1 day'), '1 jour');
+    expect(CurbRules.maxStayLabel('2 hours'), '2\u00A0h');
+    expect(CurbRules.maxStayLabel('30 minutes'), '30\u00A0min');
+    expect(CurbRules.maxStayLabel('1.5 h'), '1,5\u00A0h');
+    expect(CurbRules.maxStayLabel('1 day'), '1\u00A0jour');
     expect(CurbRules.maxStayLabel('unlimited'), isNull);
     expect(CurbRules.maxStayLabel('load-unload'), 'load-unload');
   });

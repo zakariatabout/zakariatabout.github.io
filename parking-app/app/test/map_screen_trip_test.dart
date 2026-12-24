@@ -206,14 +206,17 @@ void main() {
       ];
       // La première est dans le bandeau.
       expect(steps(), [
-        ('Étape 2', '1,0 km'),
-        ('Étape 3', '1,0 km'),
-        ('Parking Rivoli', '1,0 km'),
+        ('Étape 2', '1,0\u00A0km'),
+        ('Étape 3', '1,0\u00A0km'),
+        ('Parking Rivoli', '1,0\u00A0km'),
       ]);
       for (var along = 100.0; along <= 1100; along += 50) {
         await drive(tester, along);
       }
-      expect(steps(), [('Étape 3', '1,0 km'), ('Parking Rivoli', '1,0 km')]);
+      expect(steps(), [
+        ('Étape 3', '1,0\u00A0km'),
+        ('Parking Rivoli', '1,0\u00A0km'),
+      ]);
       await close(tester);
     });
 
@@ -311,7 +314,7 @@ void main() {
 
   group('partager son arrivée', () {
     List<String> message() => sheet.shared.single.text.split('\n');
-    final time = r'\d{1,2} h( \d\d)?';
+    final time = r'\d{1,2}\sh(\s\d\d)?';
 
     testWidgets('vers une adresse : l’heure, le nom, le lieu', (tester) async {
       await leaveFor(tester);

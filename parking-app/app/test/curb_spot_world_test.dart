@@ -71,8 +71,8 @@ void main() {
         'maxstay': '2 hours',
       }, regime: ParkingRegime.payant);
       expect(paid.access, CurbSpotAccess.paid);
-      expect(paid.headline, 'Payant · 3 €/h');
-      expect(paid.detail, '2 h au plus.');
+      expect(paid.headline, 'Payant · 3\u00A0€/h');
+      expect(paid.detail, '2\u00A0h au plus.');
     });
 
     test('règle horaire : l’heure est celle du lieu', () {
@@ -83,11 +83,11 @@ void main() {
       };
       final berlin = _status(tags);
       expect(berlin.access, CurbSpotAccess.paid);
-      expect(berlin.headline, 'Payant jusqu’à 22 h');
+      expect(berlin.headline, 'Payant jusqu’à 22\u00A0h');
       expect(berlin.detail, 'Ensuite, gratuit.');
       final newYork = _status(tags, zone: 'America/New_York');
       expect(newYork.access, CurbSpotAccess.free);
-      expect(newYork.headline, 'Gratuit jusqu’à 9 h');
+      expect(newYork.headline, 'Gratuit jusqu’à 9\u00A0h');
       expect(newYork.detail, 'Ensuite, payant.');
     });
 
@@ -99,11 +99,11 @@ void main() {
       final tomorrowNight = _tuesday.add(const Duration(hours: 10, days: 1));
       expect(
         _status(tags, now: tomorrowNight).headline,
-        'Gratuit jusqu’à demain 9 h',
+        'Gratuit jusqu’à demain 9\u00A0h',
       );
       expect(
         _status(tags, now: tomorrowNight, readAt: _tuesday).headline,
-        'Gratuit jusqu’à jeudi 9 h',
+        'Gratuit jusqu’à jeudi 9\u00A0h',
       );
     });
 
@@ -125,7 +125,7 @@ void main() {
         'restriction:conditional': 'no_parking @ (Mo-Fr 07:00-18:00)',
       });
       expect(status.access, CurbSpotAccess.forbidden);
-      expect(status.headline, 'Stationnement interdit jusqu’à 18 h');
+      expect(status.headline, 'Stationnement interdit jusqu’à 18\u00A0h');
       expect(status.detail, 'Ensuite, autorisé.');
     });
 
@@ -140,7 +140,7 @@ void main() {
         'restriction:conditional': 'loading_only @ (Mo-Fr 07:00-18:00)',
       });
       expect(loading.access, CurbSpotAccess.reserved);
-      expect(loading.headline, 'Livraisons jusqu’à 18 h');
+      expect(loading.headline, 'Livraisons jusqu’à 18\u00A0h');
       final charging = _spot(const {'restriction': 'charging_only'});
       expect(curbSpotKind(charging), CurbSpotKind.charging);
       expect(
@@ -271,19 +271,25 @@ void main() {
   });
 
   test('tarif de la source : unités traduites, montants intacts', () {
-    expect(chargeLabel('3 EUR/hour'), '3 €/h');
-    expect(chargeLabel('2.50 EUR per hour'), '2,50 €/h');
-    expect(chargeLabel('1.20 EUR/30 minutes'), '1,20 € les 30 min');
-    expect(chargeLabel('4 EUR/hour; 20 EUR/day'), '4 €/h · 20 €/jour');
-    expect(chargeLabel(r'$1.00 - $6.00 /h'), r'1 $ à 6 $/h');
-    expect(chargeLabel(r'$1.50 - $7.00 /h'), r'1,50 $ à 7 $/h');
-    expect(chargeLabel('£4.90/hour'), '4,90 £/h');
-    expect(chargeLabel('7 GBP/hour; 42 GBP/day'), '7 £/h · 42 £/jour');
-    expect(chargeLabel('GBP 2.50 - 4.00/hour'), '2,50 £ à 4/h');
-    expect(chargeLabel('1.200 KRW/hour'), '1.200 ₩/h');
-    expect(chargeLabel('300 JPY/20 min'), '300 ¥ les 20 min');
+    expect(chargeLabel('3 EUR/hour'), '3\u00A0€/h');
+    expect(chargeLabel('2.50 EUR per hour'), '2,50\u00A0€/h');
+    expect(chargeLabel('1.20 EUR/30 minutes'), '1,20\u00A0€ les 30\u00A0min');
+    expect(
+      chargeLabel('4 EUR/hour; 20 EUR/day'),
+      '4\u00A0€/h · 20\u00A0€/jour',
+    );
+    expect(chargeLabel(r'$1.00 - $6.00 /h'), '1\u00A0\$ à 6\u00A0\$/h');
+    expect(chargeLabel(r'$1.50 - $7.00 /h'), '1,50\u00A0\$ à 7\u00A0\$/h');
+    expect(chargeLabel('£4.90/hour'), '4,90\u00A0£/h');
+    expect(
+      chargeLabel('7 GBP/hour; 42 GBP/day'),
+      '7\u00A0£/h · 42\u00A0£/jour',
+    );
+    expect(chargeLabel('GBP 2.50 - 4.00/hour'), '2,50\u00A0£ à 4/h');
+    expect(chargeLabel('1.200 KRW/hour'), '1.200\u00A0₩/h');
+    expect(chargeLabel('300 JPY/20 min'), '300\u00A0¥ les 20\u00A0min');
     // « $ » ne dirait pas lequel.
-    expect(chargeLabel('6 AUD/hour'), '6 AUD/h');
+    expect(chargeLabel('6 AUD/hour'), '6\u00A0AUD/h');
     expect(chargeLabel('Tarif au kiosque'), 'Tarif au kiosque');
   });
 
@@ -324,7 +330,8 @@ void main() {
       await pump(
         tester,
         _spot(const {
-          'fee:conditional': 'yes @ (Mo-Sa 09:00-22:00); no @ (stay < 5 min)',
+          'fee:conditional':
+              'yes @ (Mo-Sa 09:00-22:00); no @ (stay < 5\u00A0min)',
           'zone': '29',
         }),
       );
@@ -355,7 +362,10 @@ void main() {
           'restriction:conditional': 'no_parking @ (Mo-Fr 07:00-18:00)',
         }),
       );
-      expect(find.text('Stationnement interdit jusqu’à 18 h'), findsOneWidget);
+      expect(
+        find.text('Stationnement interdit jusqu’à 18\u00A0h'),
+        findsOneWidget,
+      );
       expect(find.text('Y aller'), findsNothing);
     });
 
@@ -379,13 +389,13 @@ void main() {
       );
       expect(
         find.text(
-          '1 place libre sur 2 équipées d’un capteur · il y a 2 min',
+          '1 place libre sur 2 équipées d’un capteur · il y a 2\u00A0min',
           findRichText: true,
         ),
         findsOneWidget,
       );
-      expect(find.text(r'Payant · 2 $/h'), findsOneWidget);
-      expect(find.text('2 h au plus.'), findsOneWidget);
+      expect(find.text('Payant · 2\u00A0\$/h'), findsOneWidget);
+      expect(find.text('2\u00A0h au plus.'), findsOneWidget);
       expect(find.textContaining('LADOT'), findsOneWidget);
       expect(find.textContaining('nettoyage'), findsOneWidget);
       expect(tester.takeException(), isNull);

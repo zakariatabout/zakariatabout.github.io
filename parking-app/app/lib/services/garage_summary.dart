@@ -11,13 +11,13 @@ String formatEuros(double amount) {
   final text = rounded == rounded.roundToDouble()
       ? rounded.round().toString()
       : rounded.toStringAsFixed(2).replaceAll('.', ',');
-  return '$text €';
+  return '$text\u00A0€';
 }
 
 /// « à l’instant », « il y a 3 min » : âge d'un relevé en direct.
 String liveAgeLabel(DateTime asOf, DateTime now) {
   final minutes = now.difference(asOf).inMinutes;
-  return minutes < 1 ? 'à l’instant' : 'il y a $minutes min';
+  return minutes < 1 ? 'à l’instant' : 'il y a $minutes\u00A0min';
 }
 
 /// Ce qui attend, à un parking, quelqu'un qui arrive à un instant donné.
@@ -218,7 +218,7 @@ String? garageHoursLabel(ParkingGarage garage) {
   if (paris != null) {
     final from = int.parse(paris.group(1)!);
     final to = int.parse(paris.group(2)!);
-    return from == 24 ? '24 h/24' : '$from h–$to h';
+    return from == 24 ? '24\u00A0h/24' : '$from\u00A0h–$to\u00A0h';
   }
   return garage.schedule?.describe() ?? raw;
 }

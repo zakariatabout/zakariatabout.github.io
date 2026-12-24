@@ -56,7 +56,7 @@ void main() {
     for (var along = center - 24; along <= center + 25; along++) {
       final bearing = path.bearingAt(along, spread: 5);
       final change = ((bearing - before + 540) % 360 - 180).abs();
-      expect(change, lessThan(28), reason: 'à ${along - center} m');
+      expect(change, lessThan(28), reason: 'à ${along - center}\u00A0m');
       before = bearing;
     }
     expect(before, closeTo(180, 15));

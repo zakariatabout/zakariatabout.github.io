@@ -240,13 +240,13 @@ class WeeklySchedule {
     final hours = minutes == _dayMinutes ? 24 : value ~/ 60;
     final rest = value % 60;
     return rest == 0
-        ? '$hours h'
-        : '$hours h ${rest.toString().padLeft(2, '0')}';
+        ? '$hours\u00A0h'
+        : '$hours\u00A0h\u00A0${rest.toString().padLeft(2, '0')}';
   }
 
   /// « lun.–sam. 9 h–20 h » ; « 24 h/24 » si la règle vaut toujours.
   String describe() {
-    if (isAlways) return '24 h/24';
+    if (isAlways) return '24\u00A0h/24';
     final groups = <({List<int> days, String hours})>[];
     for (var day = 0; day < 7; day++) {
       final ranges = [..._days[day]]..sort((a, b) => a.$1.compareTo(b.$1));

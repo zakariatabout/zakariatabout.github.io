@@ -224,7 +224,10 @@ void main() {
     );
     await _pump(tester, state, lens: PlaceLens.street);
     expect(find.text('Un parking à proximité'), findsOneWidget);
-    expect(find.text('Shibuya Flag Parking · 200 m · 3 min à pied'), findsOne);
+    expect(
+      find.text('Shibuya Flag Parking · 200\u00A0m · 3\u00A0min à pied'),
+      findsOne,
+    );
     // Sans règle publiée, le tour ne promet rien, et l'adresse reste à un
     // toucher.
     expect(find.text('Explorer ces rues'), findsOneWidget);

@@ -46,8 +46,8 @@ void main() {
       ]);
       // Jeudi 24 décembre 2026, 11 h à Berlin.
       final status = curbSpotStatus(curb!.spot, DateTime.utc(2026, 12, 24, 10));
-      expect(status.headline, startsWith('Payant jusqu’à 20 h'));
-      expect(status.detail, contains('2 h au plus'));
+      expect(status.headline, startsWith('Payant jusqu’à 20\u00A0h'));
+      expect(status.detail, contains('2\u00A0h au plus'));
     });
 
     test('différente d’un trottoir à l’autre : on ne choisit pas', () {
@@ -109,7 +109,7 @@ void main() {
           curb: ParkedCurb(_curb(tags)),
         ).changeAfter(instant, isParis: false);
 
-    test('gratuite la nuit, payante demain à 9 h', () {
+    test('gratuite la nuit, payante demain à 9\u00A0h', () {
       final change = after(_paid, DateTime.utc(2026, 12, 23, 21))!;
       expect(change.at, DateTime.utc(2026, 12, 24, 8));
       expect(change.localTime.hour, 9);

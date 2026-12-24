@@ -34,10 +34,12 @@ const parkTimerDurations = <Duration>[
 /// « 30 min », « 1 h », « 1 h 30 ».
 String formatStay(Duration duration) {
   final minutes = duration.inMinutes;
-  if (minutes < 60) return '$minutes min';
+  if (minutes < 60) return '$minutes\u00A0min';
   final hours = minutes ~/ 60;
   final rest = minutes % 60;
-  return rest == 0 ? '$hours h' : '$hours h ${rest.toString().padLeft(2, '0')}';
+  return rest == 0
+      ? '$hours\u00A0h'
+      : '$hours\u00A0h\u00A0${rest.toString().padLeft(2, '0')}';
 }
 
 /// Avertissement « marché » de la fiche voiture garée.
@@ -111,7 +113,7 @@ ParkedMarketNotice? parkedMarketNotice(
   final where = entry.isOnFootprint
       ? 'Votre voiture est sur l’emprise publiée de ce marché, ou tout contre.'
       : 'Emprise du marché à environ '
-            '${(entry.distanceMeters / 10).round() * 10} m de votre voiture.';
+            '${(entry.distanceMeters / 10).round() * 10}\u00A0m de votre voiture.';
   final start = atParis(session.start);
   final eve = nextParisHour(
     DateTime.utc(start.year, start.month, start.day - 1, 12),
@@ -235,7 +237,7 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
   String _elapsedLabel(DateTime parkedAt) {
     final elapsed = _now.difference(parkedAt);
     if (elapsed.isNegative || elapsed.inMinutes < 1) return 'à l’instant';
-    if (elapsed.inHours < 1) return 'il y a ${elapsed.inMinutes} min';
+    if (elapsed.inHours < 1) return 'il y a ${elapsed.inMinutes}\u00A0min';
     if (elapsed.inHours < 24) {
       return 'il y a ${formatStay(Duration(minutes: elapsed.inMinutes))}';
     }

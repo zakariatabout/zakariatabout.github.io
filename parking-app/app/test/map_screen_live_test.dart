@@ -275,17 +275,17 @@ void main() {
     await driveTo(tester, 100);
     expect(screen.trip!.headline, 'Rue du Virage');
     expect(screen.trip!.maneuver, ManeuverKind.left);
-    expect(screen.trip!.distance, '1,1 km');
+    expect(screen.trip!.distance, '1,1\u00A0km');
     expect(screen.trip!.eta, isNotNull);
-    expect(screen.trip!.remaining, contains('1,9 km'));
+    expect(screen.trip!.remaining, contains('1,9\u00A0km'));
     expect(screen.trip!.isDone, isFalse);
 
     await hide(tester);
     await driveTo(tester, 860);
     // De loin, elle ne change que tous les 50 m.
-    expect(screen.trip!.distance, '350 m');
+    expect(screen.trip!.distance, '350\u00A0m');
     await driveTo(tester, 1062);
-    expect(screen.trip!.distance, '140 m');
+    expect(screen.trip!.distance, '140\u00A0m');
 
     await show(tester);
     await tester.tap(find.byTooltip('Arrêter le guidage'));
@@ -421,7 +421,7 @@ void main() {
       expect(screen.ticket, isNull);
       await tester.tap(find.text('Fin du ticket'));
       await settle(tester);
-      await tester.tap(find.text('1 h').last);
+      await tester.tap(find.text('1\u00A0h').last);
       await settle(tester);
       expect(screen.ticket!.title, startsWith('Jusqu’à'));
 

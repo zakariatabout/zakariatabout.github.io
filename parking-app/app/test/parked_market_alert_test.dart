@@ -184,27 +184,33 @@ void main() {
   });
 
   group('ParkedMarket.near', () {
-    test('garde les marchés à moins de 100 m, du plus proche au plus loin', () {
-      final near = _market();
-      final far = StreetMarket.fromRecord({
-        ..._record(),
-        'id_marche': 99,
-        'geo_point_2d': {'lon': 2.40, 'lat': 48.87},
-      })!;
-      const onIt = LatLng(48.8550, 2.3700);
-      final found = ParkedMarket.near(onIt, [far, near]);
-      expect(found.single.market.id, '14');
-      expect(found.single.distanceMeters, 0);
-      expect(found.single.isOnFootprint, isTrue);
+    test(
+      'garde les marchés à moins de 100\u00A0m, du plus proche au plus loin',
+      () {
+        final near = _market();
+        final far = StreetMarket.fromRecord({
+          ..._record(),
+          'id_marche': 99,
+          'geo_point_2d': {'lon': 2.40, 'lat': 48.87},
+        })!;
+        const onIt = LatLng(48.8550, 2.3700);
+        final found = ParkedMarket.near(onIt, [far, near]);
+        expect(found.single.market.id, '14');
+        expect(found.single.distanceMeters, 0);
+        expect(found.single.isOnFootprint, isTrue);
 
-      const besideIt = LatLng(48.8560, 2.3700);
-      final beside = ParkedMarket.near(besideIt, [near]).single;
-      expect(beside.distanceMeters, closeTo(55.7, 1));
-      expect(beside.isOnFootprint, isFalse);
+        const besideIt = LatLng(48.8560, 2.3700);
+        final beside = ParkedMarket.near(besideIt, [near]).single;
+        expect(beside.distanceMeters, closeTo(55.7, 1));
+        expect(beside.isOnFootprint, isFalse);
 
-      expect(ParkedMarket.near(const LatLng(48.8600, 2.3700), [near]), isEmpty);
-      expect(ParkedMarket.near(onIt, [near, near, near, near]), hasLength(3));
-    });
+        expect(
+          ParkedMarket.near(const LatLng(48.8600, 2.3700), [near]),
+          isEmpty,
+        );
+        expect(ParkedMarket.near(onIt, [near, near, near, near]), hasLength(3));
+      },
+    );
 
     test('forme stockée tolérante', () {
       final entry = ParkedMarket(market: _market(), distanceMeters: 41.6);
@@ -264,10 +270,13 @@ void main() {
     final onIt = [ParkedMarket(market: _market(), distanceMeters: 0)];
     final beside = [ParkedMarket(market: _market(), distanceMeters: 56)];
 
-    test('veille du marché : urgent, rappel encore possible à 19 h', () {
+    test('veille du marché : urgent, rappel encore possible à 19\u00A0h', () {
       final notice = parkedMarketNotice(onIt, _wednesday)!;
       expect(notice.marketName, 'Marché Bastille');
-      expect(notice.title, 'Marché Bastille\u00A0: demain 7 h – 13 h 30');
+      expect(
+        notice.title,
+        'Marché Bastille\u00A0: demain 7\u00A0h – 13\u00A0h\u00A030',
+      );
       expect(notice.detail, contains('sur l’emprise publiée'));
       expect(notice.detail, contains('fiez-vous aux panneaux'));
       expect(notice.urgent, isTrue);
@@ -283,16 +292,19 @@ void main() {
       );
     });
 
-    test('à côté de l’emprise : distance arrondie à 10 m', () {
+    test('à côté de l’emprise : distance arrondie à 10\u00A0m', () {
       final notice = parkedMarketNotice(beside, _wednesday)!;
-      expect(notice.detail, contains('à environ 60 m de votre voiture'));
+      expect(notice.detail, contains('à environ 60\u00A0m de votre voiture'));
     });
 
     test('plusieurs jours avant : informatif, rappel la veille', () {
       // Lundi 9 novembre 2026, 10 h à Paris.
       final monday = DateTime.utc(2026, 11, 9, 9);
       final notice = parkedMarketNotice(onIt, monday)!;
-      expect(notice.title, 'Marché Bastille\u00A0: jeudi 7 h – 13 h 30');
+      expect(
+        notice.title,
+        'Marché Bastille\u00A0: jeudi 7\u00A0h – 13\u00A0h\u00A030',
+      );
       expect(notice.urgent, isFalse);
       expect(
         notice.alertAt!.isAtSameMomentAs(DateTime.utc(2026, 11, 11, 18)),
@@ -300,7 +312,7 @@ void main() {
       );
     });
 
-    test('la veille après 19 h : plus de rappel à proposer', () {
+    test('la veille après 19\u00A0h : plus de rappel à proposer', () {
       // Mercredi 21 h à Paris.
       final evening = DateTime.utc(2026, 11, 11, 20);
       final notice = parkedMarketNotice(onIt, evening)!;
@@ -312,7 +324,10 @@ void main() {
       // Jeudi 12 novembre, 9 h à Paris.
       final during = DateTime.utc(2026, 11, 12, 8);
       final notice = parkedMarketNotice(onIt, during)!;
-      expect(notice.title, 'Marché Bastille\u00A0: en cours jusqu’à 13 h 30');
+      expect(
+        notice.title,
+        'Marché Bastille\u00A0: en cours jusqu’à 13\u00A0h\u00A030',
+      );
       expect(notice.urgent, isTrue);
       expect(notice.alertAt, isNull);
     });
@@ -321,7 +336,10 @@ void main() {
       // Jeudi 12 novembre, 6 h à Paris.
       final dawn = DateTime.utc(2026, 11, 12, 5);
       final notice = parkedMarketNotice(onIt, dawn)!;
-      expect(notice.title, 'Marché Bastille\u00A0: aujourd’hui 7 h – 13 h 30');
+      expect(
+        notice.title,
+        'Marché Bastille\u00A0: aujourd’hui 7\u00A0h – 13\u00A0h\u00A030',
+      );
       expect(notice.alertAt, isNull);
     });
 
@@ -393,7 +411,7 @@ void main() {
         _host(card(timer: withMarket, onMarketAlert: asked.add)),
       );
       expect(
-        find.text('Marché Bastille\u00A0: demain 7 h – 13 h 30'),
+        find.text('Marché Bastille\u00A0: demain 7\u00A0h – 13\u00A0h\u00A030'),
         findsOneWidget,
       );
       expect(find.textContaining('fiez-vous aux panneaux'), findsOneWidget);
@@ -416,7 +434,10 @@ void main() {
           ),
         ),
       );
-      expect(find.text('Rappel prévu aujourd’hui à 19 h.'), findsOneWidget);
+      expect(
+        find.text('Rappel prévu aujourd’hui à 19\u00A0h.'),
+        findsOneWidget,
+      );
       expect(find.text('Me prévenir la veille'), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
     });
@@ -473,7 +494,7 @@ void main() {
       final granted = await scheduler.scheduleMarketAlert(
         at: at,
         title: 'Marché demain près de votre voiture',
-        body: 'Marché Bastille dès 7 h.',
+        body: 'Marché Bastille dès 7\u00A0h.',
       );
       expect(granted, isTrue);
       final arguments = calls.single.arguments as Map;

@@ -81,13 +81,13 @@ class TicketStatus {
     if (change == null) {
       return TicketStatus(
         endsAt: endsAt,
-        title: 'Jusqu’à ${_whole(formatHour(endsAt.toLocal()))}',
+        title: 'Jusqu’à ${formatHour(endsAt.toLocal())}',
         over: 'Ticket terminé',
         note: note,
       );
     }
     final state = change.isBan ? 'Interdit' : 'Payant';
-    final hour = _whole(formatHour(change.localTime));
+    final hour = formatHour(change.localTime);
     return TicketStatus(
       endsAt: endsAt,
       title: '$state dès $hour',
@@ -95,9 +95,6 @@ class TicketStatus {
       note: note,
     );
   }
-
-  /// « 14 h 23 », d'un seul tenant : jamais « 14 » puis « h 23 ».
-  static String _whole(String hour) => hour.replaceAll(' ', '\u00a0');
 
   final DateTime endsAt;
 

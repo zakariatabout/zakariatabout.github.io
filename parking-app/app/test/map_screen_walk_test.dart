@@ -146,9 +146,9 @@ void main() {
     expect(phone.followed.last, isTrue, reason: 'à chaque pas');
 
     await compass.face(tester, 0);
-    expect(find.text('300 m'), findsOneWidget);
+    expect(find.text('300\u00A0m'), findsOneWidget);
     expect(find.text('Tout droit'), findsOneWidget);
-    expect(find.text('Dans 200 m\u00A0: Rue de Rivoli'), findsOneWidget);
+    expect(find.text('Dans 200\u00A0m\u00A0: Rue de Rivoli'), findsOneWidget);
     await compass.face(tester, 90);
     await compass.face(tester, 90);
     await compass.face(tester, 90);
@@ -229,7 +229,7 @@ void main() {
     await start(tester);
     expect(find.byType(ParkWalkPanel), findsNothing);
     expect(asked, isEmpty);
-    expect(find.text('Voiture à 12,0 km au nord.'), findsOneWidget);
+    expect(find.text('Voiture à 12,0\u00A0km au nord.'), findsOneWidget);
     expect(find.text('En transports'), findsOneWidget);
     final car = placeOf(tester, _car);
     expect(car.dx, closeTo(195, 40));
@@ -271,7 +271,7 @@ void main() {
     await start(tester);
     expect(find.byType(ParkWalkPanel), findsNothing);
     expect(asked, isEmpty);
-    expect(find.text('Voiture à 12,0 km au nord.'), findsOneWidget);
+    expect(find.text('Voiture à 12,0\u00A0km au nord.'), findsOneWidget);
     await close(tester);
   });
 

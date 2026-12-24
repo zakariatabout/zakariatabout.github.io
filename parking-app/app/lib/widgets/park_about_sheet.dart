@@ -107,7 +107,7 @@ class ParkAboutSheet extends StatelessWidget {
         'large autour de votre destination, pas le point exact. Partager '
         'votre stationnement est facultatif et n’est proposé que si ce '
         'service répond\u00A0: l’app envoie alors une zone arrondie '
-        'd’environ 70 à 110 m et un identifiant aléatoire propre à cette '
+        'd’environ 70 à 110\u00A0m et un identifiant aléatoire propre à cette '
         'installation, jamais votre position exacte.',
   ];
 

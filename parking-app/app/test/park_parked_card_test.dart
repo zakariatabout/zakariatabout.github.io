@@ -31,9 +31,9 @@ void main() {
   final friday = DateTime(2026, 11, 13, 15, 5);
 
   test('formatStay', () {
-    expect(formatStay(const Duration(minutes: 30)), '30 min');
-    expect(formatStay(const Duration(hours: 1)), '1 h');
-    expect(formatStay(const Duration(minutes: 90)), '1 h 30');
+    expect(formatStay(const Duration(minutes: 30)), '30\u00A0min');
+    expect(formatStay(const Duration(hours: 1)), '1\u00A0h');
+    expect(formatStay(const Duration(minutes: 90)), '1\u00A0h\u00A030');
   });
 
   testWidgets('fiche complète : durée, distance, tarif, actions', (
@@ -46,7 +46,7 @@ void main() {
           parkedAt: friday.subtract(const Duration(minutes: 72)),
           timer: ParkingTimer.empty,
           tariff: _zone1,
-          distanceLabel: 'à 350 m au nord-est',
+          distanceLabel: 'à 350\u00A0m au nord-est',
           clock: () => friday,
           onRelease: () => taps.add('release'),
           onWalkToCar: () => taps.add('walk'),
@@ -59,10 +59,15 @@ void main() {
 
     expect(find.text('Stationnement enregistré'), findsOneWidget);
     expect(
-      find.text('Garé il y a 1 h 12 · voiture à 350 m au nord-est'),
+      find.text(
+        'Garé il y a 1\u00A0h\u00A012 · voiture à 350\u00A0m au nord-est',
+      ),
       findsOneWidget,
     );
-    expect(find.text('Payant jusqu’à 20 h · 6 €/h (zone 1)'), findsOneWidget);
+    expect(
+      find.text('Payant jusqu’à 20\u00A0h · 6\u00A0€/h (zone 1)'),
+      findsOneWidget,
+    );
 
     await tester.tap(find.text('Fin du ticket'));
     await tester.tap(find.text('Ajouter un repère'));
@@ -96,7 +101,9 @@ void main() {
             onSetTimer: () {},
             onEditNote: () {},
             onPay: isParis ? () {} : null,
-            destinationLabel: hasDestination ? 'Destination à 350 m' : null,
+            destinationLabel: hasDestination
+                ? 'Destination à 350\u00A0m'
+                : null,
             onWalkToDestination: hasDestination ? () {} : null,
           ),
         ),
@@ -114,20 +121,20 @@ void main() {
     final ticket = ParkingTimer(endsAt: friday.add(const Duration(hours: 1)));
     expect(
       await mainAction(minutesAgo: 1, timer: ticket),
-      'Destination à 350 m',
+      'Destination à 350\u00A0m',
     );
     expect(
       await mainAction(minutesAgo: 1, hasDisabledPermit: true),
-      'Destination à 350 m',
+      'Destination à 350\u00A0m',
     );
     expect(
       await mainAction(minutesAgo: 1, now: DateTime(2026, 11, 15, 11)),
-      'Destination à 350 m',
+      'Destination à 350\u00A0m',
       reason: 'le dimanche, rien à payer',
     );
     expect(
       await mainAction(minutesAgo: 1, isParis: false),
-      'Destination à 350 m',
+      'Destination à 350\u00A0m',
     );
     // On revient : retrouver la voiture, puis repartir.
     expect(await mainAction(minutesAgo: 90), 'Retrouver ma voiture');
@@ -173,7 +180,7 @@ void main() {
             onSetTimer: () {},
             onEditNote: () {},
             onPay: () {},
-            destinationLabel: 'Destination à 350 m',
+            destinationLabel: 'Destination à 350\u00A0m',
             onWalkToDestination: () {},
           ),
         ),
@@ -210,7 +217,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.textContaining('20 h'), findsNothing);
+    expect(find.textContaining('20\u00A0h'), findsNothing);
     expect(find.textContaining('€'), findsNothing);
     expect(find.textContaining('zone 1'), findsNothing);
 
@@ -235,7 +242,7 @@ void main() {
         ),
       ),
     );
-    expect(find.text('Gratuit jusqu’à demain 9 h'), findsOneWidget);
+    expect(find.text('Gratuit jusqu’à demain 9\u00A0h'), findsOneWidget);
     expect(find.text('Garé il y a 2 jours'), findsOneWidget);
     expect(find.textContaining('€/h'), findsNothing);
   });
@@ -270,7 +277,7 @@ void main() {
     );
 
     await show();
-    expect(find.text('Gratuit jusqu’à demain 9 h'), findsOneWidget);
+    expect(find.text('Gratuit jusqu’à demain 9\u00A0h'), findsOneWidget);
     // Ni ticket à prendre, ni rien à payer.
     expect(find.text('Fin du ticket'), findsNothing);
     expect(find.text('Payer'), findsNothing);
@@ -280,15 +287,15 @@ void main() {
     final alert = ParkingTimer(endsAt: paidFrom);
     await show(timer: alert);
     expect(find.text('Me prévenir'), findsNothing);
-    expect(find.text('Rappel demain 8 h 50'), findsOneWidget);
+    expect(find.text('Rappel demain 8\u00A0h\u00A050'), findsOneWidget);
     await show(timer: alert, reminderSupported: false);
-    expect(find.text('Payant dès demain 9 h'), findsOneWidget);
-    expect(find.text('dans 11 h'), findsOneWidget);
+    expect(find.text('Payant dès demain 9\u00A0h'), findsOneWidget);
+    expect(find.text('dans 11\u00A0h'), findsOneWidget);
     await show(timer: alert, now: DateTime.utc(2026, 11, 14, 7, 55));
-    expect(find.text('Payant dès 9 h'), findsOneWidget);
-    expect(find.text('dans 5 min'), findsOneWidget);
+    expect(find.text('Payant dès 9\u00A0h'), findsOneWidget);
+    expect(find.text('dans 5\u00A0min'), findsOneWidget);
     await show(timer: alert, now: DateTime.utc(2026, 11, 14, 8, 20));
-    expect(find.text('Payant depuis 9 h'), findsOneWidget);
+    expect(find.text('Payant depuis 9\u00A0h'), findsOneWidget);
     expect(find.text('Payer'), findsOneWidget);
 
     // Ailleurs, les heures du panneau ne sont pas connues.
@@ -336,7 +343,7 @@ void main() {
     await show();
     expect(
       find.text(
-        'Payant jusqu’à 16 h. Ensuite, stationnement interdit. 2 h au plus.',
+        'Payant jusqu’à 16\u00A0h. Ensuite, stationnement interdit. 2\u00A0h au plus.',
       ),
       findsOneWidget,
     );
@@ -348,14 +355,14 @@ void main() {
     expect(asked, [ban]);
 
     await show(endsAt: ban);
-    expect(find.text('Rappel à 15 h 30'), findsOneWidget);
+    expect(find.text('Rappel à 15\u00A0h\u00A030'), findsOneWidget);
     await show(endsAt: ban, now: DateTime.utc(2026, 11, 13, 14, 45));
-    expect(find.text('Interdit dès 16 h'), findsOneWidget);
-    expect(find.text('dans 15 min'), findsOneWidget);
+    expect(find.text('Interdit dès 16\u00A0h'), findsOneWidget);
+    expect(find.text('dans 15\u00A0min'), findsOneWidget);
     await show(endsAt: ban, now: DateTime.utc(2026, 11, 13, 15, 10));
-    expect(find.text('Interdit depuis 16 h'), findsOneWidget);
+    expect(find.text('Interdit depuis 16\u00A0h'), findsOneWidget);
     expect(
-      find.textContaining('Stationnement interdit jusqu’à 18 h'),
+      find.textContaining('Stationnement interdit jusqu’à 18\u00A0h'),
       findsOneWidget,
     );
   });
@@ -373,7 +380,7 @@ void main() {
         ),
       ),
     );
-    expect(find.textContaining('3 €/h'), findsOneWidget);
+    expect(find.textContaining('3\u00A0€/h'), findsOneWidget);
     expect(find.text('Garé à l’instant'), findsOneWidget);
   });
 
@@ -423,8 +430,8 @@ void main() {
         note: 'Niveau -2, place 214',
       ),
     );
-    expect(find.text('Ticket jusqu’à 15 h 53'), findsOneWidget);
-    expect(find.text('encore 48 min'), findsOneWidget);
+    expect(find.text('Ticket jusqu’à 15\u00A0h\u00A053'), findsOneWidget);
+    expect(find.text('encore 48\u00A0min'), findsOneWidget);
     expect(find.text('Niveau -2, place 214'), findsOneWidget);
     expect(find.text('Modifier'), findsOneWidget);
     expect(find.byTooltip('Modifier le repère'), findsOneWidget);
@@ -433,7 +440,7 @@ void main() {
     await pump(
       ParkingTimer(endsAt: friday.subtract(const Duration(minutes: 7))),
     );
-    expect(find.text('Ticket dépassé de 7 min'), findsOneWidget);
+    expect(find.text('Ticket dépassé de 7\u00A0min'), findsOneWidget);
 
     // Plateforme sans notification : l'écran le dit.
     await pump(
@@ -457,11 +464,11 @@ void main() {
         ),
       ),
     );
-    expect(find.text('Garé il y a 5 min'), findsOneWidget);
+    expect(find.text('Garé il y a 5\u00A0min'), findsOneWidget);
 
     now = friday.add(const Duration(minutes: 3));
     await tester.pump(const Duration(seconds: 21));
-    expect(find.text('Garé il y a 8 min'), findsOneWidget);
+    expect(find.text('Garé il y a 8\u00A0min'), findsOneWidget);
 
     // Démontée : aucune minuterie ne doit survivre.
     await tester.pumpWidget(const SizedBox.shrink());
@@ -507,14 +514,14 @@ void main() {
 
     expect(find.text('Fin du ticket'), findsOneWidget);
     expect(find.textContaining('10 minutes avant la fin'), findsOneWidget);
-    expect(find.text('2 h'), findsOneWidget);
-    expect(find.text('jusqu’à 17 h 05'), findsOneWidget);
+    expect(find.text('2\u00A0h'), findsOneWidget);
+    expect(find.text('jusqu’à 17\u00A0h\u00A005'), findsOneWidget);
     // Toute heure entamée compte : 1 h 30 et 2 h coûtent le même prix.
-    expect(find.text('12 €'), findsNWidgets(2));
-    expect(find.text('6 €'), findsNWidgets(2)); // 30 min et 1 h
+    expect(find.text('12\u00A0€'), findsNWidgets(2));
+    expect(find.text('6\u00A0€'), findsNWidgets(2)); // 30 min et 1 h
     expect(find.text('Supprimer le rappel'), findsOneWidget);
 
-    await tester.tap(find.text('1 h 30'));
+    await tester.tap(find.text('1\u00A0h\u00A030'));
     await tester.pumpAndSettle();
     expect(choice?.duration, const Duration(minutes: 90));
     expect(choice?.isRemoval, isFalse);

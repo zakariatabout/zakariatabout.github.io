@@ -146,7 +146,8 @@ class GarageRate {
   int get hashCode => Object.hash(duration, price);
 
   @override
-  String toString() => 'GarageRate(${duration.inMinutes} min, $price €)';
+  String toString() =>
+      'GarageRate(${duration.inMinutes}\u00A0min, $price\u00A0€)';
 }
 
 /// Parking hors voirie : parc concédé du jeu `stationnement-en-ouvrage` de la

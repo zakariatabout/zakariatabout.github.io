@@ -310,7 +310,7 @@ void main() {
           expect(
             seen.alongRouteMeters,
             closeTo(along, 30),
-            reason: 'conduite $seed, à $along m',
+            reason: 'conduite $seed, à $along\u00A0m',
           );
         }
       }

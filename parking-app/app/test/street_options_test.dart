@@ -11,7 +11,7 @@ import 'support/world.dart';
 
 const _paid = CurbSpotStatus(
   access: CurbSpotAccess.paid,
-  headline: 'Payant jusqu’à 22 h',
+  headline: 'Payant jusqu’à 22\u00A0h',
 );
 const _free = CurbSpotStatus(access: CurbSpotAccess.free, headline: 'Gratuit');
 

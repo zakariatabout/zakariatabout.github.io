@@ -430,7 +430,7 @@ class ParkInsightSheet extends StatelessWidget {
               case final cost?)
             _row(
               context,
-              '$hours h',
+              '$hours\u00A0h',
               cost == 0 ? 'gratuit' : formatEuros(cost),
             ),
         if (paid &&
@@ -441,7 +441,7 @@ class ParkInsightSheet extends StatelessWidget {
                 ParisStreetParkingRules.maxVisitorDuration)
           _note(
             context,
-            'Le stationnement redevient gratuit à 20 h\u00A0: seules les heures '
+            'Le stationnement redevient gratuit à 20\u00A0h\u00A0: seules les heures '
             'payantes sont comptées.',
           ),
         const Divider(height: ParkRadarSpacing.lg),
@@ -457,7 +457,7 @@ class ParkInsightSheet extends StatelessWidget {
             'Véhicule lourd, 1re heure',
             formatEuros(tariff.hourlyHeavyVehicle.first),
           ),
-        _row(context, 'Durée maximale au même emplacement', '6 h'),
+        _row(context, 'Durée maximale au même emplacement', '6\u00A0h'),
         if (sector != null) _row(context, 'Secteur résidentiel', sector),
         if (meter != null)
           _row(
@@ -467,7 +467,7 @@ class ParkInsightSheet extends StatelessWidget {
           ),
         _note(
           context,
-          'Payant du lundi au samedi de 9 h à 20 h, hors dimanches et jours '
+          'Payant du lundi au samedi de 9\u00A0h à 20\u00A0h, hors dimanches et jours '
           'fériés (Ville de Paris). Tarifs issus du jeu de données «\u00A0zones '
           'tarifaires\u00A0»\u00A0; les horodateurs proviennent d’un relevé de 2024. '
           'Le prix affiché sur place ou dans l’application de paiement fait '

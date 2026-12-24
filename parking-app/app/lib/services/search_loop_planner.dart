@@ -13,10 +13,10 @@ import 'walking.dart';
 /// (invérifiable pour l'utilisateur), il parle en temps de recherche estimé,
 /// la seule unité qu'un conducteur peut confronter à son vécu.
 enum SearchDifficulty {
-  easy('Facile', 'Moins de 5 min'),
-  moderate('Moyen', '5 à 10 min'),
-  hard('Difficile', '10 à 20 min'),
-  veryHard('Très difficile', 'Plus de 20 min');
+  easy('Facile', 'Moins de 5\u00A0min'),
+  moderate('Moyen', '5 à 10\u00A0min'),
+  hard('Difficile', '10 à 20\u00A0min'),
+  veryHard('Très difficile', 'Plus de 20\u00A0min');
 
   const SearchDifficulty(this.label, this.expectedTimeLabel);
 

@@ -88,7 +88,7 @@ void main() {
         final now = turn.stageAt(at);
         if (now != before) {
           // Elle ne change de place qu'une fois effacée.
-          expect(turn.arrowAt(at), lessThan(0.1), reason: 'à $at m');
+          expect(turn.arrowAt(at), lessThan(0.1), reason: 'à $at\u00A0m');
         }
         before = now;
       }

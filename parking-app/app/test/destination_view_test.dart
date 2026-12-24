@@ -74,7 +74,7 @@ void main() {
     expect(view.advice, StreetAdvice.exploring);
     expect(view.lens, PlaceLens.garages);
     expect(view.title, '1 parking à proximité');
-    expect(view.subtitle, 'Dès 200 m · places libres non publiées ici');
+    expect(view.subtitle, 'Dès 200\u00A0m · places libres non publiées ici');
     expect(view.bestGarage!.garage.name, 'Shibuya Flag Parking');
 
     // Le choix de l'utilisateur l'emporte.
@@ -123,7 +123,7 @@ void main() {
         [for (final garage in view.garages) garage.garage.name],
         ['Ouvert à tous', 'Barrière ?'],
       );
-      expect(view.subtitle, startsWith('Dès 120 m'));
+      expect(view.subtitle, startsWith('Dès 120\u00A0m'));
     },
   );
 
@@ -199,14 +199,14 @@ void main() {
     // 15 h UTC : minuit à Tokyo, le parking « de nuit » est fermé.
     final view = _view(map.state, lens: PlaceLens.garages);
     expect(view.title, '1 parking à proximité');
-    expect(view.subtitle, 'Dès 300 m · places libres en direct pour 1');
+    expect(view.subtitle, 'Dès 300\u00A0m · places libres en direct pour 1');
     expect(view.bestGarage!.garage.name, 'Ouvert');
 
     // Arrivée à 3 h : il est ouvert, et le direct ne compte plus.
     map.setArrivalHour(3);
     final night = _view(map.state, lens: PlaceLens.garages);
     expect(night.title, '2 parkings à proximité');
-    expect(night.subtitle, 'Dès 100 m · places libres non publiées ici');
+    expect(night.subtitle, 'Dès 100\u00A0m · places libres non publiées ici');
     expect(night.bestGarage!.garage.name, 'De nuit');
   });
 
@@ -258,7 +258,7 @@ void main() {
     await map.selectDestination(at('Tokyo', tokyo));
     final view = _view(map.state, lens: PlaceLens.charging);
     expect(view.title, '2 bornes libres');
-    expect(view.subtitle, 'Dès 100 m · disponibilité en direct');
+    expect(view.subtitle, 'Dès 100\u00A0m · disponibilité en direct');
     expect(view.stations.first.address, 'Station 100.0');
     // La plus proche est prise : la suivante est proposée.
     expect(view.bestStation!.address, 'Station 300.0');
@@ -277,7 +277,7 @@ void main() {
 
     final unknown = await charging([_station(tokyo)]);
     expect(unknown.title, '1 station de recharge');
-    expect(unknown.subtitle, 'Dès 100 m · disponibilité non publiée ici');
+    expect(unknown.subtitle, 'Dès 100\u00A0m · disponibilité non publiée ici');
     expect(unknown.bestStation, isNotNull);
 
     final busy = await charging([_station(tokyo, live: true, occupied: 3)]);

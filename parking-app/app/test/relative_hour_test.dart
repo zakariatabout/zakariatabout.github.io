@@ -6,26 +6,32 @@ void main() {
   final tuesday = DateTime(2026, 12, 22, 16, 10);
 
   test('à la minute, ou à l’heure ronde', () {
-    expect(formatClock(DateTime(2026, 12, 22, 9, 5)), '9 h 05');
-    expect(formatClock(DateTime(2026, 12, 22, 20)), '20 h 00');
-    expect(formatHour(DateTime(2026, 12, 22, 20)), '20 h');
-    expect(formatHour(DateTime(2026, 12, 22, 20, 30)), '20 h 30');
+    expect(formatClock(DateTime(2026, 12, 22, 9, 5)), '9\u00A0h\u00A005');
+    expect(formatClock(DateTime(2026, 12, 22, 20)), '20\u00A0h\u00A000');
+    expect(formatHour(DateTime(2026, 12, 22, 20)), '20\u00A0h');
+    expect(formatHour(DateTime(2026, 12, 22, 20, 30)), '20\u00A0h\u00A030');
   });
 
   test('l’heure seule le jour même, puis « demain », puis le jour', () {
-    expect(formatRelativeHour(DateTime(2026, 12, 22, 20), tuesday), '20 h');
+    expect(
+      formatRelativeHour(DateTime(2026, 12, 22, 20), tuesday),
+      '20\u00A0h',
+    );
     expect(
       formatRelativeHour(DateTime(2026, 12, 22, 20, 5), tuesday),
-      '20 h 05',
+      '20\u00A0h\u00A005',
     );
     expect(
       formatRelativeHour(DateTime(2026, 12, 23, 9), tuesday),
-      'demain 9 h',
+      'demain 9\u00A0h',
     );
-    expect(formatRelativeHour(DateTime(2026, 12, 28, 9), tuesday), 'lundi 9 h');
+    expect(
+      formatRelativeHour(DateTime(2026, 12, 28, 9), tuesday),
+      'lundi 9\u00A0h',
+    );
   });
 
-  test('ce soir à minuit : « minuit », pas « demain 0 h »', () {
+  test('ce soir à minuit : « minuit », pas « demain 0\u00A0h »', () {
     expect(formatRelativeHour(DateTime(2026, 12, 23), tuesday), 'minuit');
     expect(
       formatRelativeHour(DateTime(2026, 12, 23), tuesday, sameDayPrefix: 'à '),
@@ -33,9 +39,12 @@ void main() {
     );
     expect(
       formatRelativeHour(DateTime(2026, 12, 23, 0, 30), tuesday),
-      'demain 0 h 30',
+      'demain 0\u00A0h\u00A030',
     );
-    expect(formatRelativeHour(DateTime(2026, 12, 24), tuesday), 'jeudi 0 h');
+    expect(
+      formatRelativeHour(DateTime(2026, 12, 24), tuesday),
+      'jeudi 0\u00A0h',
+    );
   });
 
   test('le préfixe du jour même ne sert que ce jour-là', () {
@@ -45,7 +54,7 @@ void main() {
         tuesday,
         sameDayPrefix: 'à ',
       ),
-      'à 18 h',
+      'à 18\u00A0h',
     );
     expect(
       formatRelativeHour(
@@ -53,7 +62,7 @@ void main() {
         tuesday,
         sameDayPrefix: 'à ',
       ),
-      'demain 6 h',
+      'demain 6\u00A0h',
     );
   });
 
@@ -79,7 +88,7 @@ void main() {
     ]) {
       expect(
         formatRelativeHour(atZone(morning, zone), atZone(evening, zone)),
-        'demain 9 h',
+        'demain 9\u00A0h',
         reason: '$zone $evening',
       );
     }

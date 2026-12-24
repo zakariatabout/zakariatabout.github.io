@@ -161,7 +161,7 @@ class ParkWalkPanel extends StatelessWidget {
                               if (minutes != null) ...[
                                 const SizedBox(width: ParkRadarSpacing.xs),
                                 Text(
-                                  '$minutes min',
+                                  '$minutes\u00A0min',
                                   style: const TextStyle(
                                     fontSize: 20,
                                     fontWeight: FontWeight.w700,

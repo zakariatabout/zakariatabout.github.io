@@ -12,7 +12,7 @@ import 'park_motion.dart';
 /// « 140 m · 3 min à pied » : la distance est mesurée à vol d'oiseau, la
 /// durée estimée sur un trajet réel.
 String walkLabel(double meters) =>
-    '${formatWalkDistance(meters)} · ${walkMinutes(meters)} min à pied';
+    '${formatWalkDistance(meters)} · ${walkMinutes(meters)}\u00A0min à pied';
 
 /// Flèche en fin de ligne : partir tout de suite, sans ouvrir la fiche.
 class ParkGoButton extends StatelessWidget {

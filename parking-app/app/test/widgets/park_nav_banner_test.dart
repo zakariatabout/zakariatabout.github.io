@@ -62,7 +62,7 @@ void main() {
               child: ParkNavBanner(
                 step: exit,
                 nextStep: next,
-                distanceLabel: '350 m',
+                distanceLabel: '350\u00A0m',
                 metersToTurn: 350,
                 zoneLabel: 'Étape 2/6 · Rue du Faubourg-Saint-Antoine',
                 isExploring: isExploring,
