@@ -258,7 +258,7 @@ class ParkGarageSheet extends StatelessWidget {
       for (final rate in _usefulRates(garage.rates(moto: moto)))
         (
           grammar.duration(rate.duration.inMinutes),
-          rate.price == 0 ? 'gratuit' : formatEuros(rate.price),
+          rate.price == 0 ? tr('gratuit') : formatEuros(rate.price),
         ),
     ];
     final car = tiers(moto: false);
@@ -294,12 +294,18 @@ class ParkGarageSheet extends StatelessWidget {
     final garage = summary.garage;
     final moto = vehicle == TariffVehicle.motorbike;
     final spaces = [
-      if ((garage.totalSpaces ?? 0) > 0) _spaces(garage.totalSpaces!, null),
-      if ((garage.pmrSpaces ?? 0) > 0) _spaces(garage.pmrSpaces!, 'PMR'),
-      if ((garage.evSpaces ?? 0) > 0)
-        _spaces(garage.evSpaces!, 'avec recharge'),
-      if (moto && (garage.motorbikeSpaces ?? 0) > 0)
-        _spaces(garage.motorbikeSpaces!, 'moto'),
+      if (garage.totalSpaces case final count? when count > 0)
+        trCount(count, '{count} place', '{count} places'),
+      if (garage.pmrSpaces case final count? when count > 0)
+        trCount(count, '{count} place PMR', '{count} places PMR'),
+      if (garage.evSpaces case final count? when count > 0)
+        trCount(
+          count,
+          '{count} place avec recharge',
+          '{count} places avec recharge',
+        ),
+      if (garage.motorbikeSpaces case final count? when moto && count > 0)
+        trCount(count, '{count} place moto', '{count} places moto'),
     ].join(' · ');
     return [
       if (garage.localName case final name?)
@@ -314,8 +320,8 @@ class ParkGarageSheet extends StatelessWidget {
           tr('Hauteur maximale {height}', {'height': formatHeight(height)}),
         ),
       if (spaces.isNotEmpty) (Icons.directions_car_outlined, spaces),
-      if (summary.kindLabel case final kind?)
-        (Icons.layers_outlined, 'Parking $kind'),
+      if (garage.kind case final kind?)
+        (Icons.layers_outlined, GarageDescription(kind: kind).label),
       if (garage.isParkAndRide)
         (Icons.directions_transit_outlined, 'Parking relais'),
       // Ville : les remarques « tarif PMR » intéressent le titulaire d'une
@@ -363,9 +369,6 @@ class ParkGarageSheet extends StatelessWidget {
     Duration(hours: 4),
     Duration(hours: 24),
   ];
-
-  static String _spaces(int count, String? kind) =>
-      [trCount(count, '{count} place', '{count} places'), ?kind].join(' ');
 
   static String _capitalized(String text) =>
       text.isEmpty ? text : text[0].toUpperCase() + text.substring(1);

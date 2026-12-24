@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../design_system/design_system.dart';
+import '../l10n/l10n.dart';
 
 /// Source de données ou service tiers crédité dans « À propos ».
 @immutable
@@ -47,18 +48,18 @@ class ParkAboutSheet extends StatelessWidget {
   /// Ouvre une adresse `https` ; nul : aucun lien n'est cliquable.
   final ValueChanged<String>? onOpenLink;
 
-  static const String summary =
+  static String get summary =>
       'ParkRadar montre où se garer autour de votre destination, partout '
       'dans le monde\u00A0: les rues et leurs règles, les parkings et leurs '
       'prix, les bornes de recharge. Puis il vous y guide.';
 
-  static const String disclaimer =
+  static String get disclaimer =>
       'Ce sont des indications, pas des garanties\u00A0: aucune place n’est '
       'réservée, et une place annoncée libre peut être prise avant votre '
       'arrivée. La signalisation sur place prévaut toujours.';
 
   /// Ce qui part de l'appareil et ce qui y reste.
-  static const List<String> dataFacts = [
+  static List<String> get dataFacts => [
     'Pas de compte à créer, pas de publicité, pas d’outil de mesure '
         'd’audience ni de traceur publicitaire dans l’app.',
     'Votre position n’est lue que quand l’app est à l’écran, et pendant un '
@@ -112,7 +113,7 @@ class ParkAboutSheet extends StatelessWidget {
   ];
 
   /// Une ligne par source, avec la mention qu'elle demande.
-  static const List<ParkAboutSource> sources = [
+  static List<ParkAboutSource> get sources => [
     ParkAboutSource(
       name: 'OpenStreetMap',
       notice:
@@ -143,21 +144,21 @@ class ParkAboutSheet extends StatelessWidget {
       url: 'https://opendata.paris.fr/pages/lalicence/',
     ),
     ParkAboutSource(
-      name: 'Ville de Paris · Zone à trafic limité',
+      name: 'Ville de Paris · ${tr('Zone à trafic limité')}',
       notice:
           'Jeu «\u00A0Zone à Trafic Limité (ZTL)\u00A0». Ville de Paris, '
           'données lues en direct, sous Licence Ouverte (Etalab).',
       url: 'https://opendata.paris.fr/explore/dataset/ztl/',
     ),
     ParkAboutSource(
-      name: 'Ville de Paris · horaires payants',
+      name: 'Ville de Paris · ${tr('horaires payants')}',
       notice:
           'Jours et heures du stationnement payant repris de la page '
           '«\u00A0Payer son stationnement\u00A0» de paris.fr.',
       url: 'https://www.paris.fr/pages/payer-son-stationnement-2129',
     ),
     ParkAboutSource(
-      name: 'Ville de Paris · carte mobilité inclusion',
+      name: 'Ville de Paris · ${tr('carte mobilité inclusion')}',
       notice:
           'Règles de stationnement des titulaires de la carte reprises de la '
           'page «\u00A0Le stationnement pour les personnes en situation de '
@@ -173,14 +174,14 @@ class ParkAboutSheet extends StatelessWidget {
       url: 'https://cartes.gouv.fr/cgu/',
     ),
     ParkAboutSource(
-      name: 'OSRM · serveur FOSSGIS',
+      name: 'OSRM · FOSSGIS',
       notice:
           'Itinéraires calculés par le moteur OSRM sur un serveur de '
           'l’association FOSSGIS, à partir des données OpenStreetMap (ODbL).',
       url: 'https://routing.openstreetmap.de/about.html',
     ),
     ParkAboutSource(
-      name: 'Valhalla · serveur FOSSGIS',
+      name: 'Valhalla · FOSSGIS',
       notice:
           'Limitations de vitesse et tunnels le long du trajet, relevés par '
           'les contributeurs d’OpenStreetMap (ODbL). Au volant, seuls les '
@@ -210,7 +211,7 @@ class ParkAboutSheet extends StatelessWidget {
       url: 'https://photon.komoot.io/',
     ),
     ParkAboutSource(
-      name: 'Apple Plans',
+      name: tr('Apple Plans'),
       notice:
           'Photos des rues, sur iPhone. Ce sont des photos d’archive, à la '
           'date écrite dessous\u00A0: elles montrent l’endroit, pas les places '
@@ -260,14 +261,14 @@ class ParkAboutSheet extends StatelessWidget {
       url: 'https://www.mobidata-bw.de/',
     ),
     ParkAboutSource(
-      name: 'Annuaire des villes',
+      name: tr('Annuaire des villes'),
       notice:
           'Noms et populations des grandes villes tirés de Wikidata (CC0) et '
           'd’OpenStreetMap (ODbL).',
       url: 'https://www.wikidata.org/wiki/Wikidata:Licensing',
     ),
     ParkAboutSource(
-      name: 'Une erreur sur la carte\u00A0?',
+      name: tr('Une erreur sur la carte\u00A0?'),
       notice:
           'OpenStreetMap est une carte collaborative\u00A0: vous pouvez '
           'signaler ou corriger une erreur.',
@@ -275,7 +276,7 @@ class ParkAboutSheet extends StatelessWidget {
     ),
   ];
 
-  static const List<String> limits = [
+  static List<String> get limits => [
     'Les données changent d’une ville à l’autre. Hors de Paris et de Los '
         'Angeles, les règles des rues viennent de contributeurs bénévoles et '
         'manquent dans beaucoup de quartiers\u00A0: l’app le dit alors, et '
@@ -296,7 +297,7 @@ class ParkAboutSheet extends StatelessWidget {
         'jamais la preuve qu’une place vous attend.',
   ];
 
-  static const String independenceNote =
+  static String get independenceNote =>
       'ParkRadar est une application indépendante\u00A0: ce n’est pas un '
       'service officiel des villes citées, de l’IGN ou d’OpenStreetMap.';
 

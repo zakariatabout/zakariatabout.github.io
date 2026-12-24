@@ -498,7 +498,7 @@ void main() {
       }, hasLength(featuredCities.length));
       for (final city in featuredCities) {
         expect(city.destination.displayName, endsWith(', ${city.name}'));
-        expect(city.strength, isNotEmpty);
+        expect(city.strength.label, isNotEmpty);
       }
     });
   });

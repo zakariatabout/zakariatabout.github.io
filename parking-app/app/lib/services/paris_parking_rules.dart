@@ -1,3 +1,4 @@
+import '../l10n/l10n.dart';
 import 'paris_time.dart';
 
 /// Règles horaires du stationnement payant de surface à Paris (visiteurs).
@@ -30,11 +31,11 @@ abstract final class ParisStreetParkingRules {
       'https://www.paris.fr/pages/le-stationnement-pour-les-personnes-en-situation-de-handicap-7844';
 
   /// Phrase affichée aux titulaires de la carte.
-  static const String disabledPermitNotice =
-      'Avec votre carte mobilité inclusion «\u00A0stationnement\u00A0», le '
-      'stationnement de surface est gratuit. Sur une place payante, prenez '
-      'un Ticket HANDI (gratuit) ou référencez votre véhicule dans '
-      'Handi’Stat.';
+  static String get disabledPermitNotice => tr(
+    'Avec votre carte mobilité inclusion «\u00A0stationnement\u00A0», le '
+    'stationnement de surface est gratuit. Sur une place payante, prenez un '
+    'Ticket HANDI (gratuit) ou référencez votre véhicule dans Handi’Stat.',
+  );
 
   /// Heure murale « naïve » : mêmes champs (année…seconde) que [value], sans
   /// fuseau. Les appelants passent l'heure de Paris (souvent un `TZDateTime`)

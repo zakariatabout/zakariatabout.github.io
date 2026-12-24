@@ -387,9 +387,9 @@ class CurbRules {
       return (
         CurbPermission.reserved,
         switch (rule) {
-          'bus_zone' || 'bus_stop' => 'bus',
-          'taxi' || 'taxi_rank' => 'taxis',
-          _ => 'un usage particulier',
+          'bus_zone' || 'bus_stop' => tr('bus'),
+          'taxi' || 'taxi_rank' => tr('taxis'),
+          _ => tr('un usage particulier'),
         },
       );
     }
@@ -398,15 +398,15 @@ class CurbRules {
       return (
         CurbPermission.reserved,
         switch (who) {
-          'private' when reservedDetail == 'residents' => 'résidents',
+          'private' when reservedDetail == 'residents' => tr('résidents'),
           'residents' ||
           'permit_holder' ||
-          'permit' => 'titulaires d’un permis',
-          'customers' => 'clients',
-          'delivery' => 'livraisons',
-          'disabled' => 'titulaires d’une carte de stationnement',
-          'employees' => 'personnel',
-          _ => 'usage privé',
+          'permit' => tr('titulaires d’un permis'),
+          'customers' => tr('clients'),
+          'delivery' => tr('livraisons'),
+          'disabled' => tr('titulaires d’une carte de stationnement'),
+          'employees' => tr('personnel'),
+          _ => tr('usage privé'),
         },
       );
     }

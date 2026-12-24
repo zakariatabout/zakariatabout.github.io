@@ -7,6 +7,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../l10n/l10n.dart';
 import '../models/parking_spot.dart';
 import '../models/availability_estimate.dart';
 import '../models/city_insights.dart';
@@ -421,16 +422,18 @@ class ParkingMapState {
 const Object _unset = Object();
 
 class ParkingMapController extends ChangeNotifier {
-  static const officialFallbackNotice =
-      'Les zones sont dérivées de l’inventaire de stationnement de la Ville de Paris.';
-  static const streetsFailedNotice =
-      'Impossible de charger les rues. Réessayez.';
-  static const rulesFailedNotice =
-      'Inventaire des régimes indisponible\u00A0: guidage désactivé.';
+  static String get officialFallbackNotice => tr(
+    'Les zones sont dérivées de l’inventaire de stationnement de la Ville de '
+    'Paris.',
+  );
+  static String get streetsFailedNotice =>
+      tr('Impossible de charger les rues. Réessayez.');
+  static String get rulesFailedNotice =>
+      tr('Inventaire des régimes indisponible\u00A0: guidage désactivé.');
 
   /// Messages que la fiche de destination dit déjà, avec quoi faire à la
   /// place : inutile de les répéter en travers de la carte.
-  static const sheetNotices = {
+  static Set<String> get sheetNotices => {
     officialFallbackNotice,
     streetsFailedNotice,
     rulesFailedNotice,

@@ -2242,10 +2242,17 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final zones = loop.orderedSegments;
     if (_tour.index >= zones.length) return null;
     final name = shownName(prettyStreetName(zones[_tour.index].segment.name));
-    return _tour.isSearching
-        ? '${loop.isExploration ? 'Lisez les panneaux' : 'Cherchez ici'}'
-              ' · $name'
-        : 'Étape ${_tour.index + 1}/${zones.length} · $name';
+    if (!_tour.isSearching) {
+      return tr('Étape {step}/{total} · {street}', {
+        'step': _tour.index + 1,
+        'total': zones.length,
+        'street': name,
+      });
+    }
+    final advice = loop.isExploration
+        ? tr('Lisez les panneaux')
+        : tr('Cherchez ici');
+    return '$advice · $name';
   }
 
   /// Montre tous les [points] dans la carte visible.
@@ -4015,7 +4022,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         '${target.longitude.toStringAsFixed(6)}';
     final isApple = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
     _showSnack(
-      '${isToCar ? 'Voiture' : 'Destination'} ${_carLabel(me, target)}.',
+      '${isToCar ? tr('Voiture') : tr('Destination')} '
+      '${_carLabel(me, target)}.',
       actionLabel: 'En transports',
       onAction: () => _openExternalLink(
         isApple
@@ -6532,6 +6540,25 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     );
   }
 
+  static String _countLabel(
+    CurbSpotFilter filter,
+    int count,
+  ) => switch (filter) {
+    CurbSpotFilter.vacant => trCount(count, '{count} libre', '{count} libres'),
+    CurbSpotFilter.paid => trCount(
+      count,
+      '{count} payante',
+      '{count} payantes',
+    ),
+    CurbSpotFilter.free => trCount(
+      count,
+      '{count} gratuite',
+      '{count} gratuites',
+    ),
+    CurbSpotFilter.allowed => tr('{count} à prix inconnu', {'count': count}),
+    _ => tr('{count} PMR', {'count': count}),
+  };
+
   /// Résumé de la carte « Places » : combien d'emplacements, ce qu'ils
   /// coûtent à cette heure, et le rappel que c'est un inventaire.
   Widget _buildSpotsPanel(ParkingMapState state) {
@@ -6539,12 +6566,12 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final at = _arrivalOf(state);
     final places = _spotCounts(state, at);
     final counts = [
-      for (final (filter, one, many) in const [
-        (CurbSpotFilter.vacant, 'libre', 'libres'),
-        (CurbSpotFilter.paid, 'payante', 'payantes'),
-        (CurbSpotFilter.free, 'gratuite', 'gratuites'),
-        (CurbSpotFilter.allowed, 'à prix inconnu', 'à prix inconnu'),
-        (CurbSpotFilter.disabled, 'PMR', 'PMR'),
+      for (final filter in const [
+        CurbSpotFilter.vacant,
+        CurbSpotFilter.paid,
+        CurbSpotFilter.free,
+        CurbSpotFilter.allowed,
+        CurbSpotFilter.disabled,
       ])
         if (places[filter] ?? 0 case final count
             when count > 0 ||
@@ -6553,7 +6580,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                 (state.isParis &&
                     filter != CurbSpotFilter.vacant &&
                     filter != CurbSpotFilter.allowed))
-          '$count ${count > 1 ? many : one}',
+          _countLabel(filter, count),
     ];
     return ParkSheetContent(
       key: const Key('spots-panel'),

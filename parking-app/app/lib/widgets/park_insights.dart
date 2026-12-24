@@ -458,7 +458,7 @@ class ParkInsightSheet extends StatelessWidget {
             _row(
               context,
               grammar.duration(hours * 60),
-              cost == 0 ? 'gratuit' : formatEuros(cost),
+              cost == 0 ? tr('gratuit') : formatEuros(cost),
             ),
         if (paid &&
             ParisStreetParkingRules.paidDurationWithin(

@@ -15,7 +15,7 @@ class ParkOnboardingSheet extends StatelessWidget {
   /// Ouvre « À propos, sources et vos données ».
   final VoidCallback? onAbout;
 
-  static const _points = <({IconData icon, String title, String body})>[
+  static List<({IconData icon, String title, String body})> get _points => [
     (
       icon: Icons.search,
       title: 'Dites où vous allez',

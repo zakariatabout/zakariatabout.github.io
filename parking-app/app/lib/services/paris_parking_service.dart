@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 
 import '../config.dart';
+import '../l10n/l10n.dart';
 import '../models/parking_spot.dart';
 import 'network_client.dart';
 import 'street_names.dart';
@@ -597,16 +598,16 @@ class ParisParkingService {
 
 extension ParkingRegimeInfo on ParkingRegime {
   String get label => switch (this) {
-    ParkingRegime.payant => 'Payant',
-    ParkingRegime.gratuit => 'Gratuit',
-    ParkingRegime.resident => 'Résident',
-    ParkingRegime.moto => 'Deux-roues',
-    ParkingRegime.velo => 'Vélo',
-    ParkingRegime.livraison => 'Livraison',
-    ParkingRegime.handicap => 'GIG-GIC',
-    ParkingRegime.taxi => 'Taxi',
-    ParkingRegime.autocar => 'Autocar',
-    ParkingRegime.interdit => 'Gêne / interdit',
-    ParkingRegime.autre => 'Autre',
+    ParkingRegime.payant => tr('Payant'),
+    ParkingRegime.gratuit => tr('Gratuit'),
+    ParkingRegime.resident => tr('Résident'),
+    ParkingRegime.moto => tr('Deux-roues'),
+    ParkingRegime.velo => tr('Vélo'),
+    ParkingRegime.livraison => tr('Livraison'),
+    ParkingRegime.handicap => tr('GIG-GIC'),
+    ParkingRegime.taxi => tr('Taxi'),
+    ParkingRegime.autocar => tr('Autocar'),
+    ParkingRegime.interdit => tr('Gêne / interdit'),
+    ParkingRegime.autre => tr('Autre'),
   };
 }

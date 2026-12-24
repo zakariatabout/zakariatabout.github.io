@@ -1,27 +1,36 @@
 import 'package:flutter/foundation.dart';
 
+import '../l10n/l10n.dart';
+
 /// Naturel d'une voix, d'après l'appareil : du plus simple au meilleur.
 enum VoiceQuality {
   /// Voix de synthèse d'autrefois, qu'on ne propose qu'à défaut d'autre.
-  robotic('robotique'),
-  basic('voix de base'),
-  natural('naturelle'),
-  premium('très naturelle');
+  robotic,
+  basic,
+  natural,
+  premium;
 
-  const VoiceQuality(this.label);
-
-  final String label;
+  String get label => switch (this) {
+    robotic => tr('robotique'),
+    basic => tr('voix de base'),
+    natural => tr('naturelle'),
+    premium => tr('très naturelle'),
+  };
 }
 
 /// Débit des annonces.
 enum SpeechPace {
-  calm('Posé', native: 0.45, browser: 0.9),
-  normal('Normal', native: 0.5, browser: 1),
-  quick('Rapide', native: 0.56, browser: 1.15);
+  calm(native: 0.45, browser: 0.9),
+  normal(native: 0.5, browser: 1),
+  quick(native: 0.56, browser: 1.15);
 
-  const SpeechPace(this.label, {required this.native, required this.browser});
+  const SpeechPace({required this.native, required this.browser});
 
-  final String label;
+  String get label => switch (this) {
+    calm => tr('Posé'),
+    normal => tr('Normal'),
+    quick => tr('Rapide'),
+  };
 
   /// Le même débit pour iOS et Android (0,5 : la vitesse normale), et pour un
   /// navigateur ou un enregistrement (1 : la vitesse normale).

@@ -211,10 +211,11 @@ class ParkStreetRow extends StatelessWidget {
     final places = option.places;
     final count = places < 1
         ? null
-        : '${option.arePlacesEstimated ? '≈ ' : ''}$places place'
-              '${places > 1 ? 's' : ''}';
+        : trCount(places, '{count} place', '{count} places', {
+            if (option.arePlacesEstimated) 'count': '≈ $places',
+          });
     final primary = vacant != null && vacant > 0
-        ? '$vacant place${vacant > 1 ? 's' : ''} libre${vacant > 1 ? 's' : ''}'
+        ? trCount(vacant, '{count} place libre', '{count} places libres')
         : option.ruleLabel;
     final secondary = [
       if ((vacant ?? 0) > 0) ?status?.headline,
@@ -311,7 +312,8 @@ class ParkGarageRow extends StatelessWidget {
       if (summary.liveAsOf case final asOf?)
         liveAgeLabel(asOf, now)
       else if (summary.kindLabel case final kind?
-          when !garage.name.toLowerCase().contains(kind))
+          when !(garage.description?.saysKind ?? false) &&
+              !garage.name.toLowerCase().contains(kind))
         kind,
       if (summary.isUsable && !garage.isPublic) 'accès à vérifier',
     ].join(' · ');
@@ -327,7 +329,7 @@ class ParkGarageRow extends StatelessWidget {
       secondary: secondary,
       semanticLabel: [
         spokenGarageName(garage),
-        primary.isEmpty ? 'tarif non publié' : primary,
+        primary.isEmpty ? tr('Tarif non publié') : primary,
         secondary,
       ].join(', '),
       onTap: onTap,

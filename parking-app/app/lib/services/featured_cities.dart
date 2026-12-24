@@ -1,6 +1,28 @@
 import 'package:latlong2/latlong.dart';
 
+import '../l10n/l10n.dart';
 import '../models/geocoding_result.dart';
+
+/// Ce que l'app sait le mieux d'une ville.
+enum CityStrength {
+  spots,
+  streets,
+  sensors,
+  liveGarages,
+  streetsAndLiveGarages,
+  garagesAndChargers,
+  garages;
+
+  String get label => switch (this) {
+    spots => tr('place par place'),
+    streets => tr('rue par rue'),
+    sensors => tr('capteurs dans la rue'),
+    liveGarages => tr('parkings en direct'),
+    streetsAndLiveGarages => tr('rues et parkings en direct'),
+    garagesAndChargers => tr('parkings et bornes'),
+    garages => tr('parkings du quartier'),
+  };
+}
 
 /// Une ville proposée à qui découvre l'app, avec ce qu'on y trouve de mieux.
 class FeaturedCity {
@@ -8,8 +30,8 @@ class FeaturedCity {
 
   final String name;
 
-  /// « rue par rue », « places en direct » : vérifié source par source.
-  final String strength;
+  /// Ce que l'app y sait, vérifié source par source.
+  final CityStrength strength;
 
   /// Lieu connu, au cœur d'un quartier bien renseigné.
   final String place;
@@ -23,43 +45,43 @@ class FeaturedCity {
 const featuredCities = [
   FeaturedCity(
     'Paris',
-    'place par place',
+    CityStrength.spots,
     'Place de la Bastille',
     LatLng(48.8532, 2.3692),
   ),
   FeaturedCity(
     'Berlin',
-    'rue par rue',
+    CityStrength.streets,
     'Oranienstraße',
     LatLng(52.5012, 13.4180),
   ),
   FeaturedCity(
     'Los Angeles',
-    'capteurs dans la rue',
+    CityStrength.sensors,
     'Pershing Square',
     LatLng(34.0480, -118.2520),
   ),
   FeaturedCity(
     'Hong Kong',
-    'parkings en direct',
+    CityStrength.liveGarages,
     'Central',
     LatLng(22.2819, 114.1580),
   ),
   FeaturedCity(
     'Nantes',
-    'rues et parkings en direct',
+    CityStrength.streetsAndLiveGarages,
     'Place du Commerce',
     LatLng(47.2133, -1.5583),
   ),
   FeaturedCity(
     'New York',
-    'parkings et bornes',
+    CityStrength.garagesAndChargers,
     'Times Square',
     LatLng(40.7580, -73.9855),
   ),
   FeaturedCity(
     'Tokyo',
-    'parkings du quartier',
+    CityStrength.garages,
     'Shibuya',
     LatLng(35.6595, 139.7005),
   ),

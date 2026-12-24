@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../design_system/design_system.dart';
+import '../l10n/l10n.dart';
 import '../models/geocoding_result.dart';
 import '../models/saved_place.dart';
 import '../services/featured_cities.dart';
@@ -207,7 +208,7 @@ class _ResumeCard extends StatelessWidget {
                             ),
                           ),
                           Text(
-                            'vers $to',
+                            tr('vers {place}', {'place': to}),
                             maxLines: ParkRadarBreakpoints.linesFor(context, 1),
                             overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.bodySmall?.copyWith(
@@ -275,7 +276,7 @@ class _CityRail extends StatelessWidget {
                           ),
                         ),
                         Text(
-                          city.strength,
+                          city.strength.label,
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: scheme.onSurfaceVariant,
                           ),

@@ -290,6 +290,8 @@ void main() {
     expect(chargeLabel('300 JPY/20 min'), '300\u00A0¥ les 20\u00A0min');
     // « $ » ne dirait pas lequel.
     expect(chargeLabel('6 AUD/hour'), '6\u00A0AUD/h');
+    expect(chargeLabel(r'HK$25/hour'), '25\u00A0HK\$/h');
+    expect(chargeLabel(r'US$4/hour'), '4\u00A0\$/h');
     expect(chargeLabel('Tarif au kiosque'), 'Tarif au kiosque');
   });
 

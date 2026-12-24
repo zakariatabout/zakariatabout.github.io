@@ -225,7 +225,7 @@ class _ShortcutChip extends StatelessWidget {
     final subtitle = saved == null ? 'Définir' : saved.shortAddress;
     final semanticLabel = saved == null
         ? (isHome ? 'Définir le domicile' : 'Définir le lieu de travail')
-        : [title, if (subtitle.isNotEmpty) subtitle, 'y aller'].join(', ');
+        : [title, if (subtitle.isNotEmpty) subtitle, tr('y aller')].join(', ');
     // L'appui long mène toujours au choix de l'adresse : il change une
     // pastille définie, et définit l'autre comme le ferait un simple toucher.
     void define() => onDefine(kind);
@@ -355,7 +355,7 @@ class _PlaceRow extends StatelessWidget {
       isFavorite ? 'Favori' : 'Destination récente',
       place.title,
       ?secondary,
-      'y aller',
+      tr('y aller'),
     ].join(', ');
     final go = onGo;
     final remove = onRemove;

@@ -168,6 +168,9 @@ class GarageDescription {
   /// Vrai si la source n'en décrit qu'une entrée.
   final bool isEntrance;
 
+  /// Vrai si [label] dit déjà où sont les places.
+  bool get saysKind => operator == null && street == null && kind != null;
+
   /// « Parking Times · Cat Street », « Parking souterrain ».
   String get label {
     if (operator != null || street != null) {

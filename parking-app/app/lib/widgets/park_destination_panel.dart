@@ -601,14 +601,15 @@ class _PrimaryButton extends StatelessWidget {
     required this.label,
     required this.isBusy,
     required this.onPressed,
-    this.shortLabel = 'Y aller',
+    this.shortLabel,
   });
 
   final IconData icon;
   final String label;
 
-  /// Affiché en grands caractères, où [label] serait coupé.
-  final String shortLabel;
+  /// Affiché en grands caractères, où [label] serait coupé ; « Y aller » si
+  /// rien n'est précisé.
+  final String? shortLabel;
   final bool isBusy;
   final VoidCallback? onPressed;
 
@@ -629,7 +630,9 @@ class _PrimaryButton extends StatelessWidget {
       label: FittedBox(
         fit: BoxFit.scaleDown,
         child: Text(
-          ParkRadarBreakpoints.usesLargeText(context) ? shortLabel : label,
+          ParkRadarBreakpoints.usesLargeText(context)
+              ? shortLabel ?? 'Y aller'
+              : label,
           semanticsLabel: label,
           maxLines: 1,
         ),

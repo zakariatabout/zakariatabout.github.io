@@ -22,10 +22,7 @@ class ParkSearchShell extends StatefulWidget {
     this.isLoading = false,
     this.enabled = true,
     this.autofocus = false,
-    this.label = 'Destination',
-    this.hint = 'Où allez-vous\u00A0?',
-    this.loadingLabel = 'Recherche de destinations en cours',
-    this.clearTooltip = 'Effacer la destination',
+    this.hint,
     this.maxWidth = ParkRadarBreakpoints.searchMaxWidth,
     this.suggestionsMaxHeight = 320,
   });
@@ -46,10 +43,9 @@ class ParkSearchShell extends StatefulWidget {
   final bool isLoading;
   final bool enabled;
   final bool autofocus;
-  final String label;
-  final String hint;
-  final String loadingLabel;
-  final String clearTooltip;
+
+  /// « Où allez-vous ? » si rien n'est précisé.
+  final String? hint;
   final double maxWidth;
   final double suggestionsMaxHeight;
 
@@ -139,7 +135,7 @@ class _ParkSearchShellState extends State<ParkSearchShell> {
               child: SizedBox(
                 height: 0,
                 child: Text(
-                  widget.label,
+                  'Destination',
                   maxLines: 1,
                   overflow: TextOverflow.clip,
                 ),
@@ -182,7 +178,7 @@ class _ParkSearchShellState extends State<ParkSearchShell> {
               ),
               child: Semantics(
                 container: true,
-                label: widget.label,
+                label: 'Destination',
                 child: ValueListenableBuilder<TextEditingValue>(
                   valueListenable: widget.controller,
                   builder: (context, value, _) {
@@ -205,7 +201,7 @@ class _ParkSearchShellState extends State<ParkSearchShell> {
                       decoration: InputDecoration(
                         // Hint seul, jamais de labelText : pas de floating
                         // label Material dans la pilule.
-                        hintText: widget.hint,
+                        hintText: widget.hint ?? 'Où allez-vous\u00A0?',
                         hintStyle: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w400,
@@ -234,7 +230,7 @@ class _ParkSearchShellState extends State<ParkSearchShell> {
                         suffixIcon: widget.isLoading
                             ? Semantics(
                                 liveRegion: true,
-                                label: widget.loadingLabel,
+                                label: 'Recherche de destinations en cours',
                                 child: const Padding(
                                   padding: EdgeInsets.all(ParkRadarSpacing.sm),
                                   child: SizedBox.square(
@@ -248,7 +244,7 @@ class _ParkSearchShellState extends State<ParkSearchShell> {
                             : value.text.isNotEmpty
                             ? IconButton(
                                 onPressed: widget.enabled ? _clear : null,
-                                tooltip: widget.clearTooltip,
+                                tooltip: 'Effacer la destination',
                                 iconSize: 20,
                                 color: hintColor,
                                 icon: const Icon(Icons.close),

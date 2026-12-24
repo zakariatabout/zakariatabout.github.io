@@ -104,7 +104,7 @@ class ParkSpotBadge extends StatelessWidget {
   ({IconData? icon, String? text}) get _symbol => switch (vacantPlaces) {
     final vacant? => (
       icon: null,
-      text: '$vacant libre${vacant > 1 ? 's' : ''}',
+      text: trCount(vacant, '{count} libre', '{count} libres'),
     ),
     null => curbSpotSymbol(kind, access, inEuros: inEuros),
   };
@@ -191,7 +191,7 @@ class ParkSpotFilterBar extends StatelessWidget {
   });
 
   /// Légende par défaut : comment lire une pastille.
-  static const String legend = '€ payant · 0\u00A0€ gratuit · ×N places';
+  static String get legend => '€ payant · 0\u00A0€ gratuit · ×N places';
 
   final List<CurbSpotFilter> filters;
   final CurbSpotFilter selected;
@@ -419,7 +419,9 @@ class ParkSpotSheet extends StatelessWidget {
       if (!isCertain && rules.rawRules.isNotEmpty)
         (
           Icons.description_outlined,
-          'Règle d’origine\u00A0: ${rules.rawRules.join('\u00A0; ')}',
+          tr('Règle d’origine\u00A0: {rules}', {
+            'rules': rules.rawRules.join('\u00A0; '),
+          }),
         ),
     ];
   }
@@ -468,8 +470,7 @@ class ParkSpotSheet extends StatelessWidget {
       [
         // Le statut dit déjà « Payant », « Gratuit »… : ne pas le répéter, ni
         // le contredire le soir, quand une place payante est gratuite.
-        if (_isParis || spot.regime == ParkingRegime.moto)
-          kind.label.replaceFirst('Payant · ', ''),
+        if (_isParis || spot.regime == ParkingRegime.moto) kind.audience,
         ?_places,
         ?curbSpotLayoutLabel(spot),
       ].join(' · '),

@@ -869,7 +869,7 @@ class ParkTimerSheet extends StatelessWidget {
                         vehicle: vehicle,
                       )) {
                   null => null,
-                  0 => const Text('gratuit'),
+                  0 => Text(tr('gratuit')),
                   final double cost => Text(
                     formatEuros(cost),
                     style: theme.textTheme.titleMedium,

@@ -100,6 +100,13 @@ extension CurbSpotKindLabel on CurbSpotKind {
     CurbSpotKind.allowed => 'Stationnement autorisé',
     CurbSpotKind.forbidden => 'Stationnement interdit',
   };
+
+  /// [label] sans « Payant », quand le statut le dit déjà.
+  String get audience => switch (this) {
+    CurbSpotKind.paidMixed => 'visiteurs et résidents',
+    CurbSpotKind.paidVisitors => 'visiteurs (voie rotative)',
+    _ => label,
+  };
 }
 
 String _fold(String? value) => (value ?? '')
@@ -579,23 +586,31 @@ CurbSpotStatus _ruledStatus(
 
 /// Filtres de la carte « Places ».
 enum CurbSpotFilter {
-  all('Toutes'),
+  all,
 
   /// Places qu'un capteur dit libres en ce moment.
-  vacant('Libres'),
-  free('Gratuites'),
-  paid('Payantes'),
+  vacant,
+  free,
+  paid,
 
   /// Stationnement permis, prix non précisé par la source.
-  allowed('Prix inconnu'),
-  disabled('PMR'),
-  delivery('Livraison'),
-  charging('Recharge'),
-  motorbike('Motos');
+  allowed,
+  disabled,
+  delivery,
+  charging,
+  motorbike;
 
-  const CurbSpotFilter(this.label);
-
-  final String label;
+  String get label => switch (this) {
+    all => tr('Toutes'),
+    vacant => tr('Libres'),
+    free => tr('Gratuites'),
+    paid => tr('Payantes'),
+    allowed => tr('Prix inconnu'),
+    disabled => tr('PMR'),
+    delivery => tr('Livraison'),
+    charging => tr('Recharge'),
+    motorbike => tr('Motos'),
+  };
 }
 
 /// Filtres proposés pour un véhicule : « Motos » n'a de sens qu'en
@@ -699,8 +714,8 @@ int curbSpotPlaces(Iterable<ParkingSpot> spots) =>
 /// « en créneau », « en épi », « en bataille » ; null si non publié.
 String? curbSpotLayoutLabel(ParkingSpot spot) {
   final layout = _fold(spot.layout);
-  if (layout.contains('longitudinal')) return 'en créneau';
-  if (layout.contains('epi')) return 'en épi';
-  if (layout.contains('bataille')) return 'en bataille';
+  if (layout.contains('longitudinal')) return tr('en créneau');
+  if (layout.contains('epi')) return tr('en épi');
+  if (layout.contains('bataille')) return tr('en bataille');
   return null;
 }

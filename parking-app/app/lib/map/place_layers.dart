@@ -356,8 +356,10 @@ List<Marker> spotMarkers(
           child: Semantics(
             button: true,
             label: [
-              if (places != null) '$places place${places > 1 ? 's' : ''}',
-              if (vacant != null) '$vacant libre${vacant > 1 ? 's' : ''}',
+              if (places != null)
+                trCount(places, '{count} place', '{count} places'),
+              if (vacant != null)
+                trCount(vacant, '{count} libre', '{count} libres'),
               kind.label,
               status.headline,
             ].join(', '),

@@ -18,9 +18,13 @@ abstract class Grammar {
   String decimal(double value, int digits) =>
       value.toStringAsFixed(digits).replaceAll('.', decimalPoint);
 
+  /// Vrai si la monnaie s'écrit devant le montant : « €4 ».
+  bool get writesSymbolFirst => false;
+
   /// « 6 € », « 4,40 € » : sans décimales inutiles.
-  String money(double amount, [String symbol = '€']) =>
-      '${_amount(amount)}\u00A0$symbol';
+  String money(double amount, [String symbol = '€']) => writesSymbolFirst
+      ? '$symbol${_amount(amount)}'
+      : '${_amount(amount)}\u00A0$symbol';
 
   String _amount(double amount) {
     final rounded = (amount * 100).round() / 100;
@@ -271,10 +275,8 @@ class EnglishGrammar extends Grammar {
   @override
   String get decimalPoint => '.';
 
-  /// « €4.40 », « $2 ».
   @override
-  String money(double amount, [String symbol = '€']) =>
-      '$symbol${_amount(amount)}';
+  bool get writesSymbolFirst => true;
   @override
   String get and => 'and';
   @override

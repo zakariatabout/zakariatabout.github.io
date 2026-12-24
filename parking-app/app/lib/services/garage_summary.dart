@@ -126,10 +126,10 @@ class GarageSummary {
 
   /// Où sont les places : « souterrain », « à étages »…
   String? get kindLabel => switch (garage.kind) {
-    GarageKind.underground => 'souterrain',
-    GarageKind.multiStorey => 'à étages',
-    GarageKind.surface => 'en surface',
-    GarageKind.rooftop => 'sur un toit',
+    GarageKind.underground => tr('souterrain'),
+    GarageKind.multiStorey => tr('à étages'),
+    GarageKind.surface => tr('en surface'),
+    GarageKind.rooftop => tr('sur un toit'),
     null => null,
   };
 
