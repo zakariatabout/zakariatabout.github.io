@@ -71,7 +71,10 @@ class ParkAboutSheet extends StatelessWidget {
         'envoyées au service d’itinéraire OSRM, exploité par l’association '
         'FOSSGIS, qui indique enregistrer les requêtes dans ses journaux. '
         'Quand un itinéraire part de votre position, elle y est jointe, '
-        'arrondie elle aussi, avec votre sens de marche si vous roulez.',
+        'arrondie elle aussi, avec votre sens de marche si vous roulez. '
+        'Pendant le guidage, le tracé de la route part vers un autre serveur '
+        'de la même association, Valhalla, qui rend les limitations de '
+        'vitesse et les tunnels.',
     'Votre recherche part vers le service d’adresses de l’IGN et, pour le '
         'reste du monde, vers Photon et Postpass, avec votre région arrondie '
         'à une dizaine de kilomètres pour classer les réponses.',
@@ -165,6 +168,14 @@ class ParkAboutSheet extends StatelessWidget {
           'Itinéraires calculés par le moteur OSRM sur un serveur de '
           'l’association FOSSGIS, à partir des données OpenStreetMap (ODbL).',
       url: 'https://routing.openstreetmap.de/about.html',
+    ),
+    ParkAboutSource(
+      name: 'Valhalla · serveur FOSSGIS',
+      notice:
+          'Limitations de vitesse et tunnels le long du trajet, relevés par '
+          'les contributeurs d’OpenStreetMap (ODbL). Au volant, seuls les '
+          'panneaux de la rue font foi.',
+      url: 'https://valhalla.github.io/valhalla/',
     ),
     ParkAboutSource(
       name: 'Postpass · Geofabrik',

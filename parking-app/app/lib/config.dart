@@ -78,6 +78,15 @@ class AppConfig {
     defaultValue: 'https://router.project-osrm.org/route/v1/driving',
   );
 
+  /// Vitesse permise et tunnels le long d'un itinéraire (Valhalla, serveur
+  /// public de l'association FOSSGIS, comme pour OSRM). Une demande par
+  /// itinéraire ; l'exploitant souhaite être prévenu avant une diffusion
+  /// large. Vide : ni limitation ni tunnel lus d'avance.
+  static const String roadRulesUrl = String.fromEnvironment(
+    'ROAD_RULES_URL',
+    defaultValue: 'https://valhalla1.openstreetmap.de/trace_attributes',
+  );
+
   /// Template OSM « standard » (criard, très détaillé). Conservé comme
   /// référence : quand il est actif, l'app applique un filtre de couleur
   /// pour l'adoucir ; les fonds pré-stylés (CARTO, Stadia) n'en ont pas
@@ -221,10 +230,12 @@ class AppConfig {
       : geocodingSearchUrl;
 }
 
+/// Adresse de l'app, sous laquelle elle se présente aux services publics.
+const String kClientId = 'zakariatabout.github.io/parking';
+
 /// En-tête d'identification des appels publics (notamment Overpass).
 const String kUserAgent =
-    'ParkRadar/${AppConfig.appVersion} '
-    '(https://zakariatabout.github.io/parking)';
+    'ParkRadar/${AppConfig.appVersion} (https://$kClientId)';
 
 /// De quoi se présenter aux services publics. Un navigateur s'annonce
 /// lui-même : Safari et Firefox enverraient ce nom comme un en-tête à part,

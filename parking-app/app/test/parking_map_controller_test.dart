@@ -9,6 +9,7 @@ import 'package:parking_app/controllers/parking_map_controller.dart';
 import 'package:parking_app/models/availability_estimate.dart';
 import 'package:parking_app/models/driving_times.dart';
 import 'package:parking_app/models/street_segment.dart';
+import 'package:parking_app/navigation/road_rules.dart';
 import 'package:parking_app/services/community_service.dart';
 import 'package:parking_app/services/geocoding_service.dart';
 import 'package:parking_app/services/routing_service.dart';
@@ -41,6 +42,7 @@ ParkingMapController controller({
   Future<List<ParkingEvent>> Function(LatLng)? events,
   RouteFetcher? route,
   Future<DrivingTimes?> Function(List<LatLng>)? drivingTimes,
+  RoadRulesFetcher? roadRules,
   DateTime Function()? clock,
   Duration communityPollInterval = const Duration(days: 1),
 }) {
@@ -51,6 +53,7 @@ ParkingMapController controller({
     fetchEvents: events ?? (_) async => const <ParkingEvent>[],
     fetchRoute: route ?? (_, {course}) async => null,
     fetchDrivingTimes: drivingTimes,
+    fetchRoadRules: roadRules,
     reportEvent: (_, _) async => true,
     clock: clock,
     searchDebounce: Duration.zero,
@@ -59,6 +62,140 @@ ParkingMapController controller({
 }
 
 void main() {
+  group('règles de la route', () {
+    const start = LatLng(48.8566, 2.3522);
+    const distance = Distance(roundResult: false);
+    late DateTime now;
+    late List<double> asked;
+    late RoadRules? Function(double from) answer;
+    late double length;
+
+    DrivingRoute route() => DrivingRoute(
+      points: [
+        for (var along = 0.0; along <= length; along += 500)
+          distance.offset(start, along, 0),
+      ],
+      durationSeconds: length / 20,
+      distanceMeters: length,
+    );
+
+    ParkingMapController opened() {
+      final map = controller(
+        segments: (_) async => const [],
+        route: (_, {course}) async => route(),
+        roadRules: (_, {from = 0}) async {
+          asked.add(from);
+          return answer(from);
+        },
+        clock: () => now,
+      );
+      addTearDown(map.dispose);
+      return map;
+    }
+
+    Future<void> drive(ParkingMapController map, double along) async {
+      now = now.add(const Duration(seconds: 1));
+      map.updateUserPosition(
+        distance.offset(start, along, 0),
+        accuracyMeters: 5,
+        course: const Course(headingDegrees: 0, speedMetersPerSecond: 20),
+      );
+      await Future<void>.delayed(Duration.zero);
+    }
+
+    setUp(() {
+      now = DateTime(2026, 7, 15, 12);
+      asked = [];
+      length = 10000;
+      answer = (from) => RoadRules([
+        RoadStretch(end: from + 10000, speedLimit: from == 0 ? 50 : 90),
+      ]);
+    });
+
+    test('se lisent une fois, sans retenir le départ', () async {
+      final reply = Completer<void>();
+      final map = controller(
+        segments: (_) async => const [],
+        route: (_, {course}) async => route(),
+        roadRules: (_, {from = 0}) async {
+          asked.add(from);
+          await reply.future;
+          return answer(from);
+        },
+        clock: () => now,
+      );
+      addTearDown(map.dispose);
+
+      await map.startDirectGuidance(start, route().points.last, label: 'P');
+      expect(map.state.phase, ParkingMapPhase.guiding);
+      expect(map.state.roadRules, isNull);
+      await drive(map, 40);
+      await drive(map, 60);
+      reply.complete();
+      await Future<void>.delayed(Duration.zero);
+      expect(map.state.roadRules!.speedLimitAt(100), 50);
+      await drive(map, 80);
+      await drive(map, 9000);
+      expect(asked, [0]);
+    });
+
+    test('la suite d’un long trajet se lit avant d’y arriver', () async {
+      length = 20000;
+      final map = opened();
+      await map.startDirectGuidance(start, route().points.last, label: 'P');
+      await Future<void>.delayed(Duration.zero);
+      for (var along = 0.0; along <= 3500; along += 500) {
+        await drive(map, along);
+      }
+      expect(asked, [0]);
+      await drive(map, 4000);
+      await drive(map, 4500);
+
+      expect(asked, [0, 10000]);
+      expect(map.state.roadRules!.speedLimitAt(9900), 50);
+      expect(map.state.roadRules!.speedLimitAt(10100), 90);
+    });
+
+    test(
+      'un service en panne n’est redemandé qu’une demi-minute après',
+      () async {
+        final map = opened();
+        final working = answer;
+        answer = (_) => null;
+        await map.startDirectGuidance(start, route().points.last, label: 'P');
+        await Future<void>.delayed(Duration.zero);
+        for (var second = 1; second < 29; second++) {
+          await drive(map, second * 20);
+        }
+        expect(asked, [0]);
+        expect(map.state.phase, ParkingMapPhase.guiding);
+
+        answer = working;
+        await drive(map, 600);
+        await drive(map, 620);
+        expect(asked, [0, 0]);
+        expect(map.state.roadRules!.speedLimitAt(700), 50);
+      },
+    );
+
+    test('un autre itinéraire a ses propres règles', () async {
+      final map = opened();
+      await map.startDirectGuidance(start, route().points.last, label: 'P');
+      await Future<void>.delayed(Duration.zero);
+      final first = map.state.roadRules;
+      expect(first, isNotNull);
+
+      await map.startDirectGuidance(start, route().points.last, label: 'Q');
+      expect(map.state.roadRules, isNull);
+      await Future<void>.delayed(Duration.zero);
+      expect(map.state.roadRules, isNot(same(first)));
+      expect(asked, [0, 0]);
+
+      map.stopGuidance();
+      expect(map.state.roadRules, isNull);
+    });
+  });
+
   test('ignore la réponse tardive de l ancienne destination', () async {
     final first = Completer<List<StreetSegment>>();
     final second = Completer<List<StreetSegment>>();

@@ -530,6 +530,9 @@ abstract final class ParkRadarNav {
   static const Color barMuted = Color(0xFF9CB0CC);
   static const Color barControl = Color(0xFF24314B);
 
+  /// Compteur au-dessus de la vitesse permise (blanc dessus 6,5:1).
+  static const Color tooFast = Color(0xFFB91C1C);
+
   /// Action reine « Place trouvée ».
   static const Color found = Color(0xFF22C55E);
   static const Color onFound = Color(0xFF052E16);

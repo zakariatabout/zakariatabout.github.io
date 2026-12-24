@@ -14,6 +14,7 @@ import '../models/course.dart';
 import '../models/driving_times.dart';
 import '../models/street_segment.dart';
 import '../navigation/deviation_detector.dart';
+import '../navigation/road_rules.dart';
 import '../services/community_adjuster.dart';
 import '../services/community_service.dart';
 import '../services/curb_spot_rules.dart';
@@ -60,6 +61,11 @@ typedef SpotFetcher = Future<List<ParkingSpot>> Function(LatLng center);
 typedef EventFetcher = Future<List<ParkingEvent>> Function(LatLng center);
 typedef RouteFetcher =
     Future<DrivingRoute?> Function(List<LatLng> waypoints, {Course? course});
+
+/// Règles de la route le long d'un itinéraire, à partir de tant de mètres de
+/// son départ.
+typedef RoadRulesFetcher =
+    Future<RoadRules?> Function(DrivingRoute route, {double from});
 typedef DrivingTimesFetcher =
     Future<DrivingTimes?> Function(List<LatLng> points);
 typedef EventReporter = Future<bool> Function(String type, LatLng position);
@@ -85,6 +91,7 @@ class ParkingMapState {
     this.loop,
     this.isTourPending = false,
     this.route,
+    this.roadRules,
     this.routeFirstStop = 0,
     this.place,
     this.curbSpots = const [],
@@ -133,6 +140,9 @@ class ParkingMapState {
   /// Vrai tant que [loop] ignore les temps de conduite réels : il va changer.
   final bool isTourPending;
   final DrivingRoute? route;
+
+  /// Vitesse permise et tunnels le long de [route], une fois lus.
+  final RoadRules? roadRules;
 
   /// Rang, dans [loop], de la première rue que [route] dessert : un recalcul
   /// en cours de tour ne repasse pas par les rues déjà faites.
@@ -295,6 +305,7 @@ class ParkingMapState {
     Object? loop = _unset,
     bool? isTourPending,
     Object? route = _unset,
+    RoadRules? roadRules,
     int? routeFirstStop,
     List<ParkingSpot>? curbSpots,
     StreetRulesCoverage? coverage,
@@ -342,6 +353,12 @@ class ParkingMapState {
       eligibility: eligibility ?? this.eligibility,
       loop: loop == _unset ? this.loop : loop as SearchLoop?,
       route: route == _unset ? this.route : route as DrivingRoute?,
+      // Celles d'un autre itinéraire ne tomberaient plus au bon endroit.
+      roadRules:
+          roadRules ??
+          (route == _unset || identical(route, this.route)
+              ? this.roadRules
+              : null),
       routeFirstStop: routeFirstStop ?? this.routeFirstStop,
       place: place,
       curbSpots: curbSpots ?? this.curbSpots,
@@ -403,6 +420,7 @@ class ParkingMapController extends ChangeNotifier {
     required EventFetcher fetchEvents,
     required RouteFetcher fetchRoute,
     DrivingTimesFetcher? fetchDrivingTimes,
+    RoadRulesFetcher? fetchRoadRules,
     required EventReporter reportEvent,
     InsightsFetcher? fetchInsights,
     ProbabilityEngine engine = const ProbabilityEngine(),
@@ -426,6 +444,7 @@ class ParkingMapController extends ChangeNotifier {
        _fetchEvents = fetchEvents,
        _fetchRoute = fetchRoute,
        _fetchDrivingTimes = fetchDrivingTimes,
+       _fetchRoadRules = fetchRoadRules,
        _reportEvent = reportEvent,
        _fetchInsights = fetchInsights,
        _engine = engine,
@@ -442,6 +461,7 @@ class ParkingMapController extends ChangeNotifier {
   final EventFetcher _fetchEvents;
   final RouteFetcher _fetchRoute;
   final DrivingTimesFetcher? _fetchDrivingTimes;
+  final RoadRulesFetcher? _fetchRoadRules;
   final EventReporter _reportEvent;
   final InsightsFetcher? _fetchInsights;
   final ProbabilityEngine _engine;
@@ -1205,6 +1225,7 @@ class ParkingMapController extends ChangeNotifier {
         directTargetLabel: label,
       ),
     );
+    unawaited(_readRoadAhead());
     return true;
   }
 
@@ -1292,6 +1313,7 @@ class ParkingMapController extends ChangeNotifier {
         directTargetLabel: null,
       ),
     );
+    unawaited(_readRoadAhead());
     return true;
   }
 
@@ -1370,6 +1392,7 @@ class ParkingMapController extends ChangeNotifier {
       gap: progress.distanceToRouteMeters + progress.againstRouteMeters,
     );
     if (_state.routing || _lastRouteAt == null) return;
+    unawaited(_readRoadAhead(progress.alongRouteMeters));
     _deviation = _deviations.read(
       progress,
       accuracyMeters: accuracyMeters,
@@ -1477,6 +1500,48 @@ class ParkingMapController extends ChangeNotifier {
         routing: false,
         notice: null,
       ),
+    );
+    unawaited(_readRoadAhead());
+  }
+
+  // ── Règles de la route ──────────────────────────────────────────────────
+
+  /// Longueur de route qu'on veut toujours connaître devant soi : trois
+  /// minutes d'autoroute.
+  static const _roadMargin = 6000.0;
+
+  /// Attente avant de redemander à un service qui n'a pas répondu.
+  static const _roadRetry = Duration(seconds: 30);
+
+  DrivingRoute? _roadAsked;
+  DateTime? _roadRetryAt;
+
+  /// Lit la vitesse permise et les tunnels devant la voiture, à [along] mètres
+  /// du départ. Le guidage ne les attend pas.
+  Future<void> _readRoadAhead([double along = 0]) async {
+    final fetch = _fetchRoadRules;
+    final route = _state.route;
+    if (fetch == null ||
+        route == null ||
+        _state.phase != ParkingMapPhase.guiding) {
+      return;
+    }
+    final known = _state.roadRules?.knownUntil ?? 0;
+    if (known >= math.min(along + _roadMargin, route.distanceMeters * 0.99)) {
+      return;
+    }
+    if (identical(_roadAsked, route) &&
+        (_roadRetryAt == null || _clock().isBefore(_roadRetryAt!))) {
+      return;
+    }
+    _roadAsked = route;
+    _roadRetryAt = null;
+    final rules = (await _capture(() => fetch(route, from: known))).value;
+    if (_disposed || !identical(_state.route, route)) return;
+    _roadRetryAt = _clock().add(rules == null ? _roadRetry : Duration.zero);
+    if (rules == null) return;
+    _emit(
+      _state.copyWith(roadRules: _state.roadRules?.followedBy(rules) ?? rules),
     );
   }
 

@@ -28,6 +28,7 @@ import '../navigation/nav_pose_animator.dart';
 import '../navigation/parking_detector.dart';
 import '../navigation/route_simulator.dart';
 import '../navigation/speed_reader.dart';
+import '../navigation/speed_unit.dart';
 import '../navigation/tour_progress.dart';
 import '../scene3d/city_scene.dart';
 import '../scene3d/city_scene_controller.dart';
@@ -57,6 +58,7 @@ import '../services/probability_calibrator.dart';
 import '../services/probability_engine.dart';
 import '../services/readable_name.dart';
 import '../services/relative_hour.dart';
+import '../services/road_rules_service.dart';
 import '../services/route_progress_tracker.dart';
 import '../services/routing_service.dart';
 import '../services/saved_places_store.dart';
@@ -228,6 +230,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   GeocodingService? _ownedGeocoding;
   OsmAreaService? _ownedOsmArea;
   RoutingService? _ownedRouting;
+  RoadRulesService? _ownedRoadRules;
   CommunityService? _ownedCommunity;
   ParisParkingService? _ownedParisParking;
   LosAngelesMetersService? _ownedLosAngeles;
@@ -437,6 +440,9 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       // rue, les parkings et les bornes viennent de la même réponse.
       final osmArea = _ownedOsmArea = OsmAreaService();
       final routing = _ownedRouting = RoutingService();
+      final roadRules = _ownedRoadRules = AppConfig.roadRulesUrl.isEmpty
+          ? null
+          : RoadRulesService();
       final community = _ownedCommunity = CommunityService();
       final parisParking = _ownedParisParking = ParisParkingService();
       final losAngeles = _ownedLosAngeles = LosAngelesMetersService();
@@ -465,6 +471,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         fetchEvents: (center) => community.recentEventsNearOrThrow(center),
         fetchRoute: routing.route,
         fetchDrivingTimes: routing.drivingTimes,
+        fetchRoadRules: roadRules?.along,
         fetchInsights: (center) => PlaceContext.of(center).isParis
             ? parisData.fetchInsights(center)
             : worldData.fetchInsights(center),
@@ -538,6 +545,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       _ownedGeocoding?.close();
       _ownedOsmArea?.close();
       _ownedRouting?.close();
+      _ownedRoadRules?.close();
       _ownedCommunity?.close();
       _ownedParisParking?.close();
       _ownedLosAngeles?.close();
@@ -2310,6 +2318,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   /// mesure : la carte le sait, ou le nom de la voie le dit.
   bool _isCovered(double meters) {
     final along = _sampleAlong + meters;
+    if (_controller.state.roadRules?.isTunnelAt(along) ?? false) return true;
     final here = _routeProgressTracker.positionAt(along);
     final before = _routeProgressTracker.positionAt(math.max(0, along - 5));
     final after = _routeProgressTracker.positionAt(along + 5);
@@ -2350,6 +2359,35 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   /// Vitesse à afficher, `null` sans signal : la dernière connue serait fausse.
   double? get _shownSpeed =>
       _gps == GpsSignal.good ? _lastSample?.speedMetersPerSecond ?? 0 : null;
+
+  /// Vitesse permise là où est la voiture ; `null` hors de l'itinéraire, ou si
+  /// la carte ne la dit pas.
+  int? get _speedLimit {
+    final snapshot = _guidanceSnapshot;
+    if (snapshot == null || !snapshot.isOnRoute || _controller.isLeavingRoute) {
+      return null;
+    }
+    return _controller.state.roadRules?.speedLimitAt(snapshot.alongRouteMeters);
+  }
+
+  /// Panneaux du pays où l'on roule, cherchés une fois par itinéraire.
+  SpeedSigns get _speedSigns {
+    final route = _controller.state.route;
+    if (route != null && !identical(route, _signedRoute)) {
+      _signedRoute = route;
+      _signs = speedSignsAt(route.points.first);
+    }
+    return _signs;
+  }
+
+  DrivingRoute? _signedRoute;
+  SpeedSigns _signs = (unit: SpeedUnit.kilometers, isPlate: false);
+
+  Widget _buildSpeedometer() => ParkSpeedometer(
+    speedMetersPerSecond: _shownSpeed,
+    speedLimit: _speedLimit,
+    signs: _speedSigns,
+  );
 
   /// Cible de pose pour une nouvelle mesure GPS.
   ///
@@ -3819,16 +3857,19 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     );
   }
 
-  /// Fond de carte, et source des règles ou des places libres montrées.
+  /// Fond de carte, et source des règles ou des places libres montrées. En
+  /// conduite, le fond seul : le compteur prend la place, et la liste
+  /// complète reste à un toucher.
   String _attributionLabel(ParkingMapState state) => [
     _vectorRendererActive || _relief != null && _cover.isShown
         ? AppConfig.vectorTileAttribution
         : AppConfig.mapTileAttribution,
-    ...switch (state.place?.origin) {
-      StreetRulesOrigin.parisData => const ['Ville de Paris'],
-      StreetRulesOrigin.losAngelesMeters => const ['LADOT'],
-      _ => state.insights?.attributions ?? const <String>[],
-    },
+    if (state.phase != ParkingMapPhase.guiding)
+      ...switch (state.place?.origin) {
+        StreetRulesOrigin.parisData => const ['Ville de Paris'],
+        StreetRulesOrigin.losAngelesMeters => const ['LADOT'],
+        _ => state.insights?.attributions ?? const <String>[],
+      },
   ].join(' · ');
 
   // ── Couches de la carte ──────────────────────────────────────────────────
@@ -4491,7 +4532,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
-                        ParkSpeedometer(speedMetersPerSecond: _shownSpeed),
+                        _buildSpeedometer(),
                         const SizedBox(width: ParkRadarSpacing.sm),
                         _guidanceFab(),
                       ],
@@ -5170,7 +5211,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           if (guiding) ...[
-            ParkSpeedometer(speedMetersPerSecond: _shownSpeed),
+            _buildSpeedometer(),
             const SizedBox(width: ParkRadarSpacing.xs),
           ],
           Flexible(

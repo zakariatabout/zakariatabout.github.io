@@ -10,6 +10,7 @@ import 'package:parking_app/models/parking_spot.dart';
 import 'package:parking_app/models/saved_place.dart';
 import 'package:parking_app/models/street_segment.dart';
 import 'package:parking_app/navigation/parking_detector.dart';
+import 'package:parking_app/navigation/road_rules.dart';
 import 'package:parking_app/screens/map_screen.dart';
 import 'package:parking_app/services/app_settings_store.dart';
 import 'package:parking_app/services/geocoding_service.dart';
@@ -238,6 +239,7 @@ DrivingRoute _routeThrough(List<LatLng> waypoints) {
 Future<ParkingMapController> _readyController({
   DrivingRoute Function(List<LatLng>) route = _routeFor,
   RouteFetcher? fetchRoute,
+  RoadRulesFetcher? fetchRoadRules,
   InsightsFetcher? fetchInsights,
   int Function()? onReport,
   bool selectDestination = true,
@@ -273,6 +275,7 @@ Future<ParkingMapController> _readyController({
         ],
     fetchEvents: fetchEvents ?? (_) async => const [],
     fetchRoute: fetchRoute ?? (waypoints, {course}) async => route(waypoints),
+    fetchRoadRules: fetchRoadRules,
     fetchInsights: fetchInsights,
     reportEvent: (_, _) async {
       onReport?.call();
@@ -596,6 +599,159 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.textContaining('GPS'), findsNothing);
     expect(toTurn(), closeTo(200, 5));
+
+    await tester.tap(find.byTooltip('Arrêter le guidage'));
+    await tester.pump();
+    unawaited(location.controller.close());
+    await _dispose(tester, controller);
+  });
+
+  LatLng north(double meters) =>
+      LatLng(_destination.latitude + meters / 111195, _destination.longitude);
+
+  /// Une rue sans nom, tout droit vers le nord.
+  List<RouteStep> straight(double meters) => [
+    RouteStep(
+      instruction: 'Démarrez',
+      maneuver: 'depart',
+      location: north(0),
+      durationSeconds: meters / 15,
+      distanceMeters: meters,
+    ),
+    RouteStep(
+      instruction: 'Vous êtes arrivé',
+      maneuver: 'arrive',
+      location: north(meters),
+      durationSeconds: 0,
+      distanceMeters: 0,
+    ),
+  ];
+
+  testWidgets('la limite de la rue s’affiche, et le compteur rougit', (
+    tester,
+  ) async {
+    final controller = await _readyController(
+      route: (waypoints) => DrivingRoute(
+        points: [north(0), north(400), north(1200)],
+        durationSeconds: 100,
+        distanceMeters: 1200,
+        steps: straight(1200),
+      ),
+      fetchRoadRules: (_, {from = 0}) async => const RoadRules([
+        RoadStretch(end: 200, speedLimit: 30),
+        RoadStretch(end: 270, speedLimit: 50),
+        RoadStretch(end: 1200),
+      ]),
+    );
+    final location = _ScriptedLocation();
+    await _pump(
+      tester,
+      controller: controller,
+      store: _MemoryStore(),
+      location: location,
+    );
+    await tester.tap(find.text('Y aller'));
+    await tester.pump();
+    await tester.pump();
+
+    Future<void> measure(double meters, double speed) async {
+      location.controller.add(
+        LocationSample(
+          position: north(meters),
+          timestamp: DateTime.now(),
+          accuracyMeters: 5,
+          speedMetersPerSecond: speed,
+          headingDegrees: 360,
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    int? shownLimit() => tester
+        .widgetList<SpeedLimitSign>(find.byType(SpeedLimitSign))
+        .lastOrNull
+        ?.limit;
+
+    await measure(20, 8);
+    expect(shownLimit(), 30);
+    expect(
+      find.bySemanticsLabel('Vitesse : 29 kilomètres par heure, limitée à 30'),
+      findsOneWidget,
+    );
+    // 32 km/h : l'imprécision du GPS. 36 : trop vite.
+    await measure(60, 8.9);
+    expect(find.bySemanticsLabel(RegExp('au-dessus')), findsNothing);
+    await measure(100, 10);
+    expect(
+      find.bySemanticsLabel(
+        'Vitesse : 36 kilomètres par heure, au-dessus de la limite, 30',
+      ),
+      findsOneWidget,
+    );
+    // Rouge jusqu'à revenir sous la limite, sans clignoter.
+    await measure(140, 8.9);
+    expect(find.bySemanticsLabel(RegExp('au-dessus')), findsOneWidget);
+    await measure(170, 8.2);
+    expect(find.bySemanticsLabel(RegExp('au-dessus')), findsNothing);
+
+    // La rue suivante, puis une rue dont la carte ne dit rien.
+    await measure(220, 12);
+    expect(shownLimit(), 50);
+    await measure(255, 12);
+    await measure(290, 12);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(find.byType(SpeedLimitSign), findsNothing);
+
+    await tester.tap(find.byTooltip('Arrêter le guidage'));
+    await tester.pump();
+    unawaited(location.controller.close());
+    await _dispose(tester, controller);
+  });
+
+  testWidgets('un tunnel sans nom est connu d’avance', (tester) async {
+    final controller = await _readyController(
+      route: (_) => DrivingRoute(
+        points: [north(0), north(2000)],
+        durationSeconds: 133,
+        distanceMeters: 2000,
+        steps: straight(2000),
+      ),
+      fetchRoadRules: (_, {from = 0}) async => const RoadRules([
+        RoadStretch(end: 100, speedLimit: 50),
+        RoadStretch(end: 1500, speedLimit: 50, isTunnel: true),
+        RoadStretch(end: 2000, speedLimit: 50),
+      ]),
+    );
+    final location = _ScriptedLocation();
+    await _pump(
+      tester,
+      controller: controller,
+      store: _MemoryStore(),
+      location: location,
+    );
+    await tester.tap(find.text('Y aller'));
+    await tester.pump();
+    await tester.pump();
+    for (var meters = 15.0; meters <= 60; meters += 15) {
+      location.controller.add(
+        LocationSample(
+          position: north(meters),
+          timestamp: DateTime.now(),
+          accuracyMeters: 5,
+          speedMetersPerSecond: 15,
+          headingDegrees: 360,
+        ),
+      );
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    await tester.pump(const Duration(seconds: 45));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('Tunnel : position estimée'), findsOneWidget);
+    expect(find.textContaining('Signal GPS perdu'), findsNothing);
 
     await tester.tap(find.byTooltip('Arrêter le guidage'));
     await tester.pump();

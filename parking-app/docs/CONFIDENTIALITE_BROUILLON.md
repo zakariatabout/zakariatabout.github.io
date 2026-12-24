@@ -95,9 +95,9 @@ que le service répond, et cesse après trois échecs.
 | **Donnée** | la position GPS de l'appareil |
 | **Finalité** | vous situer sur la carte, calculer l'itinéraire, vous guider, mémoriser l'endroit où vous êtes garé |
 | **Quand** | l'autorisation vous est demandée quand vous touchez le bouton de localisation, lancez un guidage ou signalez que vous êtes garé, jamais au lancement. Une fois donnée, la position est lue en continu tant que l'app est à l'écran, pour que votre point avance sur la carte, et pendant un guidage, même écran verrouillé, pour que la voix continue de vous guider. Hors guidage, la lecture s'arrête quand l'app quitte l'écran. Écran verrouillé, elle s'arrête d'elle-même dès que vous êtes garé, trois minutes après l'arrivée, ou après un quart d'heure sans bouger. Jamais quand l'app est fermée. |
-| **Ce qui quitte l'appareil** | le **point de départ** de l'itinéraire, et votre position du moment lors d'un recalcul, **arrondis au mètre** et envoyés avec la destination au service d'itinéraire. Si vous roulez, votre **sens de marche** y est joint, pour que l'itinéraire parte devant vous. |
+| **Ce qui quitte l'appareil** | le **point de départ** de l'itinéraire, et votre position du moment lors d'un recalcul, **arrondis au mètre** et envoyés avec la destination au service d'itinéraire. Si vous roulez, votre **sens de marche** y est joint, pour que l'itinéraire parte devant vous. Pendant le guidage, le **tracé de l'itinéraire** part en plus vers le serveur Valhalla, qui rend les limitations de vitesse et les tunnels. |
 | **Ce qui ne quitte pas l'appareil** | le suivi continu de votre position, sur la carte comme pendant le guidage : tout est calculé sur le téléphone, et vos déplacements ne sont pas enregistrés |
-| **Destinataire** | serveur d'itinéraire OSRM (`router.project-osrm.org`), exploité par l'association FOSSGIS. Celle-ci indique que les demandes d'itinéraire sont enregistrées dans les journaux du serveur. `[À COMPLÉTER : pays et durée]` |
+| **Destinataires** | serveur d'itinéraire OSRM (`router.project-osrm.org`) et serveur Valhalla (`valhalla1.openstreetmap.de`), exploités par l'association FOSSGIS. Pour le premier, celle-ci indique que les demandes d'itinéraire sont enregistrées dans les journaux du serveur. `[À COMPLÉTER : pays et durée]` |
 | **Base légale proposée** | exécution du service que vous demandez (article 6.1.b). L'accès à la position passe en outre par l'autorisation de votre téléphone, que vous pouvez retirer à tout moment dans ses réglages. |
 | **Conservation par ParkRadar** | aucune sur un serveur |
 
@@ -194,6 +194,7 @@ services qui répondent aux demandes de l'app :
 | dresel.systems (Christian Dresel, Fürth, Allemagne) | secours de Postpass : rues, règles, parkings et bornes d'OpenStreetMap | coordonnées arrondies de la destination, adresse IP ; ses mentions légales annoncent des journaux gardés 14 jours |
 | Ville de Paris — Paris Data, hébergée par Opendatasoft | règles de stationnement, informations du quartier | coordonnées arrondies de la destination, adresse IP |
 | Villes de Los Angeles, Nantes, Strasbourg, Gand et Hong Kong ; MobiData BW | règles ou places libres en direct, seulement pour une destination chez elles | coordonnées arrondies de la destination, adresse IP |
+| Serveur Valhalla, exploité par FOSSGIS | limitations de vitesse et tunnels le long du trajet, pendant le guidage | tracé de l'itinéraire arrondi au mètre, adresse IP |
 | Serveur d'itinéraire OSRM, exploité par FOSSGIS | calcul de l'itinéraire, temps de conduite entre rues | point de départ arrondi au mètre, sens de marche en roulant, points de passage, destination, adresse IP |
 | OpenFreeMap (Hyperknot Software Kft., Hongrie), via Cloudflare | fond de carte, ville en 3D | portions de carte affichées, adresse IP |
 | Fondation OpenStreetMap | fond de carte de secours | portions de carte affichées, adresse IP |

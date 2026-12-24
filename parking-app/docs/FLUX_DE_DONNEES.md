@@ -51,6 +51,20 @@ Aucun nouvel hôte. Ce qui change [V] :
   `lib/controllers/parking_map_controller.dart`). Elle porte ce que portait déjà
   un recalcul : position au mètre, sens de marche, destination. Les demandes
   s'espacent de 4 s à 2 min.
+- **Limitations de vitesse et tunnels** (`RoadRulesService`,
+  `lib/services/road_rules_service.dart`) : destinataire nouveau,
+  `valhalla1.openstreetmap.de` (moteur Valhalla, association FOSSGIS). Pendant
+  le guidage seulement, une demande par itinéraire, puis une tous les 150 km :
+  le **tracé de la route** en part, à 5 décimales, donc le point de départ et
+  la destination, déjà connus du serveur OSRM de la même association. En-têtes :
+  `User-Agent` (hors web) et `X-Client-Id`, l'adresse publique de l'app. La
+  réponse reste en mémoire et disparaît avec l'itinéraire. Sans réponse, pas de
+  panneau ; on redemande après 30 s. Rien d'autre n'en dépend.
+  Conditions lues le 24/12/2026 : usage raisonnable, une demande par seconde ;
+  l'exploitant demande aux applications publiées l'en-tête `X-Client-Id` et un
+  mot dans les « GitHub Discussions » du projet (**pas encore envoyé**)
+  (`https://valhalla.github.io/valhalla/`). La page des conditions de FOSSGIS
+  n'a pas pu être lue (accès refusé aux robots).
 - **Autorisations** : iOS, modes d'arrière-plan `location` et `audio`
   (`ios/Runner/Info.plist`) ; Android, `FOREGROUND_SERVICE`,
   `FOREGROUND_SERVICE_LOCATION` et `WAKE_LOCK`.
@@ -222,6 +236,7 @@ seulement leur lecture sur une réponse réelle enregistrée.
 | 3 | Paris Data — `opendata.paris.fr` | coordonnées de la destination, rayons 250 à 1 200 m | au choix d'une destination à Paris | 4 décimales, environ 11 m |
 | 3 bis | Villes en direct — `data.lacity.org`, `data.nantesmetropole.fr`, `data.strasbourg.eu`, `data.stad.gent`, `api.data.gov.hk`, `api.mobidata-bw.de` | coordonnées de la destination, rayons 450 à 1 500 m | au choix d'une destination dans leur zone, puis toutes les 2 min tant que l'état est affiché (30 fois au plus) | 4 décimales, environ 11 m |
 | 4 | OSRM — `router.project-osrm.org` | point de départ, points de passage, destination, sens de marche en roulant ; pour les temps de conduite, destination et rues seulement | au choix d'une destination (temps entre rues), aperçu, départ du guidage, recalcul | 5 décimales, environ 1 m ; sens de marche au degré |
+| 4 bis | Valhalla — `valhalla1.openstreetmap.de` | tracé de l'itinéraire suivi | au départ du guidage et à chaque nouvel itinéraire, puis tous les 150 km | 5 décimales, environ 1 m |
 | 5 | OpenFreeMap — `tiles.openfreemap.org` | numéros des tuiles affichées | ville en 3D (partout) et fond de carte (iOS, Android) | tuile d'environ 1,6 km au plus fin |
 | 6 | OpenStreetMap — `tile.openstreetmap.org` | numéros des tuiles affichées | carte de repli (web, démarrage, panne) | tuile d'environ 50 m au plus fin |
 | 7 | Supabase — `xkhsvwqzuzmrvdrghshv.supabase.co` (lecture) | rectangle autour de la destination | au choix d'une destination **à Paris**, puis toutes les 20 s tant que le service répond | rectangle calé sur une grille de 0,001° ; voir § 2.8 |
