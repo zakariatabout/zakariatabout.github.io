@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart' show FlutterMap;
+import 'package:flutter_map/flutter_map.dart' show FlutterMap, TileLayer;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:parking_app/controllers/parking_map_controller.dart';
@@ -175,6 +175,7 @@ class _World {
     Size size = _phone,
     bool hasDestination = true,
     AppSettings settings = const AppSettings(onboardingSeen: true),
+    bool settles = true,
   }) async {
     tester.view
       ..physicalSize = size
@@ -199,7 +200,7 @@ class _World {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    if (settles) await tester.pumpAndSettle();
   }
 
   Future<void> close(WidgetTester tester) async {
@@ -290,6 +291,56 @@ void main() {
     places.complete();
     await tester.pumpAndSettle();
     await world.close(tester);
+  });
+
+  group('en attendant la ville', () {
+    final flatTiles = find.byType(TileLayer, skipOffstage: false);
+
+    testWidgets('la carte à plat ne télécharge rien', (tester) async {
+      final world = _World();
+      final release = world.server.hold();
+      await world.show(tester, settles: false);
+      for (var frame = 0; frame < 15; frame++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.byType(FlutterMap), findsOneWidget);
+      expect(world.scene.opacity, 0);
+      expect(flatTiles, findsNothing);
+
+      release.complete();
+      // La ville se fond : toujours rien à demander derrière elle.
+      for (var frame = 0; frame < 40; frame++) {
+        await tester.pump(const Duration(milliseconds: 50));
+        if (world.scene.opacity == 1) break;
+        expect(flatTiles, findsNothing);
+      }
+      expect(world.scene.opacity, 1);
+      await world.close(tester);
+    });
+
+    testWidgets('deux secondes, pas plus', (tester) async {
+      final world = _World();
+      final release = world.server.hold();
+      await world.show(tester, settles: false);
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 2100));
+      expect(flatTiles, findsOneWidget);
+      expect(_isFlatMapDrawn(tester), isTrue);
+      release.complete();
+      await world.close(tester);
+    });
+
+    testWidgets('« Ville en 3D » coupée : elle s’affiche tout de suite', (
+      tester,
+    ) async {
+      final world = _World();
+      await world.show(
+        tester,
+        settings: const AppSettings(onboardingSeen: true, prefersFlatMap: true),
+      );
+      expect(flatTiles, findsOneWidget);
+      await world.close(tester);
+    });
   });
 
   testWidgets('sans tuiles, la carte à plat reste là', (tester) async {

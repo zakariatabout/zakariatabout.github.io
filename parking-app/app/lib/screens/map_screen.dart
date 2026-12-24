@@ -527,6 +527,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     _rerouteTimer?.cancel();
     _newRouteTimer?.cancel();
     _hiddenTripTimer?.cancel();
+    _cityTimer?.cancel();
     _celebrationTimer?.cancel();
     _scene?.cover.removeListener(_onSceneCover);
     if (widget.scene == null) _scene?.dispose();
@@ -800,10 +801,31 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
 
   // ── Ville en relief ─────────────────────────────────────────────────────
 
+  /// La ville arrive d'ordinaire en une seconde. Le temps de l'attendre, la
+  /// carte à plat ne télécharge pas des dizaines d'images que personne ne
+  /// verrait, et l'écran ne passe pas d'une carte à une autre.
+  static const _cityPatience = Duration(seconds: 2);
+  Timer? _cityTimer;
+  bool _hasCovered = false;
+
+  void _awaitCity() {
+    if (_relief == null) return;
+    _cityTimer = Timer(_cityPatience, () {
+      if (mounted) setState(() {});
+    });
+  }
+
+  /// Vrai tant que la ville va paraître d'un instant à l'autre.
+  bool get _awaitsCity =>
+      _relief != null &&
+      !_hasCovered &&
+      (_cover.isShown || (_cityTimer?.isActive ?? false));
+
   void _onSceneCover() {
     if (!mounted) return;
     final wasReady = _cover.isReady;
     setState(() => _cover = _scene!.cover.value);
+    _hasCovered |= !_cover.needsMap;
     // La ville paraît : on s'en approche.
     if (_cover.isReady && !wasReady) _frameResults(_controller.state);
   }
@@ -1018,6 +1040,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   Future<void> _chooseOpening() async {
     if (_lastState.destination case final destination?) {
       _opening = (target: destination, zoom: _districtZoom);
+      _awaitCity();
       unawaited(_followMe());
       return;
     }
@@ -1058,6 +1081,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       _zoomStep = opening.zoom;
       _isMapOnMe = state.destination == null && state.parkedPosition == null;
     });
+    _awaitCity();
     if (isLate) {
       unawaited(position.then(_seeLastKnown));
     } else {
@@ -3564,7 +3588,9 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       ),
     );
     final Widget baseLayer;
-    if (vectorLayer != null) {
+    if (_awaitsCity) {
+      baseLayer = const SizedBox.shrink();
+    } else if (vectorLayer != null) {
       baseLayer = vectorLayer;
     } else if (tileFilter == null) {
       baseLayer = tileLayer;
