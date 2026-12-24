@@ -4,7 +4,8 @@ import 'dart:js_interop';
 bool? get browserCountsTwentyFourHours {
   try {
     final cycle = _DateTimeFormat(
-      null,
+      // Une liste vide dit « celle du navigateur » ; `null` est refusé.
+      <JSString>[].toJS,
       _Options(hour: 'numeric'),
     ).resolvedOptions().hourCycle;
     return cycle?.startsWith('h2');
@@ -16,7 +17,7 @@ bool? get browserCountsTwentyFourHours {
 
 @JS('Intl.DateTimeFormat')
 extension type _DateTimeFormat._(JSObject _) implements JSObject {
-  external _DateTimeFormat(JSString? locale, _Options options);
+  external _DateTimeFormat(JSArray<JSString> locales, _Options options);
   external _Resolved resolvedOptions();
 }
 
