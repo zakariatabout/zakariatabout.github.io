@@ -1,0 +1,13 @@
+import 'city_feed.dart';
+import 'los_angeles.dart';
+import 'san_francisco.dart';
+
+/// Villes dont l'app lit l'inventaire officiel.
+///
+/// Conditions pour entrer ici : publié par la ville ou son exploitant, sans
+/// clé, lisible depuis un navigateur, sous une licence ouverte qui permet un
+/// usage commercial, relue à sa source.
+List<CityFeed> cityFeeds({DateTime Function()? clock}) => [
+  LosAngeles(clock: clock),
+  const SanFrancisco(),
+];

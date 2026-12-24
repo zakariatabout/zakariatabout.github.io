@@ -102,12 +102,12 @@ CurbLines curbLines(
   final width = _curbWidth(zoom);
   for (final spot in spots) {
     if (spot.points.length < 2) continue;
-    final access = curbSpotStatus(
+    final access = curbSpotAccess(
       spot,
       at,
       vehicle: vehicle,
       hasDisabledPermit: hasDisabledPermit,
-    ).access;
+    );
     if (access == CurbSpotAccess.forbidden && zoom < _forbiddenMinZoom) {
       continue;
     }

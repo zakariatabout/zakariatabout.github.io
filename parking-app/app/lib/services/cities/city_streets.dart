@@ -1,0 +1,318 @@
+import 'dart:math' as math;
+
+import 'package:latlong2/latlong.dart';
+
+import '../../models/osm_area.dart';
+import '../../models/parking_spot.dart';
+import '../../models/street_segment.dart';
+import '../../models/street_source.dart';
+import '../local_plane.dart';
+import '../osm_curb_parser.dart';
+import '../text_fold.dart';
+import 'city_feed.dart';
+import 'geo_box.dart';
+
+/// Range ce que publient les villes dans les rues d'OpenStreetMap : quelle rue,
+/// quel côté, quel pâté de maisons.
+///
+/// Fonctions pures. Une ville donne des bouts de trottoir ; sans les rues, on
+/// ne saurait ni les conseiller ensemble, ni dire de quel côté se garer.
+class CityStreets {
+  CityStreets(OsmArea? area, {this.timeZoneId})
+    : _blocks = [
+        if (area != null)
+          for (final (street, blocks) in OsmCurbParser.blocksOf(area))
+            for (final block in blocks) _Block(street.name, block),
+      ];
+
+  final List<_Block> _blocks;
+
+  /// Fuseau du lieu, recopié sur chaque emplacement.
+  final String? timeZoneId;
+
+  /// Du milieu de la rue au trottoir, avenues comprises.
+  static const double _reachMeters = 25;
+
+  /// Handicap d'une rue qui ne porte pas le nom donné par la ville.
+  static const double _otherNameMeters = 12;
+
+  /// En deçà, un tracé est trop court pour avoir une direction.
+  static const double _directedMeters = 6;
+
+  /// Deux bouts de trottoir se suivent si rien ne les sépare, pas même une
+  /// entrée de garage.
+  static const double _touchMeters = 1.5;
+
+  /// Emplacements publiés par [source], un par bout de trottoir continu où la
+  /// règle ne change pas.
+  List<ParkingSpot> spotsOf(StreetSource source, Iterable<CityCurb> curbs) {
+    final alone = <_Placed>[];
+    final rows = <Object, List<_Placed>>{};
+    for (final curb in curbs) {
+      final placed = _place(curb);
+      final side = placed.side;
+      if (side == null || curb.spaces.isNotEmpty || curb.points.length < 2) {
+        alone.add(placed);
+        continue;
+      }
+      final row = (
+        side.block.block.id,
+        side.isRight,
+        identityHashCode(curb.rules),
+        curb.regime,
+        curb.layout,
+      );
+      rows.putIfAbsent(row, () => []).add(placed);
+    }
+    return [
+      for (final placed in alone) _spot(source, [placed]),
+      for (final row in rows.values)
+        for (final run in _runs(row))
+          // Aucune voiture n'y tient : un bout de trottoir entre deux portes.
+          if (!run.every((placed) => placed.curb.capacity == 0) ||
+              run.first.curb.regime == ParkingRegime.interdit)
+            _spot(source, run),
+    ];
+  }
+
+  /// Emplacements relevés par les contributeurs que les villes ne décrivent
+  /// pas déjà.
+  ///
+  /// [described] : les cadres où l'une d'elles publie tout. Un trottoir dont
+  /// elle ne dit rien y est privé, ou n'est pas une place ; plus loin, elle en
+  /// sait plus que la carte, et n'a pas été interrogée.
+  List<ParkingSpot> withoutPublished(
+    Iterable<ParkingSpot> mapped,
+    Iterable<ParkingSpot> published, {
+    Iterable<GeoBox> described = const [],
+  }) {
+    final places = <(String, bool), int>{};
+    for (final spot in published) {
+      final side = _sideOf(spot);
+      if (side == null) continue;
+      // Une source partielle ne décrit que ses places : à partir de deux,
+      // c'est le trottoir ; une seule est celle du coin.
+      final weight = spot.source!.isComplete ? 2 : spot.capacity ?? 1;
+      places.update(side, (count) => count + weight, ifAbsent: () => weight);
+    }
+    bool isUseful(ParkingSpot spot) =>
+        described.isEmpty ||
+        spot.regime != ParkingRegime.interdit &&
+            described.any((window) => window.contains(spot.anchor));
+    return [
+      for (final spot in mapped)
+        if ((places[_sideOf(spot)] ?? 0) < 2 && isUseful(spot)) spot,
+    ];
+  }
+
+  static (String, bool)? _sideOf(ParkingSpot spot) {
+    final block = spot.block;
+    return block == null || block.points.length < 2
+        ? null
+        : (block.id, LocalPlane(spot.anchor).footOn(block.points).isRight);
+  }
+
+  _Placed _place(CityCurb curb) {
+    final points = curb.points;
+    final middle = StreetSegment(
+      id: 0,
+      name: '',
+      highwayType: '',
+      points: points,
+    ).midpoint;
+    final plane = LocalPlane(middle);
+    final heading = plane.length(points) < _directedMeters
+        ? null
+        : plane.bearing(points);
+    final name = _word(curb.streetName);
+    _Block? nearest;
+    LineFoot? foot;
+    var best = _reachMeters;
+    for (final block in _blocks) {
+      if (!block.isNear(middle)) continue;
+      final candidate = block.footFrom(plane);
+      if (candidate.distance >= best) continue;
+      if (heading != null && !_isParallel(heading, candidate.heading)) continue;
+      final isNamesake =
+          name == null || block.word == null || block.word == name;
+      final cost = candidate.distance + (isNamesake ? 0 : _otherNameMeters);
+      if (cost >= best) continue;
+      best = cost;
+      nearest = block;
+      foot = candidate;
+    }
+    if (nearest == null || foot == null) return _Placed(curb, null);
+    double along(LatLng point) =>
+        LocalPlane(point).footOn(nearest!.block.points).along;
+    return _Placed(
+      curb,
+      _Side(
+        block: nearest,
+        bearing: foot.bearing,
+        isRight: foot.isRight,
+        first: along(points.first),
+        last: along(points.last),
+      ),
+    );
+  }
+
+  static bool _isParallel(double a, double b) =>
+      math.cos((a - b) * math.pi / 180).abs() >= 0.8;
+
+  /// Coupe une rangée partout où deux bouts ne se touchent pas.
+  static List<List<_Placed>> _runs(List<_Placed> row) {
+    final sorted = [...row]
+      ..sort((a, b) => a.side!.start.compareTo(b.side!.start));
+    final runs = <List<_Placed>>[];
+    var end = double.negativeInfinity;
+    for (final placed in sorted) {
+      final side = placed.side!;
+      if (runs.isEmpty || side.start - end > _touchMeters) {
+        runs.add([placed]);
+      } else {
+        runs.last.add(placed);
+      }
+      end = math.max(end, side.end);
+    }
+    return runs;
+  }
+
+  ParkingSpot _spot(StreetSource source, List<_Placed> run) {
+    final curb = run.first.curb;
+    final side = run.first.side;
+    final points = [
+      for (final placed in run)
+        ...(placed.side?.isBackward ?? false)
+            ? placed.curb.points.reversed
+            : placed.curb.points,
+    ];
+    final capacities = [for (final placed in run) placed.curb.capacity];
+    final published = curb.streetName;
+    final mapped = side?.block.street;
+    return ParkingSpot(
+      origin: StreetRulesOrigin.city,
+      source: source,
+      regime: curb.regime,
+      points: points.length > 1
+          ? points
+          : [
+              points.first,
+              LatLng(points.first.latitude + 0.00002, points.first.longitude),
+            ],
+      streetName:
+          mapped != null &&
+              (published == null || _word(published) == _word(mapped))
+          ? mapped
+          : published == null
+          ? null
+          : titled(published),
+      houseNumber: curb.houseNumber,
+      sideLabel: side == null ? null : curbSideLabel(side.bearing),
+      layout: curb.layout,
+      capacity: capacities.contains(null)
+          ? null
+          : capacities.fold(0, (sum, places) => sum! + places!),
+      capacitySource: curb.isCounted
+          ? ParkingCapacitySource.actual
+          : ParkingCapacitySource.calculated,
+      residentialZone: curb.rules.zone,
+      rules: curb.rules,
+      timeZoneId: timeZoneId,
+      sourceId: '${source.id}:${curb.id}',
+      sourceUpdatedAt: curb.updatedAt,
+      spaces: curb.spaces,
+      occupancyAsOf: curb.occupancyAsOf,
+      block:
+          side?.block.block ??
+          switch (curb.stretch) {
+            final stretch? => CurbBlock(
+              id: '${source.id}:$stretch',
+              points: points,
+            ),
+            null => null,
+          },
+    );
+  }
+
+  /// Premier mot du nom d'une rue, sans accent : « Pine » pour « PINE ST »
+  /// comme pour « Pine Street ».
+  static String? _word(String? street) {
+    if (street == null) return null;
+    final words = foldText(street).split(' ');
+    return words.length > 1 && _articles.contains(words.first)
+        ? words[1]
+        : words.first;
+  }
+
+  static const _articles = {
+    ...['the', 'rue', 'avenue', 'boulevard', 'place', 'quai', 'cours'],
+    ...['calle', 'carrer', 'via', 'viale', 'piazza', 'corso', 'plaza'],
+    ...['north', 'south', 'east', 'west', 'n', 's', 'e', 'w'],
+  };
+}
+
+/// Portion de rue, avec de quoi l'écarter vite.
+class _Block {
+  _Block(this.street, this.block) : word = CityStreets._word(street) {
+    for (final point in block.points) {
+      _south = math.min(_south, point.latitude);
+      _north = math.max(_north, point.latitude);
+      _west = math.min(_west, point.longitude);
+      _east = math.max(_east, point.longitude);
+    }
+  }
+
+  final String? street;
+  final String? word;
+  final CurbBlock block;
+
+  double _south = 90, _north = -90, _west = 180, _east = -180;
+
+  /// Un peu plus que la portée, jusqu'au 70e parallèle.
+  static const double _marginDegrees = 0.0003;
+
+  bool isNear(LatLng point) =>
+      block.points.length > 1 &&
+      point.latitude > _south - _marginDegrees &&
+      point.latitude < _north + _marginDegrees &&
+      point.longitude > _west - _marginDegrees * 3 &&
+      point.longitude < _east + _marginDegrees * 3;
+
+  LineFoot footFrom(LocalPlane plane) => plane.footOn(block.points);
+}
+
+/// Trottoir d'une portion de rue.
+class _Side {
+  const _Side({
+    required this.block,
+    required this.bearing,
+    required this.isRight,
+    required this.first,
+    required this.last,
+  });
+
+  final _Block block;
+
+  /// Direction de la rue vers le trottoir.
+  final double bearing;
+  final bool isRight;
+
+  /// Mètres depuis le début de la portion, aux deux bouts du tracé.
+  final double first;
+  final double last;
+
+  double get start => math.min(first, last);
+  double get end => math.max(first, last);
+
+  /// Vrai si la ville a dessiné le trottoir dans l'autre sens que la rue.
+  bool get isBackward => last < first;
+}
+
+class _Placed {
+  const _Placed(this.curb, this.side);
+
+  final CityCurb curb;
+
+  /// Où il se trouve ; null si aucune rue connue ne passe devant.
+  final _Side? side;
+}

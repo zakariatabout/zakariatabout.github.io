@@ -5,7 +5,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:parking_app/models/parking_spot.dart';
-import 'package:parking_app/services/los_angeles_meters_service.dart';
+import 'package:parking_app/services/cities/city_rules_service.dart';
+import 'package:parking_app/services/local_plane.dart';
 import 'package:parking_app/services/network_client.dart';
 import 'package:parking_app/services/osm_area_service.dart';
 import 'package:parking_app/services/paris_parking_service.dart';
@@ -45,10 +46,7 @@ typedef Hosts = Map<String, http.Response Function(http.Request request)>;
       clock: () => recordedAt,
     ),
     paris: ParisParkingService(client: client),
-    losAngeles: LosAngelesMetersService(
-      client: client,
-      clock: () => recordedAt,
-    ),
+    cities: CityRulesService(client: client, clock: () => recordedAt),
   );
   return (service: service, hosts: hosts);
 }
@@ -136,7 +134,7 @@ void main() {
       });
       final spots = await api.service.fetchSpots(downtown);
       expect(
-        spots.where((s) => s.origin == StreetRulesOrigin.losAngelesMeters),
+        spots.where((s) => s.origin == StreetRulesOrigin.city),
         isNotEmpty,
       );
       expect(
@@ -155,16 +153,30 @@ void main() {
           'data.lacity.org': losAngeles,
           'osm.test': down,
         }).service.fetchSpots(downtown);
-        final space = metered.first.spaces.first.position;
+        final row = metered.firstWhere((spot) => spot.capacity! > 2);
+        final along = LocalPlane(row.anchor).bearing(row.points);
+        // La rue passe à 6 m, à l'est ou au nord des parcmètres.
+        LatLng street(LatLng meter, double ahead) => const Distance().offset(
+          const Distance().offset(meter, 6, (along + 90) % 360),
+          ahead,
+          along,
+        );
         final api = fake({
           'data.lacity.org': losAngeles,
-          'osm.test': (_) => street(space),
+          'osm.test': (_) => streetFrom(
+            street(row.points.first, -30),
+            street(row.points.last, 30),
+          ),
         });
         final spots = await api.service.fetchSpots(downtown);
-        expect(
-          spots.where((s) => s.origin == StreetRulesOrigin.openStreetMap),
-          isEmpty,
+        final mapped = spots.where(
+          (s) => s.origin == StreetRulesOrigin.openStreetMap,
         );
+        // Le trottoir d'en face n'a pas de parcmètre : lui reste.
+        expect(mapped, hasLength(1));
+        final beside = spots.firstWhere((s) => s.sourceId == row.sourceId);
+        expect(beside.block!.id, startsWith('way/7'));
+        expect(mapped.single.sideLabel, isNot(beside.sideLabel));
       },
     );
 

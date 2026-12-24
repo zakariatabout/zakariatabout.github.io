@@ -3,6 +3,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:parking_app/models/osm_area.dart';
 import 'package:parking_app/models/parking_spot.dart';
 import 'package:parking_app/services/curb_rules.dart';
+import 'package:parking_app/services/curb_spot_rules.dart';
 import 'package:parking_app/services/osm_curb_parser.dart';
 
 import 'support/osm.dart';
@@ -79,6 +80,32 @@ void main() {
     expect(spot.regime, ParkingRegime.autre);
     expect(spot.rules!.at(null).permission, CurbPermission.allowed);
     expect(spot.layout, isNull);
+  });
+
+  test('« pas de stationnement » de ce côté : interdit, jamais autorisé', () {
+    for (final tags in const [
+      {'parking:left': 'no'},
+      {'parking:lane:left': 'no_stopping'},
+      {'parking:lane:left': 'no', 'parking:both:fee': 'yes'},
+      {'parking:left': 'no', 'parking:left:maxstay': '2 hours'},
+    ]) {
+      final spot = _spots([_street(tags)]).first;
+      final status = curbSpotStatus(spot, DateTime.utc(2026, 12, 22, 12));
+      expect(status.access, CurbSpotAccess.forbidden, reason: '$tags');
+      expect(status.headline, 'Stationnement interdit');
+      expect(status.detail, isNull);
+    }
+    // Interdit le jour, ouvert la nuit : la condition reste lue.
+    final [spot] = _spots([
+      _street(const {
+        'parking:left:restriction': 'no_parking',
+        'parking:left:restriction:conditional': 'none @ (20:00-07:00)',
+      }),
+    ]);
+    CurbSpotAccess at(int hour) =>
+        curbSpotStatus(spot, DateTime.utc(2026, 12, 22, hour)).access;
+    expect(at(12), CurbSpotAccess.forbidden);
+    expect(at(21), CurbSpotAccess.allowed);
   });
 
   test('interdit : la rangée est gardée, sans aucune place', () {

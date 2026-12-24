@@ -417,12 +417,15 @@ class ParkSpotSheet extends StatelessWidget {
           Icons.home_outlined,
           tr('Zone de stationnement {zone}.', {'zone': zone}),
         ),
-      if (spot.origin == StreetRulesOrigin.losAngelesMeters)
+      if (spot.source case final source? when source.gaps.isNotEmpty)
         (
           Icons.info_outline,
           tr(
-            'Les heures payantes et les jours de nettoyage ne sont pas publiés\u00A0: '
-            'lisez-les sur le parcmètre et les panneaux.',
+            'Non publié par {publisher}, à lire sur les panneaux\u00A0: {gaps}.',
+            {
+              'publisher': source.publisher,
+              'gaps': grammar.join([for (final gap in source.gaps) gap.label]),
+            },
           ),
         ),
       if (rules.mentionsHolidays)
@@ -452,8 +455,8 @@ class ParkSpotSheet extends StatelessWidget {
           tr('relevé du {date}', {'date': _day(surveyedAt)}),
         tr('la signalisation sur place prévaut'),
       ],
-      StreetRulesOrigin.losAngelesMeters => [
-        tr('Parcmètres de la ville de Los Angeles (LADOT)'),
+      StreetRulesOrigin.city => [
+        ?spot.source?.publisher,
         tr('la signalisation sur place prévaut'),
       ],
       StreetRulesOrigin.openStreetMap => [
@@ -489,8 +492,10 @@ class ParkSpotSheet extends StatelessWidget {
         // Le statut dit déjà « Payant », « Gratuit »… : ne pas le répéter, ni
         // le contredire le soir, quand une place payante est gratuite.
         if (_isParis || spot.regime == ParkingRegime.moto) kind.audience,
-        ?_places,
-        ?curbSpotLayoutLabel(spot),
+        if (kind != CurbSpotKind.forbidden) ...[
+          ?_places,
+          ?curbSpotLayoutLabel(spot),
+        ],
       ].join(' · '),
     );
     final isPaidKind =

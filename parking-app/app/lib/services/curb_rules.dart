@@ -144,6 +144,66 @@ class TimedValue {
   }
 }
 
+/// Ce qu'un trottoir permet pendant certaines heures, dit par une ville.
+class CurbTerm {
+  const CurbTerm._({
+    this.when,
+    this.fee = 'unknown',
+    this.restriction = 'none',
+    this.price,
+    this.stay,
+  });
+
+  /// Stationnement permis sans payer.
+  const CurbTerm.free({String? when, String? stay})
+    : this._(when: when, fee: 'no', stay: stay);
+
+  /// Stationnement payant ; [price] : « $3.50 /h », tel que la ville l'écrit.
+  const CurbTerm.paid({String? when, String? price, String? stay})
+    : this._(when: when, fee: 'yes', price: price, stay: stay);
+
+  /// Stationnement permis ; la ville ne dit pas s'il est payant.
+  const CurbTerm.allowed({String? when, String? stay})
+    : this._(when: when, stay: stay);
+
+  const CurbTerm.forbidden({String? when, bool isCleaning = false})
+    : this._(
+        when: when,
+        restriction: isCleaning ? CurbRules.cleaning : 'no_parking',
+      );
+
+  /// Réservé à un [use] de `restriction` : `loading_only`, `bus_stop`,
+  /// `taxi`, `residents`…
+  const CurbTerm.reserved(String use, {String? when})
+    : this._(when: when, restriction: use);
+
+  /// La même règle, à ces heures-là seulement.
+  CurbTerm during(String hours) => CurbTerm._(
+    when: hours,
+    fee: fee,
+    restriction: restriction,
+    price: price,
+    stay: stay,
+  );
+
+  /// Heures où elle vaut, dans la syntaxe `opening_hours` ; null : toujours.
+  final String? when;
+  final String fee;
+  final String restriction;
+  final String? price;
+  final String? stay;
+
+  @override
+  bool operator ==(Object other) =>
+      other is CurbTerm && other.toString() == toString();
+
+  @override
+  int get hashCode => toString().hashCode;
+
+  @override
+  String toString() => '$when|$fee|$restriction|$price|$stay';
+}
+
 /// Ce que la rue permet à un automobiliste de passage, à un instant donné.
 enum CurbPermission {
   /// Stationnement permis sans payer.
@@ -176,6 +236,11 @@ class CurbAnswer {
     this.until,
     this.next,
     this.maxStay,
+    this.maxStayMinutes,
+    this.limit,
+    this.price,
+    this.isCleaning = false,
+    this.isCleaningNext = false,
     this.isCertain = true,
   });
 
@@ -184,14 +249,29 @@ class CurbAnswer {
   /// « résidents », « clients »… quand [permission] vaut `reserved`.
   final String? reservedFor;
 
-  /// Heure murale jusqu'à laquelle cette réponse vaut, si elle change.
+  /// Heure murale jusqu'à laquelle cette réponse vaut, si elle change. Comme
+  /// les autres heures d'ici, elle se compare à celle que rend [wallClock].
   final DateTime? until;
 
   /// Ce qui sera permis à [until].
   final CurbPermission? next;
 
-  /// Durée maximale telle que déclarée (« 2 hours »), déjà en français.
+  /// Durée maximale telle que déclarée (« 2 hours »), dans la langue de l'app.
   final String? maxStay;
+
+  /// La même en minutes ; null si elle n'est pas chiffrée.
+  final int? maxStayMinutes;
+
+  /// Avant [until], la prochaine durée maximale plus courte que celle du
+  /// moment.
+  final ({DateTime from, String stay})? limit;
+
+  /// Avant [until], le prochain tarif, tel que déclaré.
+  final ({DateTime from, String charge})? price;
+
+  /// Interdit pour laisser passer la balayeuse, maintenant ou à [until].
+  final bool isCleaning;
+  final bool isCleaningNext;
 
   /// Faux si une condition n'a pas pu être évaluée : la règle brute doit
   /// alors être montrée.
@@ -211,9 +291,84 @@ class CurbRules {
     this.disabled = const TimedValue(),
     this.reservedDetail,
     this.charge,
+    this.charges = const TimedValue(),
     this.zone,
+    this.isPriceOnly = false,
     this.rawRules = const [],
   });
+
+  /// Règles d'un trottoir dites période par période : la dernière qui
+  /// s'applique l'emporte sur les précédentes. Aux heures dont aucune ne parle,
+  /// [otherwise].
+  factory CurbRules.of(
+    List<CurbTerm> terms, {
+    CurbTerm otherwise = const CurbTerm.forbidden(),
+    String? zone,
+    bool isPriceOnly = false,
+    List<String> rawRules = const [],
+  }) {
+    // Une ville écrit la même règle sur des centaines de trottoirs : ils se
+    // partagent alors l'objet, et ses réponses.
+    final key = [
+      otherwise,
+      ...terms,
+      zone,
+      isPriceOnly,
+      ...rawRules,
+    ].join('\n');
+    if (_shared.length > 2000) _shared.clear();
+    return _shared[key] ??= () {
+      final always = terms.lastIndexWhere((term) => term.when == null);
+      final base = always < 0 ? otherwise : terms[always];
+      final clauses = terms.sublist(always + 1);
+      final prices = {
+        for (final term in [base, ...clauses])
+          if (term.fee == 'yes') term.price,
+      };
+      TimedValue timed(String? Function(CurbTerm term) read) => TimedValue(
+        base: read(base),
+        clauses: clauses.any((term) => read(term) != read(base))
+            ? [
+                for (final term in clauses)
+                  ConditionalClause(
+                    value: read(term) ?? '',
+                    rawCondition: term.when!,
+                    schedule: WeeklySchedule.tryParse(term.when!),
+                  ),
+              ]
+            : const [],
+      );
+      return CurbRules(
+        fee: timed((term) => term.fee),
+        maxStay: timed((term) => term.stay ?? 'unlimited'),
+        restriction: timed((term) => term.restriction),
+        charge: _span(prices.nonNulls.toSet()),
+        charges: prices.length > 1
+            ? timed((term) => term.price)
+            : const TimedValue(),
+        zone: zone,
+        isPriceOnly: isPriceOnly,
+        rawRules: rawRules,
+      );
+    }();
+  }
+
+  static final _shared = <String, CurbRules>{};
+
+  static final _amount = RegExp(r'^(\D*)(\d+(?:\.\d+)?)(\D*)$');
+
+  /// « $2 /h » et « $4.50 /h » : « $2 - $4.50 /h ».
+  static String? _span(Set<String> prices) {
+    if (prices.length < 2) return prices.firstOrNull;
+    final read = [for (final price in prices) ?_amount.firstMatch(price)]
+      ..sort((a, b) => double.parse(a[2]!).compareTo(double.parse(b[2]!)));
+    if (read.length < prices.length ||
+        read.any((m) => m[1] != read[0][1] || m[3] != read[0][3])) {
+      return prices.join('; ');
+    }
+    final [low, ..., high] = read;
+    return '${low[1]}${low[2]} - ${high[1]}${high[2]}${high[3]}';
+  }
 
   /// Lit les règles avec [read], qui rend la valeur d'un attribut (`fee`,
   /// `restriction:conditional`…) pour le côté ou l'aire concernée.
@@ -263,7 +418,9 @@ class CurbRules {
       disabled: TimedValue.fromJson(raw['disabled']),
       reservedDetail: text('reservedDetail'),
       charge: text('charge'),
+      charges: TimedValue.fromJson(raw['charges']),
       zone: text('zone'),
+      isPriceOnly: raw['isPriceOnly'] == true,
     );
   }
 
@@ -274,11 +431,13 @@ class CurbRules {
       ('restriction', restriction),
       ('access', access),
       ('disabled', disabled),
+      ('charges', charges),
     ])
       if (!value.isEmpty) key: value.toJson(),
     'reservedDetail': ?reservedDetail,
     'charge': ?charge,
     'zone': ?zone,
+    if (isPriceOnly) 'isPriceOnly': true,
   };
 
   final TimedValue fee;
@@ -290,17 +449,37 @@ class CurbRules {
   /// `private=residents` : à qui l'accès privé est réservé.
   final String? reservedDetail;
 
-  /// Tarif déclaré, jamais converti : « 3 EUR/hour ».
+  /// Tarif déclaré, jamais converti : « 3 EUR/hour ». S'il change avec
+  /// l'heure, l'étendue des prix.
   final String? charge;
+
+  /// Le tarif heure par heure, quand il change dans la journée.
+  final TimedValue charges;
+
+  /// Tarif à l'heure murale [wall] ; null si la source ne le dit pas.
+  String? chargeAt(DateTime? wall) {
+    if (wall == null || charges.isEmpty) return charge;
+    final now = charges.at(wall);
+    return now == null || now.isEmpty ? null : now;
+  }
 
   /// Zone de stationnement réglementé (« 67 »).
   final String? zone;
+
+  /// Vrai si la source ne publie que le payant : un panneau peut interdire de
+  /// se garer sans qu'elle le dise.
+  final bool isPriceOnly;
 
   /// Conditions telles qu'écrites dans la source.
   final List<String> rawRules;
 
   /// Vrai si la source dit quelque chose du prix.
-  bool get statesFee => !fee.isEmpty || charge != null;
+  bool get statesFee =>
+      charge != null ||
+      [
+        fee.base,
+        for (final clause in fee.clauses) clause.value,
+      ].any((value) => value != null && value != 'unknown');
 
   bool get mentionsHolidays =>
       fee.mentionsHolidays ||
@@ -318,7 +497,14 @@ class CurbRules {
     'no_standing',
     'no',
     'fire_lane',
+    cleaning,
   };
+
+  /// Interdit le temps du nettoyage de la rue.
+  static const cleaning = 'street_cleaning';
+
+  /// Vrai si cette `restriction` interdit à tous de se garer.
+  static bool isBan(String restriction) => _forbidden.contains(restriction);
 
   static const _open = {
     'yes',
@@ -331,8 +517,8 @@ class CurbRules {
   /// Règle en vigueur à l'heure murale [wall] ; null si l'heure du lieu est
   /// inconnue. Seules les valeurs sans condition sont alors utilisées.
   CurbAnswer at(DateTime? wall) {
-    final now = _permission(wall);
     if (wall == null) {
+      final now = _permission(null);
       final timed =
           fee.clauses.isNotEmpty ||
           restriction.clauses.isNotEmpty ||
@@ -341,15 +527,46 @@ class CurbRules {
         permission: now.$1,
         reservedFor: now.$2,
         maxStay: maxStayLabel(maxStay.base),
+        maxStayMinutes: maxStayMinutes(maxStay.base),
         isCertain: !timed,
       );
     }
+    // Une rue compte des centaines de trottoirs, et la carte repose la même
+    // question à chaque image : la réponse vaut jusqu'au prochain changement.
+    final moment = wallClock(wall);
+    final known = _answers[this];
+    if (known != null &&
+        known.language == grammar &&
+        !moment.isBefore(known.from) &&
+        (known.to == null || moment.isBefore(known.to!))) {
+      return known.answer;
+    }
+    final (answer, to) = _answerAt(moment);
+    _answers[this] = (language: grammar, from: moment, to: to, answer: answer);
+    return answer;
+  }
+
+  static final _answers =
+      Expando<
+        ({Grammar language, DateTime from, DateTime? to, CurbAnswer answer})
+      >();
+
+  /// La réponse à [wall], et l'instant où elle cessera de valoir.
+  (CurbAnswer, DateTime?) _answerAt(DateTime wall) {
+    final now = _permission(wall);
+    final stay = maxStay.at(wall);
+    final minutes = maxStayMinutes(stay);
+    final isMeasured = minutes != null || maxStayLabel(stay) == null;
+    final charge = chargeAt(wall);
     DateTime? until;
     CurbPermission? next;
+    ({DateTime from, String stay})? limit;
+    ({DateTime from, String charge})? price;
+    DateTime? validTo;
     var cursor = wall;
-    for (var guard = 0; guard < 64; guard++) {
+    for (var guard = 0; guard < 200; guard++) {
       DateTime? change;
-      for (final value in [fee, restriction, access]) {
+      for (final value in [fee, restriction, access, maxStay, charges]) {
         final candidate = value.nextChange(cursor);
         if (candidate != null &&
             (change == null || candidate.isBefore(change))) {
@@ -357,21 +574,42 @@ class CurbRules {
         }
       }
       if (change == null) break;
+      validTo ??= change;
       final after = _permission(change);
       if (after.$1 != now.$1) {
         until = change;
         next = after.$1;
         break;
       }
+      final later = maxStay.at(change);
+      final shorter = maxStayMinutes(later);
+      if (limit == null &&
+          isMeasured &&
+          shorter != null &&
+          (minutes == null || shorter < minutes)) {
+        limit = (from: change, stay: maxStayLabel(later)!);
+      }
+      if (chargeAt(change) case final charged?
+          when price == null && charged != charge) {
+        price = (from: change, charge: charged);
+      }
       cursor = change;
     }
-    return CurbAnswer(
-      permission: now.$1,
-      reservedFor: now.$2,
-      until: until,
-      next: next,
-      maxStay: maxStayLabel(maxStay.at(wall)),
-      isCertain: !hasOpaqueClause,
+    return (
+      CurbAnswer(
+        permission: now.$1,
+        reservedFor: now.$2,
+        until: until,
+        next: next,
+        maxStay: maxStayLabel(stay),
+        maxStayMinutes: minutes,
+        limit: limit,
+        price: price,
+        isCleaning: restriction.at(wall) == cleaning,
+        isCleaningNext: until != null && restriction.at(until) == cleaning,
+        isCertain: !hasOpaqueClause,
+      ),
+      validTo,
     );
   }
 
@@ -389,6 +627,11 @@ class CurbRules {
         switch (rule) {
           'bus_zone' || 'bus_stop' => tr('bus'),
           'taxi' || 'taxi_rank' => tr('taxis'),
+          'passenger_loading' => tr('dépose de passagers'),
+          'car_sharing' => tr('véhicules partagés'),
+          'residents' => tr('résidents'),
+          'permit' => tr('titulaires d’un permis'),
+          'disabled' => tr('titulaires d’une carte de stationnement'),
           _ => tr('un usage particulier'),
         },
       );
@@ -414,6 +657,7 @@ class CurbRules {
     return switch (feeNow) {
       'no' || 'free' => (CurbPermission.free, null),
       'yes' || 'ticket' => (CurbPermission.paid, null),
+      'unknown' => (CurbPermission.allowed, null),
       // Une durée comme valeur de `fee` (« Mo-Fr 08:00-18:00 ») est une
       // ancienne écriture : on ne l'interprète pas.
       _ when charge != null => (CurbPermission.paid, null),

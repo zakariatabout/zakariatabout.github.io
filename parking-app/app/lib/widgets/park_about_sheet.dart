@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../services/cities/city_feeds.dart';
 import '../design_system/design_system.dart';
 import '../l10n/l10n.dart';
 
@@ -252,14 +253,17 @@ class ParkAboutSheet extends StatelessWidget {
       ),
       url: 'https://www.apple.com/legal/internet-services/maps/',
     ),
-    ParkAboutSource(
-      name: 'Los Angeles · LADOT',
-      notice: tr(
-        'Parcmètres de la ville et état de leurs capteurs, publiés par le '
-        'Los Angeles Department of Transportation.',
+    for (final feed in cityFeeds())
+      ParkAboutSource(
+        name: '${feed.source.city} · ${feed.source.publisher}',
+        notice: [
+          tr('Stationnement dans les rues, sous licence {license}.', {
+            'license': feed.source.license,
+          }),
+          ?feed.source.notice,
+        ].join(' '),
+        url: feed.source.url,
       ),
-      url: 'https://data.lacity.org/',
-    ),
     ParkAboutSource(
       name: 'Nantes Métropole',
       notice: tr(
@@ -320,10 +324,10 @@ class ParkAboutSheet extends StatelessWidget {
 
   static List<String> get limits => [
     tr(
-      'Les données changent d’une ville à l’autre. Hors de Paris et de Los '
-      'Angeles, les règles des rues viennent de contributeurs bénévoles et '
-      'manquent dans beaucoup de quartiers\u00A0: l’app le dit alors, et '
-      'propose les parkings.',
+      'Les données changent d’une ville à l’autre. Là où la ville ne publie '
+      'pas ses règles, elles viennent de contributeurs bénévoles et manquent '
+      'dans beaucoup de quartiers\u00A0: l’app le dit alors, et propose les '
+      'parkings.',
     ),
     tr(
       'Le temps de recherche n’est estimé qu’à Paris, par un modèle qui n’a '

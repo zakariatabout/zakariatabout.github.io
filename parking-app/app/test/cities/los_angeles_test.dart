@@ -7,19 +7,16 @@ import 'package:http/testing.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:parking_app/config.dart';
 import 'package:parking_app/models/parking_spot.dart';
+import 'package:parking_app/services/cities/city_feed.dart';
+import 'package:parking_app/services/cities/geo_box.dart';
+import 'package:parking_app/services/cities/los_angeles.dart';
 import 'package:parking_app/services/curb_rules.dart';
-import 'package:parking_app/services/los_angeles_meters_service.dart';
 import 'package:parking_app/services/network_client.dart';
 
-import 'support/live.dart';
+import '../support/cities.dart';
+import '../support/live.dart';
 
 const downtown = LatLng(34.0463, -118.2551);
-
-http.Response ok(String body) => http.Response.bytes(
-  utf8.encode(body),
-  200,
-  headers: {'content-type': 'application/json; charset=utf-8'},
-);
 
 enum Source { meters, sensors, latest }
 
@@ -36,21 +33,19 @@ String recordedFor(Source source) => recorded(switch (source) {
   Source.latest => 'los_angeles_latest',
 });
 
-({LosAngelesMetersService service, List<http.Request> requests}) fake({
+({
+  Future<List<ParkingSpot>> Function(LatLng center) fetchSpots,
+  List<http.Request> requests,
+})
+fake({
   FutureOr<http.Response> Function(Source source)? respond,
   DateTime Function()? clock,
 }) {
-  final requests = <http.Request>[];
-  final service = LosAngelesMetersService(
-    client: MockClient((request) async {
-      requests.add(request);
-      final source = sourceOf(request);
-      return respond == null ? ok(recordedFor(source)) : respond(source);
-    }),
-    clock: clock ?? () => recordedAt,
-  );
-  addTearDown(service.close);
-  return (service: service, requests: requests);
+  final time = clock ?? () => recordedAt;
+  return cityAlone(LosAngeles(clock: time), (request) {
+    final source = sourceOf(request);
+    return respond == null ? json(recordedFor(source)) : respond(source);
+  }, clock: time);
 }
 
 String meter(
@@ -73,22 +68,23 @@ String meter(
 void main() {
   test('la requête ne porte que la zone', () async {
     final api = fake();
-    await api.service.fetchSpots(const LatLng(34.0463123, -118.2551987));
+    await api.fetchSpots(const LatLng(34.0463123, -118.2551987));
     final request = api.requests.first;
     expect(request.headers['User-Agent'], kUserAgent);
     expect(request.url.queryParameters, {
-      r'$where': 'within_circle(latlng,34.0463,-118.2552,450)',
-      r'$limit': '2000',
+      r'$where': 'within_box(latlng,34.04960,-118.25934,34.04240,-118.25066)',
+      r'$limit': '3000',
     });
   });
 
   test('279 parcmètres deviennent des rangées, sans en perdre un', () async {
-    final spots = await fake().service.fetchSpots(downtown);
+    final spots = await fake().fetchSpots(downtown);
 
     expect(spots.fold(0, (sum, spot) => sum + spot.capacity!), 279);
     expect(spots.length, lessThan(80));
     for (final spot in spots) {
-      expect(spot.origin, StreetRulesOrigin.losAngelesMeters);
+      expect(spot.origin, StreetRulesOrigin.city);
+      expect(spot.source!.publisher, 'LADOT');
       expect(spot.spaces, hasLength(spot.capacity!));
       expect(spot.capacitySource, ParkingCapacitySource.actual);
       expect(spot.timeZoneId, 'America/Los_Angeles');
@@ -104,7 +100,7 @@ void main() {
   test(
     'l’état d’une place vient de son capteur, sinon il est inconnu',
     () async {
-      final spots = await fake().service.fetchSpots(downtown);
+      final spots = await fake().fetchSpots(downtown);
       final spaces = {
         for (final spot in spots)
           for (final space in spot.spaces) space.id: space,
@@ -142,7 +138,7 @@ void main() {
     () async {
       final spots = await fake(
         clock: () => recordedAt.add(const Duration(minutes: 16)),
-      ).service.fetchSpots(downtown);
+      ).fetchSpots(downtown);
       expect(spots, isNotEmpty);
       expect(spots.every((spot) => spot.monitoredSpaces == 0), isTrue);
       expect(spots.every((spot) => spot.occupancyAsOf == null), isTrue);
@@ -152,18 +148,21 @@ void main() {
   test('des capteurs en panne laissent les tarifs', () async {
     final spots = await fake(
       respond: (source) => source == Source.meters
-          ? ok(recordedFor(source))
+          ? json(recordedFor(source))
           : http.Response('non', 503),
-    ).service.fetchSpots(downtown);
+    ).fetchSpots(downtown);
     expect(spots, isNotEmpty);
     expect(spots.every((spot) => spot.monitoredSpaces == 0), isTrue);
   });
 
   test('un inventaire en panne se signale', () async {
+    final network = NetworkClient(
+      client: MockClient((_) async => http.Response('non', 503)),
+      retryBaseDelay: Duration.zero,
+    );
+    addTearDown(network.close);
     await expectLater(
-      fake(
-        respond: (_) => http.Response('non', 503),
-      ).service.fetchSpots(downtown),
+      LosAngeles().curbsIn(GeoBox.around(downtown, 400), CityReader(network)),
       throwsA(isA<NetworkException>()),
     );
   });
@@ -171,12 +170,12 @@ void main() {
   test('l’inventaire est gardé un jour, les capteurs 45 secondes', () async {
     var now = recordedAt;
     final api = fake(clock: () => now);
-    await api.service.fetchSpots(downtown);
+    await api.fetchSpots(downtown);
     expect(api.requests.map(sourceOf), hasLength(3));
-    await api.service.fetchSpots(downtown);
+    await api.fetchSpots(downtown);
     expect(api.requests, hasLength(3));
     now = now.add(const Duration(seconds: 46));
-    await api.service.fetchSpots(downtown);
+    await api.fetchSpots(downtown);
     expect(api.requests.skip(3).map(sourceOf).toSet(), {
       Source.sensors,
       Source.latest,
@@ -185,14 +184,14 @@ void main() {
 
   test('un identifiant suspect n’entre pas dans une requête', () async {
     final api = fake(
-      respond: (source) => ok(switch (source) {
+      respond: (source) => json(switch (source) {
         Source.meters =>
           "[${meter('AB12', '700 HILL ST')},"
               "${meter("X') OR 1=1 --", '700 HILL ST')}]",
         _ => '[]',
       }),
     );
-    final spots = await api.service.fetchSpots(downtown);
+    final spots = await api.fetchSpots(downtown);
     expect(spots.single.capacity, 1);
     final sensors = api.requests.singleWhere(
       (request) => sourceOf(request) == Source.sensors,
@@ -202,7 +201,7 @@ void main() {
 
   test('les deux trottoirs partagent un bloc, pas les tarifs', () async {
     final api = fake(
-      respond: (source) => ok(switch (source) {
+      respond: (source) => json(switch (source) {
         Source.meters =>
           '[${meter('A1', '700 HILL ST')},'
               '${meter('A2', '701 HILL ST')},'
@@ -212,7 +211,7 @@ void main() {
         _ => '[]',
       }),
     );
-    final spots = await api.service.fetchSpots(downtown);
+    final spots = await api.fetchSpots(downtown);
     expect(spots, hasLength(5));
     expect(spots.map((spot) => spot.block!.id).toSet(), {
       'la:7:HILL ST',

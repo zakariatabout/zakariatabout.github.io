@@ -1,43 +1,45 @@
 import 'dart:math' as math;
 
-import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 
-import '../config.dart';
-import '../models/parking_spot.dart';
-import 'curb_rules.dart';
-import 'network_client.dart';
-import 'ttl_cache.dart';
+import '../../models/parking_spot.dart';
+import '../../models/street_source.dart';
+import '../curb_rules.dart';
+import '../network_client.dart';
+import '../ttl_cache.dart';
+import 'city_feed.dart';
+import 'geo_box.dart';
 
 /// Places à parcmètre de Los Angeles, place par place : inventaire officiel
 /// du LADOT (domaine public) et état relevé par capteur là où il existe.
 ///
 /// Le jeu ne publie pas les heures payantes : l'app affiche le tarif et la
 /// durée maximale, et renvoie aux panneaux pour le reste.
-class LosAngelesMetersService {
-  LosAngelesMetersService({
-    http.Client? client,
-    Duration timeout = const Duration(seconds: 12),
-    DateTime Function()? clock,
-  }) : _network = NetworkClient(
-         client: client,
-         timeout: timeout,
-         maxGetRetries: 1,
-       ),
-       _clock = clock ?? DateTime.now,
-       _inventory = TtlCache(ttl: const Duration(hours: 24), clock: clock),
-       _states = TtlCache(ttl: const Duration(seconds: 45), clock: clock);
+class LosAngeles extends CityFeed {
+  LosAngeles({DateTime Function()? clock})
+    : _clock = clock ?? DateTime.now,
+      _inventory = TtlCache(ttl: const Duration(hours: 24), clock: clock);
 
-  static const int radiusMeters = 450;
+  @override
+  StreetSource get source => const StreetSource(
+    id: 'la',
+    city: 'Los Angeles',
+    publisher: 'LADOT',
+    url: 'https://data.lacity.org/d/s49e-q6j2',
+    license: 'CC0',
+    gaps: {StreetSourceGap.paidHours, StreetSourceGap.cleaning},
+  );
 
-  static final Uri _inventoryUri = Uri.https(
-    'data.lacity.org',
-    '/resource/s49e-q6j2.json',
-  );
-  static final Uri _sensorsUri = Uri.https(
-    'data.lacity.org',
-    '/resource/e7h6-4a3e.json',
-  );
+  @override
+  GeoBox get area =>
+      const GeoBox(south: 33.70, west: -118.67, north: 34.34, east: -118.15);
+
+  /// L'état des places change sans cesse ; leur inventaire est gardé à part.
+  @override
+  Duration get shelfLife => const Duration(seconds: 45);
+
+  static const _host = 'data.lacity.org';
+  static const _sensors = 'e7h6-4a3e';
 
   /// Au-delà de cet âge du dernier signal, tous capteurs confondus, le
   /// service est considéré comme arrêté : aucun état n'est montré.
@@ -47,47 +49,41 @@ class LosAngelesMetersService {
   /// heures, est plus sûrement en panne que fidèle.
   static const Duration _stuckAfter = Duration(hours: 36);
 
-  final NetworkClient _network;
   final DateTime Function() _clock;
   final TtlCache<String, List<_Meter>> _inventory;
-  final TtlCache<String, _Sensors> _states;
 
-  /// Rangées de places autour de [center], une par pâté de maisons et par
-  /// tarif. Lève une [NetworkException] si l'inventaire ne répond pas ; des
-  /// capteurs en panne retirent seulement l'état des places.
-  Future<List<ParkingSpot>> fetchSpots(LatLng center) async {
-    final latitude = center.latitude.toStringAsFixed(4);
-    final longitude = center.longitude.toStringAsFixed(4);
-    final key = '$latitude,$longitude';
+  /// Rangées de places, une par pâté de maisons et par tarif. Des capteurs en
+  /// panne laissent les tarifs.
+  @override
+  Future<List<CityCurb>> curbsIn(GeoBox window, CityReader reader) async {
+    final key = window.bounds;
     var meters = _inventory.get(key);
     if (meters == null) {
       meters = [
-        for (final record in await _records(_inventoryUri, {
-          r'$where': 'within_circle(latlng,$latitude,$longitude,$radiusMeters)',
-          r'$limit': '2000',
-        }))
+        for (final record in await reader.socrata(
+          _host,
+          's49e-q6j2',
+          where:
+              'within_box(latlng,${window.north.toStringAsFixed(5)},'
+              '${window.west.toStringAsFixed(5)},'
+              '${window.south.toStringAsFixed(5)},'
+              '${window.east.toStringAsFixed(5)})',
+          limit: 3000,
+        ))
           ?_Meter.fromRecord(record),
       ];
       _inventory.set(key, meters);
     }
     if (meters.isEmpty) return const [];
-    var sensors = _states.get(key);
-    if (sensors == null) {
-      sensors = await _readSensors(meters);
-      if (sensors.asOf != null) _states.set(key, sensors);
-    }
-    return _rows(meters, sensors);
+    return _rows(meters, await _readSensors(meters, reader));
   }
 
-  Future<_Sensors> _readSensors(List<_Meter> meters) async {
+  Future<_Sensors> _readSensors(List<_Meter> meters, CityReader reader) async {
     try {
       final ids = meters.map((meter) => "'${meter.id}'").join(',');
       final [states, latest] = await Future.wait([
-        _records(_sensorsUri, {
-          r'$where': 'spaceid in($ids)',
-          r'$limit': '2000',
-        }),
-        _records(_sensorsUri, {r'$select': 'max(eventtime) as latest'}),
+        reader.socrata(_host, _sensors, where: 'spaceid in($ids)', limit: 3000),
+        reader.socrata(_host, _sensors, select: 'max(eventtime) as latest'),
       ]);
       final asOf = _utc(latest.firstOrNull?['latest']);
       final now = _clock();
@@ -111,7 +107,7 @@ class LosAngelesMetersService {
     }
   }
 
-  static List<ParkingSpot> _rows(List<_Meter> meters, _Sensors sensors) {
+  static List<CityCurb> _rows(List<_Meter> meters, _Sensors sensors) {
     final groups = <String, List<_Meter>>{};
     for (final meter in meters) {
       groups
@@ -121,53 +117,39 @@ class LosAngelesMetersService {
           )
           .add(meter);
     }
-    return List.unmodifiable([
+    return [
       for (final MapEntry(:key, value: group) in groups.entries)
         _row(key, group, sensors),
-    ]);
+    ];
   }
 
-  static ParkingSpot _row(String key, List<_Meter> group, _Sensors sensors) {
+  static CityCurb _row(String key, List<_Meter> group, _Sensors sensors) {
     final ordered = _alongTheCurb(group);
     final first = ordered.first;
     final space = first.block.indexOf(' ');
-    final number = space < 0 ? null : first.block.substring(0, space);
-    final hasNumber = number != null && int.tryParse(number) != null;
-    final points = [
-      if (ordered.length == 1) ...[
-        first.position,
-        LatLng(first.position.latitude + 0.00002, first.position.longitude),
-      ] else
-        for (final meter in ordered) meter.position,
-    ];
-    return ParkingSpot(
-      origin: StreetRulesOrigin.losAngelesMeters,
+    final number = space < 0
+        ? null
+        : int.tryParse(first.block.substring(0, space));
+    final street = number == null
+        ? first.block
+        : first.block.substring(space + 1);
+    return CityCurb(
+      id: key,
       regime: ParkingRegime.payant,
-      points: points,
-      streetName: _title(
-        hasNumber ? first.block.substring(space + 1) : first.block,
-      ),
-      houseNumber: hasNumber ? number : null,
+      points: [for (final meter in ordered) meter.position],
+      streetName: street,
+      houseNumber: number?.toString(),
+      // « 700 HILL ST » et « 701 HILL ST » : les deux trottoirs du même pâté
+      // de maisons.
+      stretch: number == null ? null : '${number ~/ 100}:$street',
       capacity: group.length,
-      capacitySource: ParkingCapacitySource.actual,
-      sourceId: 'la:$key',
-      timeZoneId: 'America/Los_Angeles',
+      isCounted: true,
       rules: CurbRules(
         fee: const TimedValue(base: 'yes'),
         charge: first.rate,
         maxStay: TimedValue(base: first.timeLimit),
       ),
       occupancyAsOf: sensors.asOf,
-      // « 700 HILL ST » et « 701 HILL ST » : les deux trottoirs du même pâté
-      // de maisons.
-      block: hasNumber
-          ? CurbBlock(
-              id:
-                  'la:${int.parse(number) ~/ 100}:'
-                  '${first.block.substring(space + 1)}',
-              points: points,
-            )
-          : null,
       spaces: List.unmodifiable([
         for (final meter in ordered)
           CurbSpace(
@@ -207,39 +189,9 @@ class LosAngelesMetersService {
     );
   }
 
-  /// « HILL ST » → « Hill St ».
-  static String _title(String text) => text
-      .split(' ')
-      .map(
-        (word) =>
-            word.isEmpty ? word : word[0] + word.substring(1).toLowerCase(),
-      )
-      .join(' ');
-
-  Future<List<Map<String, dynamic>>> _records(
-    Uri endpoint,
-    Map<String, String> query,
-  ) async {
-    final uri = endpoint.replace(queryParameters: query);
-    final response = await _network.get(uri, headers: kIdentity);
-    _network.requireSuccess(response, uri, acceptedStatusCodes: const {200});
-    final data = _network.decodeJson(response, uri);
-    if (data is! List) {
-      throw NetworkPayloadException('Liste attendue', uri: uri);
-    }
-    return [
-      for (final item in data)
-        if (item is Map<String, dynamic>) item,
-    ];
-  }
-
   /// Les heures du jeu sont en UTC, sans le dire (« 2026-12-22T14:58:38.000 »).
   static DateTime? _utc(Object? raw) =>
       raw is String && raw.isNotEmpty ? DateTime.tryParse('${raw}Z') : null;
-
-  void close() => _network.close();
-
-  void dispose() => close();
 }
 
 class _Meter {

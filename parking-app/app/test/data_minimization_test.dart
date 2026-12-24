@@ -10,7 +10,8 @@ import 'package:parking_app/controllers/parking_map_controller.dart';
 import 'package:parking_app/models/street_segment.dart';
 import 'package:parking_app/services/community_service.dart';
 import 'package:parking_app/services/geocoding_service.dart';
-import 'package:parking_app/services/los_angeles_meters_service.dart';
+import 'package:parking_app/services/cities/city_feeds.dart';
+import 'package:parking_app/services/cities/city_rules_service.dart';
 import 'package:parking_app/services/osm_area_service.dart';
 import 'package:parking_app/services/osm_place_search.dart';
 import 'package:parking_app/services/paris_parking_service.dart';
@@ -152,21 +153,42 @@ void main() {
     );
   });
 
-  test('parcmètres de Los Angeles : centre arrondi à ~11\u00A0m', () async {
-    final requested = <Uri>[];
-    final service = LosAngelesMetersService(
-      client: MockClient((request) async {
-        requested.add(request.url);
-        return http.Response('[]', 200);
-      }),
-    );
+  group('villes qui publient leurs trottoirs', () {
+    for (final (index, feed) in cityFeeds().indexed) {
+      test(
+        '${feed.source.city} : elle apprend le quartier, pas l’adresse',
+        () async {
+          Future<List<String>> ask(LatLng place) async {
+            final requested = <String>[];
+            final service = CityRulesService(
+              feeds: [cityFeeds()[index]],
+              client: MockClient((request) async {
+                requested.add('${request.url} ${request.body}');
+                return http.Response('[]', 200);
+              }),
+            );
+            await service.fetch(place);
+            service.close();
+            return requested;
+          }
 
-    await service.fetchSpots(const LatLng(34.048123456, -118.252987654));
-
-    expect(
-      requested.single.queryParameters[r'$where'],
-      startsWith('within_circle(latlng,34.0481,-118.2530,'),
-    );
+          final area = feed.area;
+          double rounded(double a, double b) =>
+              ((a + b) / 2 * 1000).round() / 1000;
+          final latitude = rounded(area.south, area.north);
+          final longitude = rounded(area.west, area.east);
+          // Deux adresses du même quartier donnent la même demande.
+          final first = await ask(
+            LatLng(latitude + 0.00031, longitude - 0.00031),
+          );
+          expect(first, isNotEmpty);
+          expect(
+            await ask(LatLng(latitude - 0.00042, longitude + 0.00042)),
+            first,
+          );
+        },
+      );
+    }
   });
 
   test('OpenStreetMap : centre arrondi à ~11\u00A0m', () async {

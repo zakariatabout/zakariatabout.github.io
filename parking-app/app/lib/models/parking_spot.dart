@@ -2,15 +2,15 @@ import 'package:latlong2/latlong.dart';
 
 import '../services/curb_rules.dart';
 import 'street_segment.dart';
+import 'street_source.dart';
 
 /// D'où viennent les règles de stationnement en voirie d'un lieu.
 enum StreetRulesOrigin {
   /// Inventaire officiel de la Ville de Paris, place par place.
   parisData,
 
-  /// Inventaire officiel des parcmètres de Los Angeles (LADOT), avec
-  /// l'occupation relevée par capteur sur une partie des places.
-  losAngelesMeters,
+  /// Inventaire officiel d'une autre ville : voir [ParkingSpot.source].
+  city,
 
   /// Étiquettes de stationnement posées par les contributeurs
   /// d'OpenStreetMap : partout dans le monde, très inégalement remplies.
@@ -97,6 +97,7 @@ class ParkingSpot {
     this.residentialZone,
     this.surveyedAt,
     this.origin = StreetRulesOrigin.parisData,
+    this.source,
     this.rules,
     this.timeZoneId,
     this.sideLabel,
@@ -133,6 +134,9 @@ class ParkingSpot {
 
   /// Source des règles de l'emplacement.
   final StreetRulesOrigin origin;
+
+  /// La ville qui les publie, si [origin] vaut [StreetRulesOrigin.city].
+  final StreetSource? source;
 
   /// Règles propres à l'emplacement. Null à Paris, où elles découlent du
   /// régime publié par la Ville.

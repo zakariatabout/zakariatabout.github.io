@@ -2,6 +2,7 @@ import '../l10n/l10n.dart';
 import '../models/parking_spot.dart';
 import '../models/street_segment.dart';
 import 'curb_rules.dart';
+import 'weekly_schedule.dart' show wallClock;
 
 enum VehicleKind { car, motorcycle, bicycle, coach }
 
@@ -256,7 +257,7 @@ class ParkingEligibilityService {
         until != null &&
         next != null &&
         !_mayPark(next) &&
-        until.difference(arrival) < _minimumStay) {
+        until.difference(wallClock(arrival)) < _minimumStay) {
       return verdict(EligibilityStatus.ineligible);
     }
     final limit = CurbRules.maxStayMinutes(

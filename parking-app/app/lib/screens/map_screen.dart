@@ -26,6 +26,7 @@ import '../map/vector_base_map.dart';
 import '../models/city_insights.dart';
 import '../models/saved_place.dart';
 import '../models/shared_place.dart';
+import '../models/street_source.dart';
 import '../navigation/dead_reckoning.dart';
 import '../navigation/maneuver.dart';
 import '../navigation/nav_pose_animator.dart';
@@ -42,6 +43,7 @@ import '../scene3d/flat_view.dart';
 import '../scene3d/scene_camera.dart';
 import '../scene3d/scene_palette.dart';
 import '../services/app_settings_store.dart';
+import '../services/cities/city_rules_service.dart';
 import '../services/community_service.dart';
 import '../services/compass.dart';
 import '../services/curb_spot_rules.dart';
@@ -53,7 +55,6 @@ import '../services/launch_requests.dart';
 import '../services/live_status.dart';
 import '../services/location_service.dart';
 import '../services/map_camera_animator.dart';
-import '../services/los_angeles_meters_service.dart';
 import '../services/osm_area_service.dart';
 import '../services/paris_city_data_service.dart';
 import '../services/paris_parking_rules.dart';
@@ -315,7 +316,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   WalkingRouteService? _ownedWalking;
   CommunityService? _ownedCommunity;
   ParisParkingService? _ownedParisParking;
-  LosAngelesMetersService? _ownedLosAngeles;
+  CityRulesService? _ownedCityRules;
   ParisCityDataService? _ownedCityData;
   WorldCityDataService? _ownedWorldData;
 
@@ -547,11 +548,11 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       }
       final community = _ownedCommunity = CommunityService();
       final parisParking = _ownedParisParking = ParisParkingService();
-      final losAngeles = _ownedLosAngeles = LosAngelesMetersService();
+      final cityRules = _ownedCityRules = CityRulesService();
       final streetRules = StreetRulesService(
         osmArea: osmArea,
         paris: parisParking,
-        losAngeles: losAngeles,
+        cities: cityRules,
       );
       // Données de quartier : facultatives, donc délai court — une source
       // lente ne doit pas retenir la fiche de destination.
@@ -685,7 +686,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       _ownedWalking?.close();
       _ownedCommunity?.close();
       _ownedParisParking?.close();
-      _ownedLosAngeles?.close();
+      _ownedCityRules?.close();
       _ownedCityData?.close();
       _ownedWorldData?.close();
     }
@@ -5005,10 +5006,10 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         ? AppConfig.vectorTileAttribution
         : AppConfig.mapTileAttribution,
     if (state.phase != ParkingMapPhase.guiding)
-      ...switch (state.place?.origin) {
-        StreetRulesOrigin.parisData => [tr('Ville de Paris')],
-        StreetRulesOrigin.losAngelesMeters => const ['LADOT'],
-        _ => state.insights?.attributions ?? const <String>[],
+      ...switch (state.sources) {
+        _ when state.place?.isParis ?? false => [tr('Ville de Paris')],
+        [] => state.insights?.attributions ?? const <String>[],
+        final sources => [for (final source in sources) source.publisher],
       },
   ].join(' · ');
 
@@ -6712,23 +6713,36 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   }
 
   /// D'où viennent les places montrées, et ce qu'elles ne disent pas.
-  String _spotsNote(ParkingMapState state) => switch (state.place?.origin) {
-    StreetRulesOrigin.losAngelesMeters => tr(
-      'Parcmètres de la ville de Los Angeles. Point vert\u00A0: libre d’après '
-      'son capteur\u00A0; gris\u00A0: occupé\u00A0; bleu\u00A0: sans capteur. Une place '
-      'libre peut être prise avant votre arrivée.',
-    ),
-    StreetRulesOrigin.openStreetMap => tr(
-      'Règles relevées par les contributeurs d’OpenStreetMap\u00A0: rien ne '
-      'dit si une place est libre, et le panneau sur place fait foi. '
-      'Touchez un trottoir pour le détail.',
-    ),
-    _ => tr(
-      'Emplacements recensés par la Ville de Paris\u00A0: ils existent, mais '
-      'rien ne dit s’ils sont libres. Touchez une pastille pour le '
-      'détail.',
-    ),
-  };
+  String _spotsNote(ParkingMapState state) {
+    if (state.isParis) {
+      return tr(
+        'Emplacements recensés par la Ville de Paris\u00A0: ils existent, mais '
+        'rien ne dit s’ils sont libres. Touchez une pastille pour le '
+        'détail.',
+      );
+    }
+    if (state.sources.isEmpty) {
+      return tr(
+        'Règles relevées par les contributeurs d’OpenStreetMap\u00A0: rien ne '
+        'dit si une place est libre, et le panneau sur place fait foi. '
+        'Touchez un trottoir pour le détail.',
+      );
+    }
+    final publisher = publishersOf(state.sources);
+    return state.hasSensors
+        ? tr(
+            'Places publiées par {publisher}. Point vert\u00A0: libre d’après '
+            'son capteur\u00A0; gris\u00A0: occupé\u00A0; bleu\u00A0: sans capteur. '
+            'Une place libre peut être prise avant votre arrivée.',
+            {'publisher': publisher},
+          )
+        : tr(
+            'Règles publiées par {publisher}\u00A0: rien ne dit si une place '
+            'est libre, et le panneau sur place fait foi. Touchez un trottoir '
+            'pour le détail.',
+            {'publisher': publisher},
+          );
+  }
 
   Widget _buildParkedPanel(ParkingMapState state) {
     final parked = state.parkedPosition;

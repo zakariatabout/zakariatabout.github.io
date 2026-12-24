@@ -1,8 +1,10 @@
 import 'package:latlong2/latlong.dart';
 
+import '../models/osm_area.dart';
 import '../models/parking_spot.dart';
 import '../models/street_segment.dart';
-import 'los_angeles_meters_service.dart';
+import 'cities/city_rules_service.dart';
+import 'cities/city_streets.dart';
 import 'network_client.dart';
 import 'osm_area_service.dart';
 import 'osm_curb_parser.dart';
@@ -16,12 +18,12 @@ class StreetRulesService {
   StreetRulesService({
     required this._osmArea,
     required this._paris,
-    required this._losAngeles,
+    required this._cities,
   });
 
   final OsmAreaService _osmArea;
   final ParisParkingService _paris;
-  final LosAngelesMetersService _losAngeles;
+  final CityRulesService _cities;
 
   /// Au-delà, une rangée n'est plus à portée de marche de la destination.
   static const double maxWalkMeters = 500;
@@ -33,65 +35,42 @@ class StreetRulesService {
   /// source du lieu ne répond pas : une panne n'est pas « aucune place ».
   Future<List<ParkingSpot>> fetchSpots(LatLng center) async {
     final place = PlaceContext.of(center);
-    switch (place.origin) {
-      case StreetRulesOrigin.parisData:
-        return _paris.fetchSpotsOrThrow(center);
-      case StreetRulesOrigin.openStreetMap:
-        return _fromOpenStreetMap(place);
-      case StreetRulesOrigin.losAngelesMeters:
-        // Les deux requêtes partent ensemble ; une panne d'OpenStreetMap ne
-        // retire rien aux parcmètres, ni l'inverse.
-        final metersFuture = _orEmpty(_losAngeles.fetchSpots(center));
-        final streetsFuture = _orEmpty(_fromOpenStreetMap(place));
-        final meters = await metersFuture;
-        final streets = await streetsFuture;
-        if (meters == null && streets == null) {
-          return _losAngeles.fetchSpots(center);
-        }
-        return [
-          ...?meters,
-          for (final spot in streets ?? const <ParkingSpot>[])
-            if (!_isMetered(spot, meters ?? const [])) spot,
-        ];
-    }
-  }
-
-  static Future<List<ParkingSpot>?> _orEmpty(
-    Future<List<ParkingSpot>> source,
-  ) async {
+    if (place.isParis) return _paris.fetchSpotsOrThrow(center);
+    // Les demandes partent ensemble ; une panne d'OpenStreetMap ne retire rien
+    // à ce que publie la ville, ni l'inverse.
+    final publishing = _cities.fetch(center);
+    OsmArea? area;
+    NetworkException? failure;
     try {
-      return await source;
-    } on NetworkException {
-      return null;
+      area = await _osmArea.fetch(center);
+    } on NetworkException catch (error) {
+      failure = error;
     }
-  }
-
-  Future<List<ParkingSpot>> _fromOpenStreetMap(PlaceContext place) async {
-    final area = await _osmArea.fetch(place.location);
+    final published = await publishing;
+    if (failure != null && published.isEmpty) throw failure;
+    final streets = CityStreets(area, timeZoneId: place.timeZoneId);
+    final official = [
+      for (final (:source, :curbs, window: _) in published)
+        ...streets.spotsOf(source, curbs),
+    ];
+    final mapped = area == null
+        ? const <ParkingSpot>[]
+        : OsmCurbParser(timeZoneId: place.timeZoneId).spots(area);
     return [
-      for (final spot in OsmCurbParser(
-        timeZoneId: place.timeZoneId,
-      ).spots(area))
-        if (_distance(place.location, spot.anchor) <= maxWalkMeters) spot,
+      for (final spot in [
+        ...official,
+        ...streets.withoutPublished(
+          mapped,
+          official,
+          described: [
+            for (final (:source, :window, curbs: _) in published)
+              if (source.isComplete) window,
+          ],
+        ),
+      ])
+        if (_distance(center, spot.anchor) <= maxWalkMeters) spot,
     ];
   }
 
   static const _distance = Distance(roundResult: false);
-
-  /// Vrai si des parcmètres officiels décrivent déjà cette bordure : au moins
-  /// deux le long du tracé. Un seul est celui du coin, dans la rue d'à côté.
-  static bool _isMetered(ParkingSpot spot, List<ParkingSpot> meters) {
-    final curb = StreetSegment(
-      id: 0,
-      name: '',
-      highwayType: '',
-      points: spot.points,
-    );
-    return meters
-            .expand((meter) => meter.spaces)
-            .where((space) => curb.distanceTo(space.position) < 10)
-            .take(2)
-            .length ==
-        2;
-  }
 }

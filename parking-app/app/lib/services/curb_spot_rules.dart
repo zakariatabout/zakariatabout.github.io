@@ -39,6 +39,7 @@ import 'garage_summary.dart' show formatEuros;
 import 'paris_parking_rules.dart';
 import 'paris_time.dart';
 import 'place_context.dart';
+import 'weekly_schedule.dart' show wallClock;
 
 /// Nature d'un emplacement, lue dans `regpri` / `regpar`.
 enum CurbSpotKind {
@@ -459,6 +460,40 @@ DateTime? curbSpotLocalTime(ParkingSpot spot, DateTime instant) {
   return zone == null ? null : atZone(instant, zone);
 }
 
+/// Ce que [spot] permet à l'instant [at], sans les mots : la carte le demande
+/// pour chaque trottoir.
+CurbSpotAccess curbSpotAccess(
+  ParkingSpot spot,
+  DateTime at, {
+  TariffVehicle vehicle = TariffVehicle.car,
+  bool hasDisabledPermit = false,
+}) {
+  final rules = spot.rules;
+  // Une place réservée à un usage ne dépend pas de l'heure : le statut le dit
+  // d'emblée.
+  final isReserved =
+      spot.regime == ParkingRegime.handicap ||
+      spot.regime == ParkingRegime.moto;
+  return rules == null || isReserved
+      ? curbSpotStatus(
+          spot,
+          at,
+          vehicle: vehicle,
+          hasDisabledPermit: hasDisabledPermit,
+        ).access
+      : _accessOf(rules.at(curbSpotLocalTime(spot, at)).permission);
+}
+
+CurbSpotAccess _accessOf(CurbPermission permission) => switch (permission) {
+  CurbPermission.free => CurbSpotAccess.free,
+  CurbPermission.paid => CurbSpotAccess.paid,
+  CurbPermission.allowed => CurbSpotAccess.allowed,
+  CurbPermission.chargingOnly => CurbSpotAccess.conditional,
+  CurbPermission.forbidden => CurbSpotAccess.forbidden,
+  CurbPermission.loadingOnly ||
+  CurbPermission.reserved => CurbSpotAccess.reserved,
+};
+
 /// Statut d'un emplacement qui porte ses propres règles.
 CurbSpotStatus _ruledStatus(
   ParkingSpot spot,
@@ -493,71 +528,85 @@ CurbSpotStatus _ruledStatus(
   final wall = curbSpotLocalTime(spot, at);
   final today = curbSpotLocalTime(spot, readAt);
   final answer = rules.at(wall);
+  final access = _accessOf(answer.permission);
   final change = today == null ? null : answer.until;
   final until = change == null ? null : grammar.until(change, today!);
   // Une condition illisible, ou une heure inconnue : la règle de base est
   // donnée, sans faire croire qu'elle vaut en ce moment.
   final isTimely = answer.isCertain;
-  final price = switch (rules.charge) {
+  final price = switch (rules.chargeAt(wall)) {
     final charge? => chargeLabel(charge),
     null => null,
   };
+  final limit = isTimely
+      ? _stayLimit(answer, wallClock(wall!), today)
+      : answer.maxStay == null
+      ? null
+      : tr('{stay} au plus', {'stay': answer.maxStay});
+  // « Gratuit jusqu'à mardi » tromperait là où l'on ne reste que deux heures.
+  final stay =
+      isTimely && !rules.isPriceOnly && answer.permission == CurbPermission.free
+      ? limit
+      : null;
 
-  final (access, headline) = switch (answer.permission) {
-    CurbPermission.free => (
-      CurbSpotAccess.free,
+  final headline = switch (answer.permission) {
+    CurbPermission.free =>
       !isTimely
           ? tr('Gratuit, sauf horaires affichés')
+          : rules.isPriceOnly
+          ? until == null
+                ? tr('Gratuit, sauf panneau contraire')
+                : tr('Gratuit {until}, sauf panneau contraire', {
+                    'until': until,
+                  })
+          : stay != null
+          ? tr('Gratuit · {stay}', {'stay': stay})
           : until == null
           ? tr('Gratuit')
           : tr('Gratuit {until}', {'until': until}),
-    ),
-    CurbPermission.paid => (
-      CurbSpotAccess.paid,
-      [
-        !isTimely || until == null
-            ? tr('Payant')
-            : tr('Payant {until}', {'until': until}),
-        ?price,
-      ].join(' · '),
-    ),
-    CurbPermission.allowed => (
-      CurbSpotAccess.allowed,
+    CurbPermission.paid => [
+      !isTimely || until == null
+          ? tr('Payant')
+          : tr('Payant {until}', {'until': until}),
+      ?price,
+    ].join(' · '),
+    CurbPermission.allowed =>
       !isTimely || until == null
           ? tr('Autorisé · prix non précisé')
           : tr('Autorisé {until} · prix non précisé', {'until': until}),
-    ),
-    CurbPermission.chargingOnly => (
-      CurbSpotAccess.conditional,
+    CurbPermission.chargingOnly =>
       until == null
           ? tr('Réservé à la recharge')
           : tr('Recharge {until}', {'until': until}),
-    ),
-    CurbPermission.loadingOnly => (
-      CurbSpotAccess.reserved,
+    CurbPermission.loadingOnly =>
       until == null
           ? tr('Livraisons uniquement')
           : tr('Livraisons {until}', {'until': until}),
-    ),
-    CurbPermission.forbidden => (
-      CurbSpotAccess.forbidden,
+    CurbPermission.forbidden =>
       until == null
           ? tr('Stationnement interdit')
+          : answer.isCleaning
+          ? tr('Interdit {until} · nettoyage de la rue', {'until': until})
           : tr('Stationnement interdit {until}', {'until': until}),
-    ),
-    CurbPermission.reserved => (
-      CurbSpotAccess.reserved,
-      [
-        tr('Réservé\u00A0: {who}', {
-          'who': answer.reservedFor ?? tr('usage particulier'),
-        }),
-        ?until,
-      ].join(' '),
-    ),
+    CurbPermission.reserved => [
+      tr('Réservé\u00A0: {who}', {
+        'who': answer.reservedFor ?? tr('usage particulier'),
+      }),
+      ?until,
+    ].join(' '),
   };
 
   final next = switch (answer.next) {
     _ when until == null => null,
+    // Le titre dit la durée permise : le prochain changement se date ici.
+    final next? when stay != null => _datedChange(
+      next,
+      grammar.from(change!, today!),
+      isCleaning: answer.isCleaningNext,
+    ),
+    CurbPermission.forbidden when answer.isCleaningNext => tr(
+      'Ensuite, nettoyage de la rue\u00A0: stationnement interdit.',
+    ),
     CurbPermission.free => tr('Ensuite, gratuit.'),
     CurbPermission.paid => tr('Ensuite, payant.'),
     CurbPermission.allowed => tr('Ensuite, autorisé.'),
@@ -569,8 +618,13 @@ CurbSpotStatus _ruledStatus(
   };
   final details = [
     ?next,
-    if (access.isOpen && answer.maxStay != null)
-      tr('{stay} au plus.', {'stay': answer.maxStay}),
+    if (answer.price case final later?
+        when isTimely && today != null && access == CurbSpotAccess.paid)
+      tr('{price} {from}.', {
+        'price': chargeLabel(later.charge),
+        'from': grammar.from(later.from, today),
+      }),
+    if (stay == null && access.isOpen && limit != null) '$limit.',
     if (!isTimely)
       wall == null
           ? tr(
@@ -590,6 +644,44 @@ CurbSpotStatus _ruledStatus(
     detail: details.isEmpty ? null : details.join(' '),
   );
 }
+
+/// « 2 h au plus », « 2 h au plus dès 9 h » ; null si rien ne limite le séjour
+/// avant que la règle change.
+String? _stayLimit(CurbAnswer answer, DateTime wall, DateTime? today) {
+  final minutes = answer.maxStayMinutes;
+  final end = minutes == null ? null : wall.add(Duration(minutes: minutes));
+  bool isBeforeEnd(DateTime moment) => end == null || !moment.isAfter(end);
+  if (answer.limit case final limit?
+      when today != null && isBeforeEnd(limit.from)) {
+    return tr('{stay} au plus {from}', {
+      'stay': limit.stay,
+      'from': grammar.from(limit.from, today),
+    });
+  }
+  final until = answer.until;
+  final changesFirst = end != null && until != null && isBeforeEnd(until);
+  return answer.maxStay == null || changesFirst
+      ? null
+      : tr('{stay} au plus', {'stay': answer.maxStay});
+}
+
+/// « Payant dès 18 h. », « Interdit dès mardi 12 h (nettoyage de la rue). »
+String? _datedChange(
+  CurbPermission next,
+  String from, {
+  required bool isCleaning,
+}) => switch (next) {
+  CurbPermission.paid => tr('Payant {from}.', {'from': from}),
+  CurbPermission.forbidden when isCleaning => tr(
+    'Interdit {from}\u00A0: nettoyage de la rue.',
+    {'from': from},
+  ),
+  CurbPermission.forbidden => tr('Interdit {from}.', {'from': from}),
+  CurbPermission.loadingOnly ||
+  CurbPermission.chargingOnly ||
+  CurbPermission.reserved => tr('Réservé {from}.', {'from': from}),
+  CurbPermission.free || CurbPermission.allowed => null,
+};
 
 /// Filtres de la carte « Places ».
 enum CurbSpotFilter {
@@ -671,12 +763,12 @@ bool curbSpotMatches(
 }) {
   final kind = curbSpotKind(spot);
   final isMotorbike = vehicle == TariffVehicle.motorbike;
-  CurbSpotAccess access() => curbSpotStatus(
+  CurbSpotAccess access() => curbSpotAccess(
     spot,
     now,
     vehicle: vehicle,
     hasDisabledPermit: hasDisabledPermit,
-  ).access;
+  );
   return switch (filter) {
     CurbSpotFilter.all => switch (kind) {
       CurbSpotKind.paidMixed ||

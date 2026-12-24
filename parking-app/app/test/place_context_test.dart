@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:parking_app/models/parking_spot.dart';
 import 'package:parking_app/services/place_context.dart';
 
 /// Décalage attendu (minutes) le 15 janvier et le 15 juillet 2027.
@@ -116,19 +115,10 @@ void main() {
     expect(nowhere.nextHour(DateTime.utc(2027), 9), isNull);
   });
 
-  test('chaque lieu sait d’où viennent ses règles', () {
-    expect(
-      PlaceContext.of(const LatLng(48.8566, 2.3522)).origin,
-      StreetRulesOrigin.parisData,
-    );
-    expect(
-      PlaceContext.of(const LatLng(34.0480, -118.2520)).origin,
-      StreetRulesOrigin.losAngelesMeters,
-    );
-    final berlin = PlaceContext.of(const LatLng(52.5200, 13.4050));
-    expect(berlin.origin, StreetRulesOrigin.openStreetMap);
-    expect(berlin.isParis, isFalse);
-    expect(berlin.hasOfficialInventory, isFalse);
+  test('seul Paris suit les règles de Paris', () {
+    expect(PlaceContext.of(const LatLng(48.8566, 2.3522)).isParis, isTrue);
+    expect(PlaceContext.of(const LatLng(34.0480, -118.2520)).isParis, isFalse);
+    expect(PlaceContext.of(const LatLng(52.5200, 13.4050)).isParis, isFalse);
   });
 
   test('prochaine heure pleine, à l’heure du lieu', () {

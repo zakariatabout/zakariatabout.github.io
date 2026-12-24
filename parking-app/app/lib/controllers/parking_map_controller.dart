@@ -15,6 +15,7 @@ import '../models/course.dart';
 import '../models/driving_times.dart';
 import '../models/route_via.dart';
 import '../models/street_segment.dart';
+import '../models/street_source.dart';
 import '../navigation/deviation_detector.dart';
 import '../navigation/road_rules.dart';
 import '../navigation/route_options.dart';
@@ -224,6 +225,13 @@ class ParkingMapState {
 
   /// Vrai à Paris, et avant tout choix de destination.
   bool get isParis => place?.isParis ?? true;
+
+  /// Villes qui publient les règles montrées, Paris mis à part.
+  List<StreetSource> get sources =>
+      {for (final spot in curbSpots) ?spot.source}.toList();
+
+  /// Vrai si des capteurs disent quelles places sont libres.
+  bool get hasSensors => curbSpots.any((spot) => spot.occupancyAsOf != null);
 
   StreetRulesTrust get trust {
     if (curbSpots.isEmpty ||

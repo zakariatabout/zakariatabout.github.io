@@ -5,12 +5,11 @@ import 'dart:typed_data';
 import 'package:latlong2/latlong.dart';
 import 'package:timezone/timezone.dart' as timezone;
 
-import '../models/parking_spot.dart';
 import 'paris_parking_service.dart';
 import 'time_zone_data.dart';
 import 'world_city_zones.dart';
 
-/// Contexte d'un lieu : son heure civile et la source de ses règles de rue.
+/// Contexte d'un lieu : son heure civile, et si l'on est à Paris.
 ///
 /// Tout ce qui dépendait implicitement de Paris (heure, source, vocabulaire)
 /// passe par cet objet. Un fuseau inconnu vaut `null` : les règles horaires
@@ -18,38 +17,27 @@ import 'world_city_zones.dart';
 class PlaceContext {
   const PlaceContext._({
     required this.location,
-    required this.origin,
+    required this.isParis,
     required this.timeZoneId,
   });
 
   factory PlaceContext.of(LatLng location) {
-    if (ParisParkingService.isInParis(location)) {
-      return PlaceContext._(
-        location: location,
-        origin: StreetRulesOrigin.parisData,
-        timeZoneId: 'Europe/Paris',
-      );
-    }
+    final isParis = ParisParkingService.isInParis(location);
     return PlaceContext._(
       location: location,
-      origin: isInLosAngeles(location)
-          ? StreetRulesOrigin.losAngelesMeters
-          : StreetRulesOrigin.openStreetMap,
-      timeZoneId: WorldTimeZones.zoneAt(location),
+      isParis: isParis,
+      timeZoneId: isParis ? 'Europe/Paris' : WorldTimeZones.zoneAt(location),
     );
   }
 
   final LatLng location;
-  final StreetRulesOrigin origin;
+
+  /// Vrai si les règles viennent de l'inventaire de la Ville de Paris.
+  final bool isParis;
 
   /// Nom IANA présent dans la base de fuseaux, ou null si le lieu est loin de
   /// toute ville connue ou à cheval sur deux heures légales.
   final String? timeZoneId;
-
-  bool get isParis => origin == StreetRulesOrigin.parisData;
-
-  /// Vrai si les règles viennent d'un inventaire publié par la ville.
-  bool get hasOfficialInventory => origin != StreetRulesOrigin.openStreetMap;
 
   /// Heure civile du lieu à [instant], ou null si le fuseau est inconnu.
   DateTime? localTime(DateTime instant) {
@@ -62,15 +50,6 @@ class PlaceContext {
     final zone = timeZoneId;
     return zone == null ? null : nextHourInZone(instant, hour, zone);
   }
-
-  /// Cadre approximatif de la ville de Los Angeles. L'inventaire ne couvre
-  /// que la ville : ailleurs dans ce cadre (Beverly Hills, Santa Monica…),
-  /// il est vide et les règles d'OpenStreetMap prennent le relais.
-  static bool isInLosAngeles(LatLng p) =>
-      p.latitude >= 33.70 &&
-      p.latitude <= 34.34 &&
-      p.longitude >= -118.67 &&
-      p.longitude <= -118.15;
 }
 
 /// Fuseau d'un point, d'après la grande ville la plus proche.

@@ -23,6 +23,9 @@ const berlin = LatLng(52.4870, 13.4250);
 const newYork = LatLng(40.7580, -73.9855);
 const tokyo = LatLng(35.6595, 139.7005);
 
+/// Alamo Square, enregistré le 24/12/2026.
+const sanFrancisco = LatLng(37.7764, -122.4346);
+
 /// Réponse Postpass (GeoJSON) équivalente à des nœuds au format Overpass.
 Map<String, Object?> postpassPayload(List<Object?> nodes) => {
   'type': 'FeatureCollection',

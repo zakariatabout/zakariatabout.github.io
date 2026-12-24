@@ -4,7 +4,9 @@ import 'package:latlong2/latlong.dart';
 import 'package:parking_app/design_system/design_system.dart';
 import 'package:parking_app/models/city_insights.dart';
 import 'package:parking_app/models/parking_spot.dart';
+import 'package:parking_app/models/street_source.dart';
 import 'package:parking_app/services/charge_label.dart';
+import 'package:parking_app/services/cities/los_angeles.dart';
 import 'package:parking_app/services/curb_rules.dart';
 import 'package:parking_app/services/curb_spot_rules.dart';
 import 'package:parking_app/widgets/park_curb_spots.dart';
@@ -19,9 +21,12 @@ ParkingSpot _spot(
   int? capacity = 12,
   List<CurbSpace> spaces = const [],
   DateTime? occupancyAsOf,
-  StreetRulesOrigin origin = StreetRulesOrigin.openStreetMap,
+  StreetSource? source,
 }) => ParkingSpot(
-  origin: origin,
+  origin: source == null
+      ? StreetRulesOrigin.openStreetMap
+      : StreetRulesOrigin.city,
+  source: source,
   regime: regime,
   points: const [LatLng(52.501, 13.42), LatLng(52.502, 13.42)],
   streetName: 'Naunynstraße',
@@ -105,6 +110,136 @@ void main() {
         _status(tags, now: tomorrowNight, readAt: _tuesday).headline,
         'Gratuit jusqu’à jeudi 9\u00A0h',
       );
+    });
+
+    group('une ville qui publie heure par heure', () {
+      ParkingSpot city(List<CurbTerm> terms, {bool isPriceOnly = false}) =>
+          ParkingSpot(
+            origin: StreetRulesOrigin.city,
+            regime: ParkingRegime.gratuit,
+            points: const [LatLng(37.7757, -122.4377)],
+            timeZoneId: 'America/Los_Angeles',
+            rules: CurbRules.of(terms, isPriceOnly: isPriceOnly),
+          );
+
+      /// Mardi 22 décembre 2026, [hour] heures à San Francisco.
+      (String, String?) at(ParkingSpot spot, int hour) {
+        final status = curbSpotStatus(
+          spot,
+          DateTime.utc(2026, 12, 22, hour + 8),
+        );
+        return (status.headline, status.detail);
+      }
+
+      const cleaning = CurbTerm.forbidden(isCleaning: true);
+
+      test('la durée permise passe avant l’heure du changement', () {
+        final spot = city([
+          const CurbTerm.free(stay: '2 hour'),
+          cleaning.during('We 08:00-10:00'),
+        ]);
+        expect(at(spot, 10), (
+          'Gratuit · 2\u00A0h au plus',
+          'Interdit dès demain 8\u00A0h\u00A0: nettoyage de la rue.',
+        ));
+        // À 7 h mercredi, on ne peut plus rester 2 heures.
+        expect(at(spot, 24 + 7), (
+          'Gratuit jusqu’à 8\u00A0h',
+          'Ensuite, nettoyage de la rue\u00A0: stationnement interdit.',
+        ));
+        expect(at(spot, 24 + 9), (
+          'Interdit jusqu’à 10\u00A0h · nettoyage de la rue',
+          'Ensuite, gratuit.',
+        ));
+      });
+
+      test('une limite qui commence pendant le séjour se dit', () {
+        final spot = city([
+          const CurbTerm.free(stay: '72 hour'),
+          const CurbTerm.free(stay: '2 hour').during('Mo-Fr 09:00-18:00'),
+        ]);
+        expect(at(spot, 7), ('Gratuit · 2\u00A0h au plus dès 9\u00A0h', null));
+        expect(at(spot, 10), ('Gratuit · 2\u00A0h au plus', null));
+      });
+
+      test('le prix de l’heure, puis le suivant', () {
+        final spot = city([
+          const CurbTerm.free(),
+          const CurbTerm.paid(
+            price: r'$2.50 /h',
+            stay: '4 hour',
+          ).during('Mo-Fr 09:00-15:00'),
+          const CurbTerm.paid(
+            price: r'$4.75 /h',
+            stay: '4 hour',
+          ).during('Mo-Fr 15:00-18:00'),
+        ]);
+        expect(at(spot, 10), (
+          'Payant jusqu’à 18\u00A0h · 2,50\u00A0\$/h',
+          'Ensuite, gratuit. 4,75\u00A0\$/h dès 15\u00A0h. 4\u00A0h au plus.',
+        ));
+        // Quatre heures mèneraient au-delà : la gratuité arrive avant.
+        expect(at(spot, 16), (
+          'Payant jusqu’à 18\u00A0h · 4,75\u00A0\$/h',
+          'Ensuite, gratuit.',
+        ));
+      });
+
+      test('une ville qui ne publie que le payant n’autorise rien', () {
+        final spot = city([
+          const CurbTerm.free(),
+          const CurbTerm.paid().during('Mo-Fr 09:00-18:00'),
+        ], isPriceOnly: true);
+        expect(at(spot, 7), (
+          'Gratuit jusqu’à 9\u00A0h, sauf panneau contraire',
+          'Ensuite, payant.',
+        ));
+        expect(at(city(const [CurbTerm.free()], isPriceOnly: true), 7), (
+          'Gratuit, sauf panneau contraire',
+          null,
+        ));
+      });
+    });
+
+    test('la carte et la fiche disent la même chose', () {
+      for (final regime in ParkingRegime.values) {
+        for (final permission in const [
+          CurbTerm.free(),
+          CurbTerm.paid(),
+          CurbTerm.allowed(),
+          CurbTerm.forbidden(),
+          CurbTerm.reserved('loading_only'),
+          CurbTerm.reserved('charging_only'),
+          CurbTerm.reserved('residents'),
+        ]) {
+          final spot = ParkingSpot(
+            origin: StreetRulesOrigin.city,
+            regime: regime,
+            points: const [LatLng(37.7757, -122.4377)],
+            timeZoneId: 'America/Los_Angeles',
+            rules: CurbRules.of([permission]),
+          );
+          for (final vehicle in TariffVehicle.values) {
+            for (final hasPermit in [true, false]) {
+              expect(
+                curbSpotAccess(
+                  spot,
+                  _tuesday,
+                  vehicle: vehicle,
+                  hasDisabledPermit: hasPermit,
+                ),
+                curbSpotStatus(
+                  spot,
+                  _tuesday,
+                  vehicle: vehicle,
+                  hasDisabledPermit: hasPermit,
+                ).access,
+                reason: '$regime $permission $vehicle $hasPermit',
+              );
+            }
+          }
+        }
+      }
     });
 
     test('heure inconnue : la règle de base, sans l’affirmer pour '
@@ -242,7 +377,7 @@ void main() {
       final live = _spot(
         const {'fee': 'yes'},
         regime: ParkingRegime.payant,
-        origin: StreetRulesOrigin.losAngelesMeters,
+        source: LosAngeles().source,
         occupancyAsOf: _tuesday,
         spaces: const [
           CurbSpace(id: 'a', position: LatLng(34, -118), isVacant: true),
@@ -377,7 +512,7 @@ void main() {
         _spot(
           const {'fee': 'yes', 'charge': r'$2.00 /h', 'maxstay': '2HR'},
           regime: ParkingRegime.payant,
-          origin: StreetRulesOrigin.losAngelesMeters,
+          source: LosAngeles().source,
           zone: 'America/Los_Angeles',
           capacity: 3,
           occupancyAsOf: _tuesday.subtract(const Duration(minutes: 2)),
@@ -398,8 +533,21 @@ void main() {
       );
       expect(find.text('Payant · 2\u00A0\$/h'), findsOneWidget);
       expect(find.text('2\u00A0h au plus.'), findsOneWidget);
-      expect(find.textContaining('LADOT'), findsOneWidget);
-      expect(find.textContaining('nettoyage'), findsOneWidget);
+      expect(
+        find.text(
+          'Non publié par LADOT, à lire sur les panneaux\u00A0: les heures '
+          'payantes et les jours de nettoyage.',
+          findRichText: true,
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          'LADOT · la signalisation sur place prévaut',
+          findRichText: true,
+        ),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     });
 

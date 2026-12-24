@@ -341,10 +341,9 @@ void main() {
     );
 
     await show();
+    // Deux heures mèneraient au-delà : l'interdiction arrive avant.
     expect(
-      find.text(
-        'Payant jusqu’à 16\u00A0h. Ensuite, stationnement interdit. 2\u00A0h au plus.',
-      ),
+      find.text('Payant jusqu’à 16\u00A0h. Ensuite, stationnement interdit.'),
       findsOneWidget,
     );
     expect(find.textContaining('le panneau fait foi'), findsOneWidget);

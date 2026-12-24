@@ -5,6 +5,7 @@ import 'package:parking_app/models/driving_times.dart';
 import 'package:parking_app/models/osm_area.dart';
 import 'package:parking_app/models/parking_spot.dart';
 import 'package:parking_app/models/street_segment.dart';
+import 'package:parking_app/services/cities/los_angeles.dart';
 import 'package:parking_app/services/curb_rules.dart';
 import 'package:parking_app/services/geocoding_service.dart';
 import 'package:parking_app/services/osm_curb_parser.dart';
@@ -64,7 +65,8 @@ ParkingSpot meters(int block, {List<bool?> states = const [null, null]}) {
     LatLng(latitude, losAngeles.longitude + 0.0005),
   ];
   return ParkingSpot(
-    origin: StreetRulesOrigin.losAngelesMeters,
+    origin: StreetRulesOrigin.city,
+    source: LosAngeles().source,
     regime: ParkingRegime.payant,
     points: points,
     streetName: 'Block $block',

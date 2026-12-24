@@ -6,6 +6,7 @@ import '../models/osm_area.dart';
 import '../models/parking_spot.dart';
 import '../models/street_segment.dart';
 import 'curb_rules.dart';
+import 'local_plane.dart';
 
 /// Part des rues dont le stationnement est renseigné autour d'un point.
 ///
@@ -168,16 +169,21 @@ class OsmCurbParser {
   /// Rangées de places de la zone : bordures décrites sur la rue, places
   /// dessinées à part, et places réservées repérées une à une.
   List<ParkingSpot> spots(OsmArea area) {
-    final degrees = _junctionDegrees(area);
-    final streets = [
-      for (final street in area.streets) (street, _blocks(street, degrees)),
-    ];
+    final streets = blocksOf(area);
     return List.unmodifiable([
       for (final (street, blocks) in streets) ..._streetSides(street, blocks),
       for (final bay in area.curbsideBays) ?_bay(bay, streets),
       for (final space in area.parkingSpaces) ?_reservedSpace(space, streets),
       for (final bay in area.motorcycleParkings) ?_motorcycles(bay, streets),
     ]);
+  }
+
+  /// Rues de la zone, et leurs portions d'un carrefour au suivant.
+  static List<OsmStreet> blocksOf(OsmArea area) {
+    final degrees = _junctionDegrees(area);
+    return [
+      for (final street in area.streets) (street, _blocks(street, degrees)),
+    ];
   }
 
   /// Portions d'une rue entre deux carrefours, numérotées dans l'ordre.
@@ -269,10 +275,12 @@ class OsmCurbParser {
       final presence = _presence(street.tags, side);
       // « separate » : les places sont dessinées à part, voir [_bay].
       if (presence == null || presence == 'separate') continue;
-      final rules = CurbRules.fromTags(
-        (attribute) => _attribute(street.tags, side, attribute),
-      );
       final forbidden = _absent.contains(presence);
+      final rules = CurbRules.fromTags(
+        (attribute) =>
+            _attribute(street.tags, side, attribute) ??
+            (forbidden && attribute == 'restriction' ? 'no_parking' : null),
+      );
       final orientation = _Orientation.of(
         _attribute(street.tags, side, 'orientation') ??
             street.tags['parking:lane:$side'] ??
@@ -286,7 +294,7 @@ class OsmCurbParser {
           ? _positive(_attribute(street.tags, side, 'capacity'))
           : null;
       for (final (index, block) in blocks.indexed) {
-        final plane = _Plane(block.points.first);
+        final plane = LocalPlane(block.points.first);
         final length = plane.length(block.points);
         if (length < _minimumStretchMeters) continue;
         final places = forbidden
@@ -302,7 +310,7 @@ class OsmCurbParser {
               side == 'right' ? offset : -offset,
             ),
             streetName: street.name,
-            sideLabel: _sideLabel(
+            sideLabel: curbSideLabel(
               plane.bearing(block.points) + (side == 'right' ? 90 : -90),
             ),
             orientation: orientation,
@@ -336,7 +344,7 @@ class OsmCurbParser {
       final isLast = i == line.length - 1;
       if (!isLast && !isJunction(line[i])) continue;
       final part = line.sublist(start, i + 1);
-      final plane = _Plane(part.first);
+      final plane = LocalPlane(part.first);
       final trimmed = plane.trim(
         part,
         isJunction(part.first) ? _crossingClearanceMeters : 0,
@@ -372,7 +380,7 @@ class OsmCurbParser {
 
   // ── Places dessinées à part ──────────────────────────────────────────────
 
-  ParkingSpot? _bay(OsmFeature bay, List<_Street> streets) {
+  ParkingSpot? _bay(OsmFeature bay, List<OsmStreet> streets) {
     final rules = CurbRules.fromTags((attribute) => bay.tags[attribute]);
     final axis = _axis(bay);
     final declared = _positive(bay.tags['capacity']);
@@ -390,7 +398,7 @@ class OsmCurbParser {
       regime: _regime(rules),
       points: axis.points,
       streetName: bay.name ?? street?.name,
-      sideLabel: street == null ? null : _sideLabel(street.bearing),
+      sideLabel: street == null ? null : curbSideLabel(street.bearing),
       orientation: declaredOrientation,
       capacity: declared ?? math.max(1, orientation.placesOn(axis.length)),
       isDeclared: declared != null,
@@ -401,7 +409,7 @@ class OsmCurbParser {
 
   /// Place individuelle réservée (personnes handicapées, recharge). Les
   /// autres font partie d'un parking déjà listé.
-  ParkingSpot? _reservedSpace(OsmFeature space, List<_Street> streets) {
+  ParkingSpot? _reservedSpace(OsmFeature space, List<OsmStreet> streets) {
     final kind = space.tags['parking_space'] ?? space.tags['access'];
     final isDisabled =
         kind == 'disabled' ||
@@ -424,7 +432,7 @@ class OsmCurbParser {
       regime: _regime(rules),
       points: _tick(space.center),
       streetName: street.name,
-      sideLabel: _sideLabel(street.bearing),
+      sideLabel: curbSideLabel(street.bearing),
       orientation: null,
       capacity: _positive(space.tags['capacity']) ?? 1,
       isDeclared: true,
@@ -434,7 +442,7 @@ class OsmCurbParser {
   }
 
   /// Emplacement réservé aux deux-roues motorisés, ouvert à tous.
-  ParkingSpot? _motorcycles(OsmFeature bay, List<_Street> streets) {
+  ParkingSpot? _motorcycles(OsmFeature bay, List<OsmStreet> streets) {
     if (const {
       'private',
       'no',
@@ -451,7 +459,7 @@ class OsmCurbParser {
       regime: ParkingRegime.moto,
       points: _axis(bay).points,
       streetName: bay.name ?? street?.name,
-      sideLabel: street == null ? null : _sideLabel(street.bearing),
+      sideLabel: street == null ? null : curbSideLabel(street.bearing),
       orientation: null,
       capacity: declared,
       isDeclared: declared != null,
@@ -514,18 +522,18 @@ class OsmCurbParser {
   /// portion de cette rue qui passe devant.
   static ({String? name, double bearing, CurbBlock? block})? _nearestStreet(
     LatLng point,
-    List<_Street> streets,
+    List<OsmStreet> streets,
   ) {
-    final plane = _Plane(point);
-    _Street? nearest;
+    final plane = LocalPlane(point);
+    OsmStreet? nearest;
     var bearing = 0.0;
     var best = _nearStreetMeters;
     for (final candidate in streets) {
       for (final line in candidate.$1.lines) {
-        final (distance, direction) = plane.towardOrigin(line);
-        if (distance < best) {
-          best = distance;
-          bearing = direction;
+        final foot = plane.footOn(line);
+        if (foot.distance < best) {
+          best = foot.distance;
+          bearing = foot.bearing;
           nearest = candidate;
         }
       }
@@ -534,7 +542,7 @@ class OsmCurbParser {
     CurbBlock? block;
     var bestBlock = _nearStreetMeters;
     for (final candidate in nearest.$2) {
-      final (distance, _) = plane.towardOrigin(candidate.points);
+      final distance = plane.footOn(candidate.points).distance;
       if (distance < bestBlock) {
         bestBlock = distance;
         block = candidate;
@@ -542,20 +550,6 @@ class OsmCurbParser {
     }
     return (name: nearest.$1.name, bearing: bearing, block: block);
   }
-
-  static const _sides = [
-    'nord',
-    'nord-est',
-    'est',
-    'sud-est',
-    'sud',
-    'sud-ouest',
-    'ouest',
-    'nord-ouest',
-  ];
-
-  static String _sideLabel(double bearing) =>
-      'Côté ${_sides[(((bearing % 360) + 360) % 360 / 45).round() % 8]}';
 
   /// Petit trait posé sur un point, pour les objets sans longueur.
   static List<LatLng> _tick(LatLng point) => [
@@ -571,7 +565,7 @@ class OsmCurbParser {
     if (line.length < 2) {
       return (points: _tick(line.first), length: 0, depth: 0);
     }
-    final plane = _Plane(bay.center);
+    final plane = LocalPlane(bay.center);
     if (!bay.isArea) {
       return (points: line, length: plane.length(line), depth: 0);
     }
@@ -612,125 +606,21 @@ class OsmCurbParser {
 
 typedef _Key = (int, int);
 
+const _sides = [
+  'nord',
+  'nord-est',
+  'est',
+  'sud-est',
+  'sud',
+  'sud-ouest',
+  'ouest',
+  'nord-ouest',
+];
+
+/// « Côté sud » : le trottoir qu'on trouve en partant du milieu de la rue vers
+/// [bearing], en degrés depuis le nord.
+String curbSideLabel(double bearing) =>
+    'Côté ${_sides[(((bearing % 360) + 360) % 360 / 45).round() % 8]}';
+
 /// Une rue et ses portions entre carrefours.
-typedef _Street = (OsmFeature, List<CurbBlock>);
-
-/// Plan local en mètres autour d'un point : exact au centimètre à l'échelle
-/// d'une rue.
-class _Plane {
-  _Plane(this.origin)
-    : _scale = math.max(1e-6, math.cos(origin.latitude * _radians));
-
-  static const double _radians = math.pi / 180;
-  static const double _earthMeters = 6371000;
-
-  final LatLng origin;
-  final double _scale;
-
-  (double, double) toMeters(LatLng point) => (
-    (point.longitude - origin.longitude) * _radians * _earthMeters * _scale,
-    (point.latitude - origin.latitude) * _radians * _earthMeters,
-  );
-
-  LatLng toLatLng((double, double) point) => LatLng(
-    origin.latitude + point.$2 / _earthMeters / _radians,
-    origin.longitude + point.$1 / (_earthMeters * _scale) / _radians,
-  );
-
-  double length(List<LatLng> line) {
-    var total = 0.0;
-    var previous = toMeters(line.first);
-    for (final point in line.skip(1)) {
-      final current = toMeters(point);
-      total += _norm(current.$1 - previous.$1, current.$2 - previous.$2);
-      previous = current;
-    }
-    return total;
-  }
-
-  static double _norm(double x, double y) => math.sqrt(x * x + y * y);
-
-  /// Direction générale de [line], en degrés depuis le nord.
-  double bearing(List<LatLng> line) {
-    final start = toMeters(line.first);
-    final end = toMeters(line.last);
-    return math.atan2(end.$1 - start.$1, end.$2 - start.$2) / _radians;
-  }
-
-  /// Décale [line] de [meters] vers la droite (à gauche si négatif).
-  List<LatLng> offset(List<LatLng> line, double meters) {
-    final points = [for (final point in line) toMeters(point)];
-    return [
-      for (var i = 0; i < points.length; i++)
-        () {
-          final before = points[math.max(0, i - 1)];
-          final after = points[math.min(points.length - 1, i + 1)];
-          final dx = after.$1 - before.$1;
-          final dy = after.$2 - before.$2;
-          final norm = _norm(dx, dy);
-          if (norm == 0) return line[i];
-          return toLatLng((
-            points[i].$1 + dy / norm * meters,
-            points[i].$2 - dx / norm * meters,
-          ));
-        }(),
-    ];
-  }
-
-  /// Retire [start] mètres au début et [end] à la fin ; null s'il ne reste
-  /// rien.
-  List<LatLng>? trim(List<LatLng> line, double start, double end) {
-    final total = length(line);
-    if (total - start - end <= 0) return null;
-    final points = [for (final point in line) toMeters(point)];
-    final result = <LatLng>[];
-    var walked = 0.0;
-    for (var i = 0; i < points.length - 1; i++) {
-      final (ax, ay) = points[i];
-      final (bx, by) = points[i + 1];
-      final step = _norm(bx - ax, by - ay);
-      if (step == 0) continue;
-      LatLng at(double distance) {
-        final ratio = ((distance - walked) / step).clamp(0.0, 1.0);
-        return toLatLng((ax + (bx - ax) * ratio, ay + (by - ay) * ratio));
-      }
-
-      if (result.isEmpty && walked + step >= start) result.add(at(start));
-      if (result.isNotEmpty) {
-        if (walked + step >= total - end) {
-          result.add(at(total - end));
-          break;
-        }
-        result.add(line[i + 1]);
-      }
-      walked += step;
-    }
-    return result.length < 2 ? null : result;
-  }
-
-  /// Distance de l'origine du plan à [line], et direction depuis la ligne
-  /// vers l'origine.
-  (double, double) towardOrigin(List<LatLng> line) {
-    var best = double.infinity;
-    var bearing = 0.0;
-    var previous = toMeters(line.first);
-    for (final point in line.skip(1)) {
-      final current = toMeters(point);
-      final dx = current.$1 - previous.$1;
-      final dy = current.$2 - previous.$2;
-      final squared = dx * dx + dy * dy;
-      final ratio = squared == 0
-          ? 0.0
-          : (-(previous.$1 * dx + previous.$2 * dy) / squared).clamp(0.0, 1.0);
-      final x = previous.$1 + dx * ratio;
-      final y = previous.$2 + dy * ratio;
-      final distance = _norm(x, y);
-      if (distance < best) {
-        best = distance;
-        bearing = math.atan2(-x, -y) / _radians;
-      }
-      previous = current;
-    }
-    return (best, bearing);
-  }
-}
+typedef OsmStreet = (OsmFeature, List<CurbBlock>);

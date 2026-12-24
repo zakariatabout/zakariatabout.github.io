@@ -9,6 +9,7 @@ import 'curb_rules.dart';
 import 'curb_spot_rules.dart';
 import 'paris_parking_rules.dart';
 import 'paris_time.dart';
+import 'weekly_schedule.dart' show wallClock;
 
 /// Rue où est la voiture, hors de Paris : ses règles sont retenues avec elle,
 /// et la fiche les rappelle sans renvoyer sa position à personne.
@@ -61,7 +62,11 @@ class ParkedCurb {
   static ParkedCurb? fromJson(Object? raw) {
     if (raw is! Map) return null;
     final regime = ParkingRegime.values.asNameMap()[raw['regime']];
-    final origin = StreetRulesOrigin.values.asNameMap()[raw['origin']];
+    final origin = switch (raw['origin']) {
+      // Avant la version 1.8, seule Los Angeles publiait ses parcmètres.
+      'losAngelesMeters' => StreetRulesOrigin.city,
+      final name => StreetRulesOrigin.values.asNameMap()[name],
+    };
     final rules = CurbRules.fromJson(raw['rules']);
     if (regime == null || origin == null || rules == null) return null;
     final zone = raw['timeZone'];
@@ -113,8 +118,8 @@ class StreetChange {
     if (!isBan && !(isPaid && isWelcome)) return null;
     // Deux heures murales : une nuit de changement d'heure, l'écart se
     // corrige à l'arrivée.
-    var at = instant.toUtc().add(_wall(until).difference(_wall(now)));
-    at = at.add(_wall(until).difference(_wall(curb.localTime(at)!)));
+    var at = instant.toUtc().add(until.difference(wallClock(now)));
+    at = at.add(until.difference(wallClock(curb.localTime(at)!)));
     return StreetChange(at: at, localTime: until, isBan: isBan);
   }
 
@@ -126,7 +131,4 @@ class StreetChange {
   /// Vrai si l'on n'a plus le droit d'y rester ; faux si la rue devient
   /// payante.
   final bool isBan;
-
-  static DateTime _wall(DateTime time) =>
-      DateTime.utc(time.year, time.month, time.day, time.hour, time.minute);
 }

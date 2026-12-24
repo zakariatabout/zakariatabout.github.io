@@ -206,6 +206,51 @@ void main() {
     });
   });
 
+  test('à plus de six jours, le jour porte sa date', () {
+    final monday = DateTime(2026, 12, 21, 14);
+    final sunday = DateTime(2026, 12, 27, 9);
+    final later = DateTime(2027, 1, 5, 9);
+    expect(grammar.until(sunday, monday), 'jusqu’à dimanche 9\u00A0h');
+    expect(grammar.until(later, monday), 'jusqu’à mardi 5 janv. 9\u00A0h');
+    for (final (language, text) in [
+      (AppLanguage.english, 'until 9:00 Tuesday, 5 Jan'),
+      (AppLanguage.spanish, 'hasta el martes 5 ene. a las 9:00'),
+      (AppLanguage.german, 'bis Dienstag, 5. Jan. 9:00\u00A0Uhr'),
+      (AppLanguage.italian, 'fino a martedì 5 gen alle 9:00'),
+      (AppLanguage.portuguese, 'até terça, 5 jan. às 9:00'),
+    ]) {
+      useLanguage(language);
+      expect(grammar.until(later, monday), text, reason: language.name);
+    }
+  });
+
+  test('un rang dans le mois se dit dans chaque langue', () {
+    for (final (language, tuesdays, sunday) in [
+      (AppLanguage.french, '1er et 3e mardi du mois', '2e dimanche du mois'),
+      (
+        AppLanguage.english,
+        '1st and 3rd Tuesday of the month',
+        '2nd Sunday of the month',
+      ),
+      (
+        AppLanguage.spanish,
+        '1.er y 3.er martes del mes',
+        '2.º domingo del mes',
+      ),
+      (
+        AppLanguage.german,
+        '1. und 3. Dienstag im Monat',
+        '2. Sonntag im Monat',
+      ),
+      (AppLanguage.italian, '1º e 3º martedì del mese', '2ª domenica del mese'),
+      (AppLanguage.portuguese, '1ª e 3ª terça do mês', '2º domingo do mês'),
+    ]) {
+      useLanguage(language);
+      expect(grammar.daysOfMonth([1, 3], 1), tuesdays);
+      expect(grammar.daysOfMonth([2], 6), sunday);
+    }
+  });
+
   test('nuits de changement d’heure : « demain » reste demain', () {
     for (final (zone, evening, morning) in [
       // 23 h seulement séparent les deux minuits…

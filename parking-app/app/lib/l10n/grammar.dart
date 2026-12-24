@@ -66,6 +66,19 @@ abstract class Grammar {
   /// « 12 janv. ».
   String date(DateTime day) => '${day.day} ${shortMonths[day.month - 1]}';
 
+  /// « lundi » ; « lundi 4 janv. » dès qu'un autre lundi vient avant.
+  String dayName(DateTime moment, DateTime now) {
+    final name = weekdays[moment.weekday - 1];
+    return _daysBetween(moment, now).abs() < 7
+        ? name
+        : '$name$_beforeDate${date(moment)}';
+  }
+
+  String get _beforeDate => ' ';
+
+  /// « 1er et 3e mardi du mois » ; [day] : 0 pour lundi.
+  String daysOfMonth(List<int> ranks, int day);
+
   /// « 20:00 », « minuit », « demain 9:00 », « lundi 9:00 » ; « aujourd’hui
   /// 9:00 » si [saysToday].
   String moment(DateTime moment, DateTime now, {bool saysToday = false}) =>
@@ -73,7 +86,7 @@ abstract class Grammar {
         _Day.midnight => saysToday ? '$today $midnight' : midnight,
         _Day.today => saysToday ? '$today ${hour(moment)}' : hour(moment),
         _Day.tomorrow => '$tomorrow ${hour(moment)}',
-        _Day.later => '${weekdays[moment.weekday - 1]} ${hour(moment)}',
+        _Day.later => '${dayName(moment, now)} ${hour(moment)}',
       };
 
   /// « jusqu’à 20 h », « jusqu’à demain 9 h ».
@@ -146,13 +159,15 @@ abstract class Grammar {
   /// Un quart de mile, un demi-mile, trois quarts de mile.
   String quarterMiles(int quarters, {required bool isAfterIn});
 
+  /// Jours comptés en UTC : une nuit de changement d'heure n'a que 23 h.
+  static int _daysBetween(DateTime moment, DateTime now) => DateTime.utc(
+    moment.year,
+    moment.month,
+    moment.day,
+  ).difference(DateTime.utc(now.year, now.month, now.day)).inDays;
+
   static _Day _dayOf(DateTime moment, DateTime now) {
-    // Jours comptés en UTC : une nuit de changement d'heure n'a que 23 h.
-    final days = DateTime.utc(
-      moment.year,
-      moment.month,
-      moment.day,
-    ).difference(DateTime.utc(now.year, now.month, now.day)).inDays;
+    final days = _daysBetween(moment, now);
     if (days == 1 && moment.hour == 0 && moment.minute == 0) {
       return _Day.midnight;
     }
@@ -248,6 +263,10 @@ class FrenchGrammar extends Grammar {
       ? '${minutes ~/ 60}\u00A0h\u00A0${(minutes % 60).toString().padLeft(2, '0')}'
       : super.duration(minutes);
   @override
+  String daysOfMonth(List<int> ranks, int day) =>
+      '${join([for (final rank in ranks) rank == 1 ? '1er' : '${rank}e'])} '
+      '${weekdays[day]} du mois';
+  @override
   String ordinal(int rank) => rank == 1 ? '1re' : '${rank}e';
   @override
   String road(String number) =>
@@ -329,7 +348,7 @@ class EnglishGrammar extends Grammar {
         _Day.midnight => midnight,
         _Day.today => hour(moment),
         _Day.tomorrow => '${hour(moment)} tomorrow',
-        _Day.later => '${hour(moment)} ${weekdays[moment.weekday - 1]}',
+        _Day.later => '${hour(moment)} ${dayName(moment, now)}',
       };
   @override
   String until(DateTime moment, DateTime now) => 'until ${_after(moment, now)}';
@@ -344,10 +363,16 @@ class EnglishGrammar extends Grammar {
       switch (Grammar._dayOf(moment, now)) {
         _Day.midnight || _Day.today => 'today ${at(moment, now)}',
         _Day.tomorrow => 'tomorrow at ${hour(moment)}',
-        _Day.later => '${weekdays[moment.weekday - 1]} at ${hour(moment)}',
+        _Day.later => '${dayName(moment, now)} at ${hour(moment)}',
       };
   @override
   String get hourUnit => 'hr';
+  @override
+  String get _beforeDate => ', ';
+  @override
+  String daysOfMonth(List<int> ranks, int day) =>
+      '${join([for (final rank in ranks) ordinal(rank)])} '
+      '${weekdays[day]} of the month';
   @override
   String ordinal(int rank) => switch (rank) {
     1 => '1st',
@@ -420,7 +445,7 @@ class SpanishGrammar extends Grammar {
         _Day.midnight => '$sameDay $midnight',
         _Day.today => '$sameDay ${_hours(moment)}',
         _Day.tomorrow => 'mañana a ${_hours(moment)}',
-        _Day.later => 'el ${weekdays[moment.weekday - 1]} a ${_hours(moment)}',
+        _Day.later => 'el ${dayName(moment, now)} a ${_hours(moment)}',
       };
 
   String _linked(DateTime moment, DateTime now, String word) {
@@ -437,6 +462,10 @@ class SpanishGrammar extends Grammar {
   @override
   String todayAt(DateTime moment, DateTime now) =>
       _phrase(moment, now, 'hoy a');
+  @override
+  String daysOfMonth(List<int> ranks, int day) =>
+      '${join([for (final rank in ranks) rank == 1 || rank == 3 ? '$rank.er' : '$rank.º'])} '
+      '${weekdays[day]} del mes';
   @override
   String ordinal(int rank) => '$rank.ª';
   @override
@@ -504,15 +533,13 @@ class GermanGrammar extends Grammar {
   @override
   String since(DateTime moment, DateTime now) => _phrase(moment, now, 'seit');
   @override
-  String at(DateTime moment, DateTime now) => switch (Grammar._dayOf(
-    moment,
-    now,
-  )) {
-    _Day.midnight => 'um $midnight',
-    _Day.today => 'um ${hour(moment)}\u00A0Uhr',
-    _Day.tomorrow => 'morgen um ${hour(moment)}\u00A0Uhr',
-    _Day.later => '${weekdays[moment.weekday - 1]} um ${hour(moment)}\u00A0Uhr',
-  };
+  String at(DateTime moment, DateTime now) =>
+      switch (Grammar._dayOf(moment, now)) {
+        _Day.midnight => 'um $midnight',
+        _Day.today => 'um ${hour(moment)}\u00A0Uhr',
+        _Day.tomorrow => 'morgen um ${hour(moment)}\u00A0Uhr',
+        _Day.later => '${dayName(moment, now)} um ${hour(moment)}\u00A0Uhr',
+      };
   @override
   String todayAt(DateTime moment, DateTime now) =>
       switch (Grammar._dayOf(moment, now)) {
@@ -524,6 +551,12 @@ class GermanGrammar extends Grammar {
   @override
   String duration(int minutes) =>
       super.duration(minutes).replaceFirst(RegExp(r'min$'), 'Min.');
+  @override
+  String get _beforeDate => ', ';
+  @override
+  String daysOfMonth(List<int> ranks, int day) =>
+      '${join([for (final rank in ranks) '$rank.'])} '
+      '${weekdays[day]} im Monat';
   @override
   String ordinal(int rank) => '$rank.';
   @override
@@ -595,7 +628,7 @@ class ItalianGrammar extends Grammar {
   String _day(DateTime moment, DateTime now) =>
       switch (Grammar._dayOf(moment, now)) {
         _Day.tomorrow => 'domani ${_hours(moment, 'a')}',
-        _ => '${weekdays[moment.weekday - 1]} ${_hours(moment, 'a')}',
+        _ => '${dayName(moment, now)} ${_hours(moment, 'a')}',
       };
 
   String _phrase(DateTime moment, DateTime now, String before, String stem) =>
@@ -622,6 +655,12 @@ class ItalianGrammar extends Grammar {
         _Day.midnight || _Day.today => 'oggi ${at(moment, now)}',
         _ => at(moment, now),
       };
+
+  /// « 1º e 3º martedì del mese », « 1ª domenica del mese ».
+  @override
+  String daysOfMonth(List<int> ranks, int day) =>
+      '${join([for (final rank in ranks) '$rank${day == 6 ? 'ª' : 'º'}'])} '
+      '${weekdays[day]} del mese';
   @override
   String ordinal(int rank) => '$rankª';
 
@@ -696,7 +735,7 @@ class PortugueseGrammar extends Grammar {
   String _day(DateTime moment, DateTime now) =>
       switch (Grammar._dayOf(moment, now)) {
         _Day.tomorrow => 'amanhã ${_hours(moment, a: 'à')}',
-        _ => '${weekdays[moment.weekday - 1]} ${_hours(moment, a: 'à')}',
+        _ => '${dayName(moment, now)} ${_hours(moment, a: 'à')}',
       };
   @override
   String until(DateTime moment, DateTime now) =>
@@ -732,6 +771,14 @@ class PortugueseGrammar extends Grammar {
         _Day.midnight || _Day.today => 'hoje ${at(moment, now)}',
         _ => at(moment, now),
       };
+  @override
+  String get _beforeDate => ', ';
+
+  /// « 1ª e 3ª terça do mês », « 1º sábado do mês ».
+  @override
+  String daysOfMonth(List<int> ranks, int day) =>
+      '${join([for (final rank in ranks) '$rank${day < 5 ? 'ª' : 'º'}'])} '
+      '${weekdays[day]} do mês';
   @override
   String ordinal(int rank) => '$rankª';
 

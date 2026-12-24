@@ -6,6 +6,7 @@ import '../controllers/parking_map_controller.dart';
 import '../controllers/street_options.dart';
 import '../design_system/design_system.dart';
 import '../models/city_insights.dart';
+import '../models/street_source.dart';
 import '../services/garage_summary.dart';
 import '../services/paris_time.dart';
 import 'park_insights.dart';
@@ -289,7 +290,6 @@ class _ParkDestinationPanelState extends State<ParkDestinationPanel> {
         'écartés.',
       );
     }
-    final isOfficial = _state.hasVerifiedLegalCoverage;
     if (_state.isParis) {
       return [
         tr(
@@ -305,11 +305,18 @@ class _ParkDestinationPanelState extends State<ParkDestinationPanel> {
       ].join(' ');
     }
     return [
-      if (isOfficial)
-        tr(
-          'Parcmètres et capteurs de la ville de Los Angeles (LADOT). Une '
-          'place libre peut être prise avant votre arrivée.',
-        )
+      if (_state.sources.isNotEmpty)
+        _state.hasSensors
+            ? tr(
+                'Places et capteurs publiés par {publisher}. Une place libre '
+                'peut être prise avant votre arrivée.',
+                {'publisher': publishersOf(_state.sources)},
+              )
+            : tr(
+                'Règles publiées par {publisher}\u00A0: le panneau sur place '
+                'fait foi.',
+                {'publisher': publishersOf(_state.sources)},
+              )
       else
         tr(
           'Règles relevées par les contributeurs d’OpenStreetMap\u00A0: le panneau '

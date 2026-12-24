@@ -3,7 +3,7 @@ import 'package:parking_app/services/weekly_schedule.dart';
 
 /// Lundi 21 décembre 2026.
 DateTime _at(int day, int hour, [int minute = 0]) =>
-    DateTime(2026, 12, 20 + day, hour, minute);
+    DateTime.utc(2026, 12, 20 + day, hour, minute);
 
 void main() {
   test('jours et heures simples', () {
@@ -71,6 +71,66 @@ void main() {
     expect(schedule.describe(), '24\u00A0h/24');
   });
 
+  group('un rang dans le mois', () {
+    test('« 1er et 3e mardi » : ni le 2e, ni le 4e, ni le 5e', () {
+      final schedule = WeeklySchedule.tryParse('Tu[1,3] 08:00-10:00')!;
+
+      // En décembre 2026, les mardis sont les 1, 8, 15, 22 et 29.
+      expect(
+        [
+          for (var day = 1; day <= 31; day++)
+            if (schedule.isActiveAt(DateTime.utc(2026, 12, day, 9))) day,
+        ],
+        [1, 15],
+      );
+      // Le 5 janvier 2027 est le premier mardi, à quinze jours de là.
+      expect(schedule.nextChange(_at(2, 9)), DateTime.utc(2027, 1, 5, 8));
+      expect(
+        schedule.describe(),
+        '1er et 3e mardi du mois, 8\u00A0h–10\u00A0h',
+      );
+    });
+
+    test('le dernier vendredi, dans un mois de quatre ou de cinq', () {
+      final schedule = WeeklySchedule.tryParse('Fr[-1] 20:00-22:00')!;
+
+      expect(schedule.isActiveAt(DateTime.utc(2026, 12, 25, 21)), isTrue);
+      expect(schedule.isActiveAt(DateTime.utc(2027, 1, 22, 21)), isFalse);
+      expect(schedule.isActiveAt(DateTime.utc(2027, 1, 29, 21)), isTrue);
+      expect(schedule.describe(), isNull);
+    });
+
+    test('une nuit rangée au 2e lundi déborde sur le mardi qui suit', () {
+      final schedule = WeeklySchedule.tryParse('Mo[2] 23:00-02:00')!;
+
+      expect(schedule.isActiveAt(DateTime.utc(2026, 12, 14, 23, 30)), isTrue);
+      expect(schedule.isActiveAt(DateTime.utc(2026, 12, 15, 1)), isTrue);
+      expect(schedule.isActiveAt(DateTime.utc(2026, 12, 8, 1)), isFalse);
+    });
+  });
+
+  group('des mois', () {
+    test('d’avril à novembre : l’hiver ne compte pas', () {
+      final schedule = WeeklySchedule.tryParse('Apr-Nov Mo-Fr 08:00-10:00')!;
+
+      expect(schedule.isActiveAt(DateTime.utc(2026, 11, 30, 9)), isTrue);
+      expect(schedule.isActiveAt(_at(1, 9)), isFalse);
+      // Le 1er avril 2027 est un jeudi.
+      expect(schedule.nextChange(_at(1, 9)), DateTime.utc(2027, 4, 1, 8));
+      expect(schedule.describe(), isNull);
+    });
+
+    test('de novembre à mars : le Nouvel An est dedans', () {
+      final schedule = WeeklySchedule.tryParse('Nov 15-Mar 15: 02:00-06:00')!;
+
+      expect(schedule.isActiveAt(DateTime.utc(2026, 11, 14, 3)), isFalse);
+      expect(schedule.isActiveAt(DateTime.utc(2026, 11, 15, 3)), isTrue);
+      expect(schedule.isActiveAt(DateTime.utc(2027, 1, 1, 3)), isTrue);
+      expect(schedule.isActiveAt(DateTime.utc(2027, 3, 15, 3)), isTrue);
+      expect(schedule.isActiveAt(DateTime.utc(2027, 3, 16, 3)), isFalse);
+    });
+  });
+
   test('les jours fériés sont signalés, jamais supposés', () {
     final schedule = WeeklySchedule.tryParse('Mo-Fr 09:00-19:00; PH off')!;
 
@@ -87,7 +147,6 @@ void main() {
     for (final text in [
       '',
       'stay < 30 minutes',
-      'Jan-Mar Mo-Fr 08:00-18:00',
       'sunrise-sunset',
       'Mo-Fr 08:00-18:00 "sur rendez-vous"',
       'SH Mo-Fr 08:00-18:00',
@@ -95,7 +154,12 @@ void main() {
       'Mo-Fr 8h-18h',
       '1-15',
       'week 1-20 Mo',
-      'Mo[1] 08:00-10:00',
+      'Mo[0] 08:00-10:00',
+      'Mo[6] 08:00-10:00',
+      'Mo[1 08:00-10:00',
+      'Mo-Fr[1] 08:00-10:00',
+      'Apr 40-Nov Mo 08:00-10:00',
+      'Apr-Nov-Dec Mo 08:00-10:00',
       'First half of each month',
       'Mo-Fr 08:00-18:00 off',
       'Mo-',
