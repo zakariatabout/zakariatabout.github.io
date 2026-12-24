@@ -2089,13 +2089,15 @@ void main() {
     expect(sheet, findsOneWidget);
     expect(find.byTooltip('Réglages'), findsOneWidget);
 
-    // Champ vide : les raccourcis restent, les boutons de carte s'effacent.
+    // Champ vide : une liste sous le champ, et rien d'autre.
     addTearDown(tester.view.resetViewInsets);
+    await tester.tap(find.byType(TextField));
     tester.view.viewInsets = FakeViewPadding(
       bottom: 336 * tester.view.devicePixelRatio,
     );
     await tester.pump();
-    expect(sheet, findsOneWidget);
+    expect(sheet, findsNothing);
+    expect(find.text('Autour de moi').hitTestable(), findsOneWidget);
     expect(find.byTooltip('Réglages'), findsNothing);
 
     await tester.enterText(find.byType(TextField), 'rue ober');
@@ -2109,6 +2111,165 @@ void main() {
     expect(sheet, findsOneWidget);
 
     await _dispose(tester, controller);
+  });
+
+  group('recherche, clavier ouvert', () {
+    const republique = LatLng(48.8674, 2.3636);
+    const lille = LatLng(50.6292, 3.0573);
+
+    Future<ParkingMapController> open(
+      WidgetTester tester, {
+      InMemorySavedPlacesStore? store,
+      bool selectDestination = false,
+    }) async {
+      final controller = await _readyController(
+        selectDestination: selectDestination,
+      );
+      await _pump(
+        tester,
+        controller: controller,
+        store: _MemoryStore(),
+        location: _FixedLocation(),
+        savedPlacesStore:
+            store ??
+            InMemorySavedPlacesStore(
+              SavedPlaces.empty
+                  .withHome(
+                    SavedPlace.fromAddress(
+                      displayName: 'Grand-Place, 59000 Lille',
+                      position: lille,
+                    ),
+                  )
+                  .recordRecent(
+                    SavedPlace.fromAddress(
+                      displayName: 'Place de la République, 75011 Paris',
+                      position: republique,
+                    ),
+                    at: DateTime.now(),
+                  ),
+            ),
+      );
+      await tester.pumpAndSettle();
+      addTearDown(tester.view.resetViewInsets);
+      await tester.tap(find.byType(TextField));
+      tester.view.viewInsets = FakeViewPadding(
+        bottom: 336 * tester.view.devicePixelRatio,
+      );
+      await tester.pump();
+      return controller;
+    }
+
+    testWidgets('tout ce qui est enregistré se lit sous le champ', (
+      tester,
+    ) async {
+      final controller = await open(tester);
+      final field = tester.getRect(find.byType(TextField)).bottom;
+      final keyboard =
+          tester.view.physicalSize.height / tester.view.devicePixelRatio - 336;
+      for (final name in [
+        'Autour de moi',
+        'Domicile',
+        'Place de la République',
+      ]) {
+        final row = tester.getRect(find.text(name).hitTestable());
+        expect(row.top, greaterThan(field), reason: name);
+        expect(row.bottom, lessThan(keyboard), reason: name);
+      }
+
+      await tester.tap(find.byTooltip('Fermer la recherche'));
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+      expect(find.text('Où voulez-vous vous garer ?'), findsOneWidget);
+      expect(find.byTooltip('Fermer la recherche'), findsNothing);
+      await _dispose(tester, controller);
+    });
+
+    testWidgets('trois lettres suffisent, sans attendre le réseau', (
+      tester,
+    ) async {
+      final controller = await open(tester);
+      await tester.enterText(find.byType(TextField), 'rép');
+      await tester.pump();
+      expect(find.text('Place de la République'), findsOneWidget);
+      expect(find.text('Domicile'), findsNothing);
+      expect(find.text('Autour de moi'), findsNothing);
+
+      // La flèche part tout de suite.
+      await tester.tap(
+        find.byTooltip('Partir vers Place de la République').hitTestable(),
+      );
+      tester.view.resetViewInsets();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(controller.state.destination, republique);
+      expect(controller.state.phase, ParkingMapPhase.guiding);
+      await _dispose(tester, controller);
+    });
+
+    testWidgets('un lieu trouvé deux fois ne se montre qu’une fois', (
+      tester,
+    ) async {
+      final controller = await open(
+        tester,
+        store: InMemorySavedPlacesStore(
+          SavedPlaces.empty.recordRecent(
+            SavedPlace.fromAddress(
+              displayName: '12 Rue Oberkampf 75011 Paris',
+              position: _destination,
+            ),
+            at: DateTime.now(),
+          ),
+        ),
+      );
+      await tester.enterText(find.byType(TextField), 'rue ober');
+      await tester.pump(const Duration(milliseconds: 80));
+      await tester.pump();
+      expect(controller.state.suggestions, hasLength(1));
+      expect(find.text('12 Rue Oberkampf'), findsOneWidget);
+      expect(find.text('12 Rue Oberkampf 75011 Paris'), findsNothing);
+      await _dispose(tester, controller);
+    });
+
+    testWidgets('destination choisie : son nom s’efface à la première lettre', (
+      tester,
+    ) async {
+      final controller = await open(tester, selectDestination: true);
+      await tester.pump();
+      final field = tester.widget<TextField>(find.byType(TextField));
+      expect(field.controller!.text, isNotEmpty);
+      expect(field.controller!.selection.start, 0);
+      expect(field.controller!.selection.end, field.controller!.text.length);
+      // On repart de ses lieux, pas d'une recherche de son nom.
+      expect(find.text('Autour de moi').hitTestable(), findsOneWidget);
+      expect(controller.state.destination, isNotNull);
+      await _dispose(tester, controller);
+    });
+
+    testWidgets('« Là où je suis » devient le domicile', (tester) async {
+      final store = InMemorySavedPlacesStore();
+      final controller = await open(tester, store: store);
+      await tester.tap(find.byTooltip('Fermer la recherche'));
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('saved-place-home')));
+      tester.view.viewInsets = FakeViewPadding(
+        bottom: 336 * tester.view.devicePixelRatio,
+      );
+      await tester.pump();
+      expect(find.textContaining('puis touchez-la'), findsOneWidget);
+      expect(find.byTooltip('Partir vers Domicile'), findsNothing);
+
+      await tester.tap(find.text('Là où je suis'));
+      await tester.pump();
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+      expect(store.places.home, isNotNull);
+      expect(store.places.recents, isEmpty);
+      expect(controller.state.destination, isNull);
+      expect(find.textContaining('Domicile enregistré'), findsOneWidget);
+      await _dispose(tester, controller);
+    });
   });
 
   testWidgets('champ quitté avant la réponse : rien d’affirmé, et la question '

@@ -17,6 +17,7 @@ class ParkSearchShell extends StatefulWidget {
     this.onChanged,
     this.onSubmitted,
     this.onClear,
+    this.onClose,
     this.suggestions,
     this.isLoading = false,
     this.enabled = true,
@@ -37,6 +38,10 @@ class ParkSearchShell extends StatefulWidget {
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
   final VoidCallback? onClear;
+
+  /// Quitter la recherche. La loupe devient une flèche de retour tant que le
+  /// champ est ouvert.
+  final VoidCallback? onClose;
   final Widget? suggestions;
   final bool isLoading;
   final bool enabled;
@@ -211,13 +216,21 @@ class _ParkSearchShellState extends State<ParkSearchShell> {
                         // (filled: true + OutlineInputBorder).
                         filled: false,
                         fillColor: Colors.transparent,
-                        prefixIcon: ExcludeSemantics(
-                          child: Icon(
-                            Icons.search,
-                            size: 22,
-                            color: _focused ? colors.brand : hintColor,
-                          ),
-                        ),
+                        prefixIcon: _focused && widget.onClose != null
+                            ? IconButton(
+                                onPressed: widget.onClose,
+                                tooltip: 'Fermer la recherche',
+                                iconSize: 22,
+                                color: colors.brand,
+                                icon: const BackButtonIcon(),
+                              )
+                            : ExcludeSemantics(
+                                child: Icon(
+                                  Icons.search,
+                                  size: 22,
+                                  color: _focused ? colors.brand : hintColor,
+                                ),
+                              ),
                         suffixIcon: widget.isLoading
                             ? Semantics(
                                 liveRegion: true,

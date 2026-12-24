@@ -10,6 +10,8 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../services/text_fold.dart';
+
 /// Rôle d'un lieu enregistré.
 enum SavedPlaceKind {
   /// Le domicile (un seul).
@@ -395,6 +397,28 @@ class SavedPlaces {
   SavedPlaces clearRecents() {
     if (recents.isEmpty) return this;
     return SavedPlaces(home: home, work: work, favorites: favorites);
+  }
+
+  /// Tout, du plus utile au moins utile : domicile, travail, favoris, récents.
+  List<SavedPlace> get all => [?home, ?work, ...favorites, ...recents];
+
+  /// Lieux dont le nom ou l'adresse répond à [query], accents et ordre des
+  /// mots mis à part : « rep » trouve « Place de la République ».
+  List<SavedPlace> matching(String query, {int limit = 3}) {
+    final words = foldedWords(query);
+    return [
+      for (final place in all)
+        if (containsAllWords(words, [
+          ...foldedWords(place.label),
+          ...foldedWords(place.displayName),
+          ...switch (place.kind) {
+            SavedPlaceKind.home => const ['maison'],
+            SavedPlaceKind.work => const ['bureau', 'boulot'],
+            _ => const <String>[],
+          },
+        ]))
+          place,
+    ].take(limit).toList();
   }
 
   /// Vrai si un favori se trouve à [position] (à ~15 m près).

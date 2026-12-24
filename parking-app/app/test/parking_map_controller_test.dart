@@ -105,6 +105,40 @@ void main() {
     map.dispose();
   });
 
+  test('ce qui répond encore reste affiché pendant la frappe', () async {
+    final searches = <String, Completer<List<GeocodingResult>>>{};
+    final map = controller(
+      segments: (_) async => const [],
+      addresses: (query) => searches.putIfAbsent(query, Completer.new).future,
+    );
+    List<String> shown() => [
+      for (final result in map.state.suggestions) result.title,
+    ];
+
+    map.search('gare');
+    await Future<void>.delayed(Duration.zero);
+    searches['gare']!.complete([
+      GeocodingResult(displayName: 'Gare de Lyon, Paris', location: firstPoint),
+      GeocodingResult(
+        displayName: 'Gare de l’Est, Paris',
+        location: secondPoint,
+      ),
+    ]);
+    await Future<void>.delayed(Duration.zero);
+    expect(shown(), ['Gare de Lyon', 'Gare de l’Est']);
+
+    map.search('gare de ly');
+    expect(shown(), ['Gare de Lyon']);
+    expect(map.state.searching, isTrue);
+
+    // La réponse, elle, fait foi.
+    await Future<void>.delayed(Duration.zero);
+    searches['gare de ly']!.complete(const []);
+    await Future<void>.delayed(Duration.zero);
+    expect(shown(), isEmpty);
+    map.dispose();
+  });
+
   test('une recherche tardive ne remplace jamais la plus récente', () async {
     final oldSearch = Completer<List<GeocodingResult>>();
     final newSearch = Completer<List<GeocodingResult>>();

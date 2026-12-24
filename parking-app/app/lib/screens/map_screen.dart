@@ -81,6 +81,7 @@ import '../widgets/park_nav_banner.dart';
 import '../widgets/park_nav_bottom_bar.dart';
 import '../widgets/park_onboarding_sheet.dart';
 import '../widgets/park_parked_card.dart';
+import '../widgets/park_search_list.dart';
 import '../widgets/park_settings_sheet.dart';
 import '../widgets/nav_countdown.dart';
 import '../widgets/park_voice_sheet.dart';
@@ -2079,7 +2080,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       leave = () => _startDirectGuidance(
         garage?.position ?? departure.destination,
         garage?.name ??
-            _structuredAddress(state.destinationLabel ?? 'Destination').title,
+            addressLines(state.destinationLabel ?? 'Destination').title,
         from: from,
       );
     }
@@ -3406,7 +3407,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                 _buildMapControls(state, sidePanel),
               _buildTopOverlay(state, mode),
               Visibility(
-                visible: sidePanel || !isTyping || state.suggestions.isEmpty,
+                visible: !_isSearchOpen(state),
                 maintainState: true,
                 child: _buildResponsivePanel(state),
               ),
@@ -4638,10 +4639,14 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                 _ => 'Où allez-vous ?',
               },
               onSubmitted: (_) {
-                if (state.suggestions.isNotEmpty) {
-                  _chooseSuggestion(state.suggestions.first);
+                final (:places, :results) = _found(state);
+                if (places.firstOrNull case final place?) {
+                  _chooseSavedPlace(place);
+                } else if (results.firstOrNull case final result?) {
+                  _chooseSuggestion(result);
                 }
               },
+              onClose: _leaveSearch,
               onClear: () {
                 _typedQuery = null;
                 if (_definingPlace != null) {
@@ -4650,23 +4655,11 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                 _controller.clearDestination();
               },
               isLoading: state.searching,
-              suggestions: state.suggestions.isNotEmpty
-                  ? _buildSuggestions(state)
-                  : _definingPlace != null && _searchController.text.isEmpty
-                  ? const _SearchNote(
-                      icon: Icons.touch_app_outlined,
-                      text:
-                          'Cherchez l’adresse, puis touchez-la : elle sera '
-                          'enregistrée sur cet appareil.',
-                    )
-                  : _foundNothing(state)
-                  ? const _SearchNote(
-                      icon: Icons.search_off,
-                      text:
-                          'Aucun lieu trouvé. Ajoutez le nom de la ville, ou '
-                          'appuyez longuement sur la carte.',
-                    )
-                  : null,
+              suggestions: _buildSearchList(state),
+              // Jusqu'au clavier : c'est tout ce que l'on regarde.
+              suggestionsMaxHeight: _isTyping
+                  ? math.max(180, _viewportHeight - _searchFieldBottom - 20)
+                  : 320,
             ),
           if (_visibleNotice(state) != null) ...[
             const SizedBox(height: ParkRadarSpacing.xs),
@@ -4778,119 +4771,93 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       state.suggestions.isEmpty &&
       state.notice == null;
 
-  static IconData _placeIcon(GeocodingKind kind) => switch (kind) {
-    GeocodingKind.city => Icons.location_city,
-    GeocodingKind.address => Icons.home_outlined,
-    GeocodingKind.street => Icons.signpost_outlined,
-    GeocodingKind.station => Icons.train_outlined,
-    GeocodingKind.airport => Icons.flight_outlined,
-    GeocodingKind.parking => Icons.local_parking,
-    GeocodingKind.place || GeocodingKind.mapPoint => Icons.place_outlined,
-  };
+  /// Vrai quand la liste de recherche prend la place de la fiche : clavier
+  /// ouvert, l'écran n'a pas la place des deux.
+  bool _isSearchOpen(ParkingMapState state) =>
+      _isTyping &&
+      !_sidePanelLayout &&
+      _searchFocusNode.hasFocus &&
+      state.phase != ParkingMapPhase.guiding;
 
-  Widget _buildSuggestions(ParkingMapState state) {
-    final scheme = Theme.of(context).colorScheme;
-    final colors = context.parkRadarColors;
-    final suggestions = state.suggestions;
-    // La recherche mondiale est un service public, parfois saturé : ne pas
-    // laisser croire que l'adresse n'existe pas.
-    final isPartial = _ownedGeocoding?.worldSearchUnavailable ?? false;
-    return ListView.separated(
-      shrinkWrap: true,
-      padding: const EdgeInsets.symmetric(vertical: ParkRadarSpacing.xxs),
-      itemCount: suggestions.length + (isPartial ? 1 : 0),
-      separatorBuilder: (_, _) => Divider(
-        height: 1,
-        indent: 56, // aligné sur le texte, pas sur la pastille
-        color: scheme.outlineVariant.withValues(alpha: 0.45),
-      ),
-      itemBuilder: (context, index) {
-        if (index == suggestions.length) {
-          return const _SearchNote(
-            icon: Icons.cloud_off_outlined,
-            text:
-                'Recherche mondiale momentanément indisponible : il peut '
-                'manquer des adresses.',
-          );
-        }
-        final suggestion = suggestions[index];
-        final label = _structuredAddress(suggestion.displayName);
-        final position = state.userPosition;
-        final meters = position == null
-            ? null
-            : _distance(position, suggestion.location);
-        return ListTile(
-          minTileHeight: ParkRadarSizes.minimumTouchTarget,
-          horizontalTitleGap: ParkRadarSpacing.sm,
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: ParkRadarSpacing.sm,
-          ),
-          leading: Container(
-            width: 32,
-            height: 32,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: colors.brand.withValues(alpha: 0.14),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              _placeIcon(suggestion.kind),
-              size: ParkRadarSizes.compactIcon,
-              color: colors.brand,
-            ),
-          ),
-          title: Text(
-            label.title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-              letterSpacing: -0.1,
-              color: scheme.onSurface,
-            ),
-          ),
-          subtitle: label.subtitle.isEmpty
-              ? null
-              : Text(
-                  label.subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-          // D'un pays à l'autre, la distance n'aide plus à choisir.
-          trailing: meters == null || meters > 100000
-              ? null
-              : Text(
-                  _formatDistance(meters),
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-          onTap: () => _chooseSuggestion(suggestion),
-        );
-      },
+  /// Lieux enregistrés et trouvés pour ce qui est écrit dans le champ.
+  ({List<SavedPlace> places, List<GeocodingResult> results}) _found(
+    ParkingMapState state,
+  ) {
+    final places = _definingPlace == null
+        ? _savedPlaces.matching(_typedQuery ?? '')
+        : const <SavedPlace>[];
+    return (
+      places: places,
+      results: [
+        for (final result in state.suggestions)
+          if (!places.any((place) => place.isSameSpot(result.location))) result,
+      ],
     );
   }
 
-  ({String title, String subtitle}) _structuredAddress(String displayName) {
-    final parts = displayName
-        .split(',')
-        .map((part) => part.trim())
-        .where((part) => part.isNotEmpty)
-        .toList();
-    if (parts.isEmpty) return (title: displayName, subtitle: '');
-    if (parts.length >= 2 && int.tryParse(parts.first) != null) {
-      return (
-        title: '${parts.first} ${parts[1]}',
-        subtitle: parts.skip(2).join(', '),
-      );
+  /// Ce que la recherche montre sous son champ ; null s'il n'y a rien à dire.
+  Widget? _buildSearchList(ParkingMapState state) {
+    final defining = _definingPlace;
+    final isDefining = defining != null;
+    final hasQuestion = (_typedQuery ?? '').trim().isNotEmpty;
+    final (:places, :results) = _found(state);
+    if (hasQuestion && places.isEmpty && results.isEmpty) {
+      return _foundNothing(state)
+          ? const _SearchNote(
+              icon: Icons.search_off,
+              text:
+                  'Aucun lieu trouvé. Ajoutez le nom de la ville, ou appuyez '
+                  'longuement sur la carte.',
+            )
+          : null;
     }
-    return (title: parts.first, subtitle: parts.skip(1).join(', '));
+    final isOpen = _isSearchOpen(state);
+    if (!hasQuestion && !isOpen && !isDefining) return null;
+    return ParkSearchList(
+      header: isDefining && !hasQuestion
+          ? const _SearchNote(
+              icon: Icons.touch_app_outlined,
+              text:
+                  'Cherchez l’adresse, puis touchez-la : elle sera '
+                  'enregistrée sur cet appareil.',
+            )
+          : null,
+      here: hasQuestion || !isOpen
+          ? null
+          : isDefining
+          ? (
+              title: 'Là où je suis',
+              onTap: () => unawaited(_defineHere(defining)),
+            )
+          : (title: 'Autour de moi', onTap: () => unawaited(_goAroundMe())),
+      places: hasQuestion
+          ? places
+          : isDefining
+          ? _savedPlaces.recents
+          : _savedPlaces.all,
+      results: hasQuestion ? results : const [],
+      distanceTo: (place) => switch (state.userPosition) {
+        final position? => switch (_distance(position, place)) {
+          // D'un pays à l'autre, la distance n'aide plus à choisir.
+          > 100000 => null,
+          final meters => _formatDistance(meters),
+        },
+        null => null,
+      },
+      onSelectPlace: _chooseSavedPlace,
+      onSelectResult: _chooseSuggestion,
+      onGo: isDefining ? null : (place) => unawaited(_leaveFor(place)),
+      // La recherche mondiale est un service public, parfois saturé : ne pas
+      // laisser croire que l'adresse n'existe pas.
+      footer: hasQuestion && (_ownedGeocoding?.worldSearchUnavailable ?? false)
+          ? const _SearchNote(
+              icon: Icons.cloud_off_outlined,
+              text:
+                  'Recherche mondiale momentanément indisponible : il peut '
+                  'manquer des adresses.',
+            )
+          : null,
+    );
   }
 
   /// Bandeau d'instruction du guidage (flèche, distance, voie).
@@ -5269,7 +5236,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       onGoToDestination: () => unawaited(
         _startDirectGuidance(
           destination,
-          _structuredAddress(state.destinationLabel ?? 'Destination').title,
+          addressLines(state.destinationLabel ?? 'Destination').title,
         ),
       ),
       onStart: () => unawaited(_startGuidance()),
@@ -5530,6 +5497,41 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     unawaited(_controller.selectDestination(suggestion));
   }
 
+  void _chooseSavedPlace(SavedPlace place) {
+    if (_definingPlace != null) {
+      _chooseSuggestion(
+        GeocodingResult(
+          displayName: place.displayName,
+          location: place.position,
+        ),
+      );
+      return;
+    }
+    unawaited(_goToSavedPlace(place));
+  }
+
+  /// « Je suis chez moi » : l'endroit où l'on est devient le domicile ou le
+  /// lieu de travail.
+  Future<void> _defineHere(SavedPlaceKind kind) async {
+    final before = _controller.state.destination;
+    final position = (await _locate(_LocationUse.look))?.position;
+    if (position == null ||
+        !mounted ||
+        _controller.state.destination != before) {
+      return;
+    }
+    // Le clavier refermé, on ne savait plus ce qu'on définissait.
+    _definingPlace = kind;
+    final area = WorldCityIndex.shared.areaOf(position);
+    _chooseSuggestion(
+      GeocodingResult(
+        displayName: ['Point enregistré', ?area?.displayName].join(', '),
+        location: position,
+        kind: GeocodingKind.mapPoint,
+      ),
+    );
+  }
+
   void _rememberRecent(String displayName, LatLng position) {
     _updateSavedPlaces(
       _savedPlaces.recordRecent(
@@ -5559,13 +5561,21 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   /// Le clavier refermé sans rien chercher : on renonce à définir le lieu.
   void _onSearchFocusChanged() {
     final question = _searchController.text;
-    if (_searchFocusNode.hasFocus &&
-        _typedQuery == null &&
-        _controller.state.destination == null &&
-        question.trim().length >= 3) {
-      // De retour dans le champ : la question laissée en plan est reposée.
-      _typedQuery = question;
-      _controller.search(question);
+    if (_searchFocusNode.hasFocus && _typedQuery == null) {
+      if (_controller.state.destination != null) {
+        // Le nom de la destination s'efface à la première lettre.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || !_searchFocusNode.hasFocus) return;
+          _searchController.selection = TextSelection(
+            baseOffset: 0,
+            extentOffset: _searchController.text.length,
+          );
+        });
+      } else if (question.trim().length >= 3) {
+        // De retour dans le champ : la question laissée en plan est reposée.
+        _typedQuery = question;
+        _controller.search(question);
+      }
     }
     if (_definingPlace == null ||
         _searchFocusNode.hasFocus ||

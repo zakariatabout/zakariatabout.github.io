@@ -29,6 +29,7 @@ import '../services/tour_router.dart';
 import '../services/search_loop_planner.dart';
 import '../services/street_exploration.dart';
 import '../services/street_names.dart';
+import '../services/text_fold.dart';
 
 enum ParkingMapPhase { idle, loading, ready, preview, guiding, failure }
 
@@ -411,7 +412,7 @@ class ParkingMapController extends ChangeNotifier {
     CommunityAdjuster communityAdjuster = const CommunityAdjuster(),
     ParkingUserProfile profile = const ParkingUserProfile(),
     DateTime Function()? clock,
-    this.searchDebounce = const Duration(milliseconds: 550),
+    this.searchDebounce = const Duration(milliseconds: 220),
     this.communityPollInterval = const Duration(seconds: 20),
     this.streetLoadBudget = const Duration(seconds: 6),
     this.worldLoadBudget = const Duration(seconds: 26),
@@ -496,10 +497,20 @@ class ParkingMapController extends ChangeNotifier {
     _searchTimer?.cancel();
     final generation = ++_searchGeneration;
     // Les grandes villes sont connues sans réseau : elles s'affichent dès la
-    // frappe, puis la recherche complète la liste.
-    final instant = query.length < 2
+    // frappe, puis la recherche complète la liste. En attendant, ce qui répond
+    // encore reste : la liste ne clignote pas à chaque lettre.
+    final cities = query.length < 2
         ? const <GeocodingResult>[]
         : _suggestInstantly?.call(query) ?? const <GeocodingResult>[];
+    final words = foldedWords(query);
+    final instant = [
+      ...cities,
+      if (query.length >= 2)
+        for (final result in _state.suggestions)
+          if (containsAllWords(words, foldedWords(result.displayName)) &&
+              cities.every((city) => city.displayName != result.displayName))
+            result,
+    ];
     if (query.length < 3) {
       _emit(
         _state.copyWith(

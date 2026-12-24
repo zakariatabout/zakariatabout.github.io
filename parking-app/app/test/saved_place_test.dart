@@ -339,6 +339,49 @@ void main() {
       expect(places.favorites.last.label, '3 Rue du Test');
     });
 
+    test('retrouve un lieu par quelques lettres, sans accents', () {
+      final places = SavedPlaces.empty
+          .withHome(
+            _place(
+              '12 Rue Oberkampf, 75011 Paris',
+              const LatLng(48.8650, 2.3700),
+            ),
+          )
+          .withWork(
+            _place(
+              '4 Rue de Lille, 75007 Paris',
+              const LatLng(48.8590, 2.3300),
+            ),
+          )
+          .addFavorite(
+            _place(
+              'Marché d’Aligre, 75012 Paris',
+              const LatLng(48.8490, 2.3790),
+            ),
+          )
+          .recordRecent(
+            _place(
+              'Place de la République, 75011 Paris',
+              const LatLng(48.8674, 2.3636),
+            ),
+            at: DateTime(2026, 12, 24),
+          );
+      List<String> found(String query) => [
+        for (final place in places.matching(query)) place.label,
+      ];
+      expect(found('rep'), ['Place de la République']);
+      expect(found('république pl'), ['Place de la République']);
+      expect(found('marche'), ['Marché d’Aligre']);
+      expect(found('dom'), ['Domicile']);
+      expect(found('maison'), ['Domicile']);
+      expect(found('bureau'), ['Travail']);
+      expect(found('lille'), ['Travail']);
+      expect(found('75011'), ['Domicile', 'Place de la République']);
+      expect(found('paris'), hasLength(3), reason: 'les premiers seulement');
+      expect(found('lyon'), isEmpty);
+      expect(found('  '), isEmpty);
+    });
+
     test('isFavorite et removeFavorite raisonnent par lieu', () {
       final places = SavedPlaces.empty
           .addFavorite(_place('12 Rue Oberkampf 75011 Paris', _oberkampf))
