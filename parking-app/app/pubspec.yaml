@@ -112,7 +112,9 @@ flutter:
   assets:
     - assets/map_styles/parkradar_dark.json
     - assets/map_styles/parkradar_light.json
-    - assets/voix/
+    # La voix enregistrée n'est pas dans le dépôt (README, § Voix enregistrée).
+    - path: assets/voix/
+      platforms: [ios]
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

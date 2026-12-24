@@ -25,13 +25,18 @@ class RecordedSpeechEngine implements SpeechEngine {
   int _phrases = 0;
 
   Future<RecordedVoice?>? _voice;
-  Future<RecordedVoice?> _load() => _voice ??= RecordedVoice.load(_bundle)
-      .then<RecordedVoice?>((voice) => voice)
-      .catchError((Object _) {
-        // Réseau absent, sur le site : on réessaiera à la prochaine phrase.
-        _voice = null;
-        return null;
-      });
+  Future<RecordedVoice?> _load() => _voice ??= _loadOnce();
+
+  Future<RecordedVoice?> _loadOnce() async {
+    if (!await RecordedVoice.isIn(_bundle)) return null;
+    try {
+      return await RecordedVoice.load(_bundle);
+    } catch (_) {
+      // On réessaiera à la prochaine phrase.
+      _voice = null;
+      return null;
+    }
+  }
 
   @override
   void prepare() {
@@ -43,7 +48,8 @@ class RecordedSpeechEngine implements SpeechEngine {
 
   @override
   Future<List<SpeechVoice>> voices() async => [
-    if (_player.isSupported) SpeechVoice.recorded,
+    if (_player.isSupported && await RecordedVoice.isIn(_bundle))
+      SpeechVoice.recorded,
     ...await _device.voices(),
   ];
 

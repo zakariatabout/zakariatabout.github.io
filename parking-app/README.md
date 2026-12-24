@@ -230,10 +230,11 @@ stratégique et technique 2026 est dans
   téléphone, la plus naturelle qui y soit installée ; une voix calculée en
   ligne n'est jamais proposée, elle recevrait le nom des rues où l'on passe.
   Sur iOS, elle passe en mode silencieux et baisse la musique le temps d'une
-  annonce. L'app apporte aussi la sienne, à choisir dans la même liste, sur
-  iPhone et sur le site : 128 phrases enregistrées (`assets/voix/`), mises bout
-  à bout. Elle ne dit pas les noms de rue, qui restent à l'écran ; une phrase
-  qu'elle n'a pas revient entière à la voix du téléphone.
+  annonce. Sur iPhone, l'app peut aussi apporter la sienne, à choisir dans la
+  même liste : 128 phrases enregistrées, mises bout à bout. Elle ne dit pas les
+  noms de rue, qui restent à l'écran ; une phrase qu'elle n'a pas revient
+  entière à la voix du téléphone. Une construction faite sans les
+  enregistrements (§ Voix enregistrée) ne la propose pas.
 - **Carte** : fournisseur de tuiles et attribution configurables. L'attribution
   doit rester visible et conforme à la licence du fournisseur choisi.
 
@@ -467,9 +468,11 @@ python3 tool/voix/assemble.py <dossier des .wav> assets/voix/femme
 ```
 
 depuis `app/`. L'outil coupe les silences, égalise le volume et vérifie qu'il
-ne manque rien. Les enregistrements actuels sont une voix de synthèse,
-fabriquée le 23 décembre 2026 avec Muse (Meta) ; le droit de la diffuser dans
-une app publique reste à confirmer (voir ci-dessous).
+ne manque rien. Il écrit `femme.json`, l'index, qui est dans le dépôt, et
+`femme.wav`, le son, qui n'y est pas : git l'ignore, et `pubspec.yaml` ne
+l'embarque que sur iPhone, s'il est là. Les enregistrements actuels sont une
+voix de synthèse, fabriquée le 23 décembre 2026 avec Muse (Meta) ; le droit de
+la diffuser dans une app publique reste à confirmer (voir ci-dessous).
 
 ## Portes externes avant publication publique
 

@@ -14,14 +14,61 @@ import 'package:parking_app/services/voice_player.dart';
 
 import 'support/speech.dart';
 
-/// Les fichiers de l'app, lus sur le disque.
+const _wavPath = 'assets/voix/femme.wav';
+
+/// Les fichiers de l'app, et des enregistrements muets aux bonnes durées : les
+/// vrais ne sont pas dans le dépôt.
 class _Files extends CachingAssetBundle {
   bool isDown = false;
+  bool hasVoice = true;
 
   @override
-  Future<ByteData> load(String key) async => isDown
-      ? throw const FormatException('réseau absent')
-      : ByteData.sublistView(File(key).readAsBytesSync());
+  Future<ByteData> load(String key) async => switch (key) {
+    'AssetManifest.bin' => const StandardMessageCodec().encodeMessage({
+      if (hasVoice)
+        _wavPath: [
+          {'asset': _wavPath},
+        ],
+    })!,
+    _ when isDown || (key == _wavPath && !hasVoice) =>
+      throw const FormatException('fichier absent'),
+    _wavPath => _silence,
+    _ => ByteData.sublistView(File(key).readAsBytesSync()),
+  };
+
+  static final ByteData _silence = () {
+    const block = 1024;
+    const samplesPerBlock = (block - 4) * 2 + 1;
+    final samples = _index().values
+        .map((clip) => ((clip as List)[0] as int) + (clip[1] as int))
+        .reduce(math.max);
+    final size = (samples / samplesPerBlock).ceil() * block;
+    final wav = ByteData(48 + size);
+    void text(int at, String value) =>
+        wav.buffer.asUint8List().setAll(at, ascii.encode(value));
+    text(0, 'RIFF');
+    wav.setUint32(4, 40 + size, Endian.little);
+    text(8, 'WAVEfmt ');
+    wav
+      ..setUint32(16, 20, Endian.little)
+      ..setUint16(20, 0x11, Endian.little)
+      ..setUint16(22, 1, Endian.little)
+      ..setUint32(24, 24000, Endian.little)
+      ..setUint32(28, 24000 * block ~/ samplesPerBlock, Endian.little)
+      ..setUint16(32, block, Endian.little)
+      ..setUint16(34, 4, Endian.little)
+      ..setUint16(36, 2, Endian.little)
+      ..setUint16(38, samplesPerBlock, Endian.little);
+    text(40, 'data');
+    wav.setUint32(44, size, Endian.little);
+    return wav;
+  }();
+}
+
+class _DiskFiles extends CachingAssetBundle {
+  @override
+  Future<ByteData> load(String key) async =>
+      ByteData.sublistView(File(key).readAsBytesSync());
 }
 
 class _Player implements VoicePlayer {
@@ -121,6 +168,7 @@ void main() {
 
   test('toute manœuvre annoncée a son enregistrement', () {
     final known = _index().keys.toSet();
+    expect(known, hasLength(128));
     const types = [
       'depart', 'arrive', 'roundabout', 'rotary', 'exit roundabout', //
       'merge', 'fork', 'on ramp', 'off ramp', 'end of road', 'continue',
@@ -154,28 +202,31 @@ void main() {
     }
   });
 
-  test('chaque phrase s’entend : même volume, bords silencieux', () async {
-    final voice = await RecordedVoice.load(_Files());
-    expect(voice.sound.sampleRate, 24000);
-    expect(voice.clips, hasLength(128));
-    for (final MapEntry(key: code, value: clip) in voice.clips.entries) {
-      final sound = voice.sound.decode(clip.start, clip.length);
-      expect(clip.length / 24000, inInclusiveRange(0.4, 7), reason: code);
-      expect(sound.first.abs(), lessThan(400), reason: code);
-      expect(sound.last.abs(), lessThan(400), reason: code);
-      final loud = [
-        for (var at = 0; at + 240 <= sound.length; at += 240)
-          _level(Int16List.sublistView(sound, at, at + 240)),
-      ];
-      final peak = loud.reduce(math.max);
-      final speech = loud.where((level) => level > peak * 0.1);
-      final mean = math.sqrt(
-        speech.fold(0.0, (sum, level) => sum + level * level) / speech.length,
-      );
-      final decibels = 20 * math.log(mean / 32768) / math.ln10;
-      expect(decibels, inInclusiveRange(-21, -14), reason: code);
-    }
-  });
+  test(
+    'chaque phrase s’entend : même volume, bords silencieux',
+    () async {
+      final voice = await RecordedVoice.load(_DiskFiles());
+      expect(voice.sound.sampleRate, 24000);
+      for (final MapEntry(key: code, value: clip) in voice.clips.entries) {
+        final sound = voice.sound.decode(clip.start, clip.length);
+        expect(clip.length / 24000, inInclusiveRange(0.4, 7), reason: code);
+        expect(sound.first.abs(), lessThan(400), reason: code);
+        expect(sound.last.abs(), lessThan(400), reason: code);
+        final loud = [
+          for (var at = 0; at + 240 <= sound.length; at += 240)
+            _level(Int16List.sublistView(sound, at, at + 240)),
+        ];
+        final peak = loud.reduce(math.max);
+        final speech = loud.where((level) => level > peak * 0.1);
+        final mean = math.sqrt(
+          speech.fold(0.0, (sum, level) => sum + level * level) / speech.length,
+        );
+        final decibels = 20 * math.log(mean / 32768) / math.ln10;
+        expect(decibels, inInclusiveRange(-21, -14), reason: code);
+      }
+    },
+    skip: !File(_wavPath).existsSync(),
+  );
 
   group('la voix de l’app et celle du téléphone', () {
     late RecordingSpeech device;
@@ -193,6 +244,15 @@ void main() {
     test('proposée d’abord, là où l’app sait la jouer', () async {
       expect((await engine.voices()).first, SpeechVoice.recorded);
       player.isSupported = false;
+      expect(await engine.voices(), isNot(contains(SpeechVoice.recorded)));
+      engine.configure(voiceId: SpeechVoice.recorded.id);
+      await engine.speak('Tournez à droite');
+      expect(device.spoken, ['Tournez à droite']);
+      expect(player.sounds, isEmpty);
+    });
+
+    test('app construite sans elle : ni proposée, ni attendue', () async {
+      files.hasVoice = false;
       expect(await engine.voices(), isNot(contains(SpeechVoice.recorded)));
       engine.configure(voiceId: SpeechVoice.recorded.id);
       await engine.speak('Tournez à droite');

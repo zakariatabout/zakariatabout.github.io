@@ -13,12 +13,24 @@ import 'ima_adpcm.dart';
 class RecordedVoice {
   RecordedVoice({required this.sound, required this.clips});
 
+  static const _path = 'assets/voix/femme';
+
+  /// Vrai si l'app a été construite avec les enregistrements : ils ne sont pas
+  /// dans le dépôt, ni sur le site.
+  static Future<bool> isIn(AssetBundle bundle) async {
+    try {
+      final manifest = await AssetManifest.loadFromAssetBundle(bundle);
+      return manifest.listAssets().contains('$_path.wav');
+    } catch (_) {
+      return false;
+    }
+  }
+
   static Future<RecordedVoice> load(AssetBundle bundle) async {
-    const path = 'assets/voix/femme';
     final (index, sound) = await (
       // Sans cache : un échec y resterait, et l'on ne réessaierait jamais.
-      bundle.loadString('$path.json', cache: false),
-      bundle.load('$path.wav'),
+      bundle.loadString('$_path.json', cache: false),
+      bundle.load('$_path.wav'),
     ).wait;
     return RecordedVoice(
       sound: ImaAdpcm.fromWav(Uint8List.sublistView(sound)),
