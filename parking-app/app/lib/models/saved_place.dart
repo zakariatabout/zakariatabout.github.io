@@ -10,6 +10,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../l10n/own_names.dart';
 import '../services/text_fold.dart';
 
 /// Rôle d'un lieu enregistré.
@@ -60,8 +61,8 @@ class SavedPlace {
     );
   }
 
-  static const String homeLabel = 'Domicile';
-  static const String workLabel = 'Travail';
+  static const String homeLabel = OwnNames.home;
+  static const String workLabel = OwnNames.work;
 
   /// Rayon en dessous duquel deux positions désignent le même lieu : la
   /// recherche renvoie parfois le même numéro de rue à quelques mètres près.
@@ -69,7 +70,8 @@ class SavedPlace {
 
   final SavedPlaceKind kind;
 
-  /// Libellé court : « Domicile », « Travail » ou « 12 Rue Oberkampf ».
+  /// Libellé court : « Domicile », « Travail » ou « 12 Rue Oberkampf ». À
+  /// l'écran, voir [title].
   final String label;
 
   /// Adresse complète telle que renvoyée par la recherche.
@@ -84,6 +86,9 @@ class SavedPlace {
   /// (environ 1 m) et jamais du libellé : renommer un lieu ne le change pas.
   String get id =>
       '${_fixed5(position.latitude)},${_fixed5(position.longitude)}';
+
+  /// [label] dans la langue du conducteur.
+  String get title => shownName(label);
 
   /// Vrai si les coordonnées sont finies et dans les bornes terrestres.
   bool get hasValidPosition => isValidPosition(position);
@@ -408,10 +413,16 @@ class SavedPlaces {
       for (final place in all)
         if (containsAllWords(words, [
           ...foldedWords(place.label),
+          ...foldedWords(place.title),
           ...foldedWords(place.displayName),
           ...switch (place.kind) {
-            SavedPlaceKind.home => const ['maison'],
-            SavedPlaceKind.work => const ['bureau', 'boulot'],
+            SavedPlaceKind.home => const [
+              'maison', 'home', 'casa', 'zuhause', 'hause', //
+            ],
+            SavedPlaceKind.work => const [
+              'bureau', 'boulot', 'office', 'work', 'trabajo', 'oficina', //
+              'arbeit', 'buro', 'lavoro', 'ufficio', 'trabalho', 'escritorio',
+            ],
             _ => const <String>[],
           },
         ]))

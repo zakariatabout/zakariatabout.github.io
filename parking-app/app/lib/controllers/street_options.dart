@@ -48,7 +48,7 @@ class StreetOption {
   /// Places où ce statut s'applique, libres ou non.
   final int places;
 
-  /// « côté sud », quand un seul des deux trottoirs convient.
+  /// « Côté sud », quand un seul des deux trottoirs convient.
   final String? side;
 
   /// Vrai si le nombre de places est calculé d'après la longueur du trottoir.
@@ -246,9 +246,7 @@ StreetOption _option(
     distanceMeters: distanceMeters,
     status: best?.status,
     places: alike.isEmpty ? fallbackPlaces : curbSpotPlaces(alike),
-    side: sides.length == 1 && rows.length > alike.length
-        ? sides.first.toLowerCase()
-        : null,
+    side: sides.length == 1 && rows.length > alike.length ? sides.first : null,
     arePlacesEstimated:
         !state.isParis &&
         alike.any(

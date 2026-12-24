@@ -36,8 +36,6 @@ DrivingRoute turnInTheStreet(DrivingRoute route) {
     dropped += offsets[index + 2] - offsets[index];
     steps.add(
       RouteStep(
-        instruction: maneuverInstruction('continue', 'uturn', out.streetName),
-        brief: maneuverWords('continue', 'uturn'),
         maneuver: 'continue:uturn',
         location: step.location,
         durationSeconds:
@@ -46,6 +44,7 @@ DrivingRoute turnInTheStreet(DrivingRoute route) {
             out.durationSeconds,
         distanceMeters: out.distanceMeters,
         streetName: out.streetName,
+        isRoadNumber: out.isRoadNumber,
         drivesOnLeft: step.drivesOnLeft,
       ),
     );
@@ -88,7 +87,6 @@ DrivingRoute stopInTheStreet(DrivingRoute route) {
     steps: [
       ...route.steps.take(last),
       RouteStep(
-        instruction: maneuverInstruction('arrive', side, null),
         maneuver: side == null ? 'arrive' : 'arrive:$side',
         location: into.location,
         durationSeconds: 0,

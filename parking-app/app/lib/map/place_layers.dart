@@ -245,7 +245,7 @@ Marker streetMarker(
     height: 44,
     child: Semantics(
       button: onTap != null,
-      label: 'Étape $step, ${street.name}',
+      label: 'Étape $step, ${shownName(street.name)}',
       child: ExcludeSemantics(
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,

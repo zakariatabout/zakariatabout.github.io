@@ -17,26 +17,55 @@ import 'ttl_cache.dart';
 
 class RouteStep {
   RouteStep({
-    required this.instruction,
+    String? instruction,
     String? brief,
     required this.maneuver,
     required this.location,
     required this.durationSeconds,
     required this.distanceMeters,
     this.streetName,
+    this.isRoadNumber = false,
     this.roundaboutExit,
     this.roundaboutExitAngle,
     this.drivesOnLeft = false,
     this.lanes = const [],
     this.sign,
-  }) : brief = brief ?? instruction;
+  }) : _instruction = instruction,
+       _brief = brief ?? instruction;
+
+  /// Phrases imposées ; null quand la manœuvre les donne, dans la langue en
+  /// cours.
+  final String? _instruction;
+  final String? _brief;
 
   /// Formulation courte, affichée par le HUD et prononcée par la voix.
-  final String instruction;
+  String get instruction =>
+      _instruction ??
+      maneuverInstruction(
+        _type,
+        _modifier,
+        switch (streetName) {
+          final road? when isRoadNumber => grammar.road(road),
+          final name => name,
+        },
+        exit: roundaboutExit,
+        exitNumber: sign?.exit,
+        toward: sign?.towards.firstOrNull,
+      );
 
   /// La même sans le nom de la voie ni la direction, pour s'enchaîner à une
   /// phrase déjà longue.
-  final String brief;
+  String get brief =>
+      _brief ??
+      maneuverWords(
+        _type,
+        _modifier,
+        exit: roundaboutExit,
+        exitNumber: sign?.exit,
+      );
+
+  String get _type => maneuver.split(':').first;
+  String? get _modifier => maneuver.split(':').elementAtOrNull(1);
 
   /// Type OSRM normalisé, par exemple `turn:right` ou `arrive`.
   final String maneuver;
@@ -44,6 +73,9 @@ class RouteStep {
   final double durationSeconds;
   final double distanceMeters;
   final String? streetName;
+
+  /// Vrai si [streetName] est un numéro de route (« D 940 »), faute de nom.
+  final bool isRoadNumber;
 
   /// Rang de la sortie à prendre dans un rond-point, quand OSRM le fournit.
   final int? roundaboutExit;
@@ -75,9 +107,10 @@ class RouteStep {
   /// La même étape, dans une rue qu'on appelle [street].
   RouteStep named(String street) => _with(
     instruction: streetName == null
-        ? instruction
-        : instruction.replaceFirst(streetName!, street),
+        ? null
+        : _instruction?.replaceFirst(streetName!, street),
     streetName: street,
+    isRoadNumber: false,
   );
 
   /// La même étape, commencée à [position], [meters] plus tôt.
@@ -99,14 +132,16 @@ class RouteStep {
     double? durationSeconds,
     double? distanceMeters,
     String? streetName,
+    bool? isRoadNumber,
   }) => RouteStep(
-    instruction: instruction ?? this.instruction,
-    brief: brief,
+    instruction: instruction ?? _instruction,
+    brief: _brief,
     maneuver: maneuver,
     location: location ?? this.location,
     durationSeconds: durationSeconds ?? this.durationSeconds,
     distanceMeters: distanceMeters ?? this.distanceMeters,
     streetName: streetName ?? this.streetName,
+    isRoadNumber: isRoadNumber ?? this.isRoadNumber,
     roundaboutExit: roundaboutExit,
     roundaboutExitAngle: roundaboutExitAngle,
     drivesOnLeft: drivesOnLeft,
@@ -386,30 +421,13 @@ class RoutingService {
     final writtenName = (raw['name'] as String?)?.trim();
     final rawName = latinPart(writtenName) ?? writtenName;
     final isUnnamed = rawName == null || rawName.isEmpty;
-    final road = isUnnamed ? RoadSign.numberOf(raw['ref']) : null;
-    final streetName = isUnnamed ? road : rawName;
-    final sign = RoadSign.of(raw);
+    final streetName = isUnnamed ? RoadSign.numberOf(raw['ref']) : rawName;
     final rawExit = maneuver['exit'];
     final exit = rawExit is num && rawExit >= 1 && rawExit <= 12
         ? rawExit.toInt()
         : null;
     final isRoundabout = type == 'roundabout' || type == 'rotary';
-    final roundaboutExit = isRoundabout ? exit : null;
     return RouteStep(
-      instruction: maneuverInstruction(
-        type,
-        modifier,
-        road == null ? streetName : grammar.road(road),
-        exit: roundaboutExit,
-        exitNumber: sign?.exit,
-        toward: sign?.towards.firstOrNull,
-      ),
-      brief: maneuverWords(
-        type,
-        modifier,
-        exit: roundaboutExit,
-        exitNumber: sign?.exit,
-      ),
       maneuver: normalized,
       location: LatLng(
         (location[1] as num).toDouble(),
@@ -418,11 +436,12 @@ class RoutingService {
       durationSeconds: (raw['duration'] as num).toDouble(),
       distanceMeters: (raw['distance'] as num).toDouble(),
       streetName: streetName,
-      roundaboutExit: roundaboutExit,
+      isRoadNumber: isUnnamed && streetName != null,
+      roundaboutExit: isRoundabout ? exit : null,
       roundaboutExitAngle: isRoundabout ? _exitAngle(raw, next) : null,
       drivesOnLeft: drivesOnLeft,
       lanes: turnLanesOf(raw, maneuverKindOf(normalized)),
-      sign: sign,
+      sign: RoadSign.of(raw),
     );
   }
 

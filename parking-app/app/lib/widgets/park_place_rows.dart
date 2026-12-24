@@ -222,7 +222,10 @@ class ParkStreetRow extends StatelessWidget {
       if (vacant == 0) 'aucune vue libre',
       walkLabel(option.distanceMeters),
     ].join(' · ');
-    final title = [option.name, ?option.side].join(' · ');
+    final title = [
+      shownName(option.name),
+      if (option.side case final side?) shownSide(side),
+    ].join(' · ');
     return _PlaceRow(
       leading: switch (option.step) {
         final step? => ParkStepBadge(
@@ -411,7 +414,7 @@ class ParkChargingRow extends StatelessWidget {
           ].join(' · ');
     final secondary = [
       walkLabel(distanceMeters),
-      if (station.connectors.isNotEmpty) station.connectors.join(', '),
+      if (station.connectors.isNotEmpty) station.connectorLabels.join(', '),
     ].join(' · ');
     final isOpen = station.hasLiveStatus && station.hasAvailablePoint;
     return _PlaceRow(

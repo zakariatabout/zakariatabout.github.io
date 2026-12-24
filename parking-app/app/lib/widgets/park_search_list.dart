@@ -66,7 +66,7 @@ class ParkSearchList extends StatelessWidget {
             SavedPlaceKind.favorite => colors.warning.foreground,
             SavedPlaceKind.recent => scheme.onSurfaceVariant,
           },
-          title: place.label,
+          title: place.title,
           detail: place.secondaryLine,
           distance: distanceTo?.call(place.position),
           onTap: () => onSelectPlace(place),

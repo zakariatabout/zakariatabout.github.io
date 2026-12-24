@@ -112,8 +112,7 @@ void main() {
               restrictedZones: [
                 RestrictedZone(
                   kind: RestrictedZoneKind.limitedTraffic,
-                  name: 'Zone à trafic limité',
-                  summary: 'Arrêté 2024P16495',
+                  decree: '2024P16495',
                 ),
               ],
             ),
@@ -428,15 +427,15 @@ void main() {
             id: 'CP1',
             streets: 'rue du Mont Thabor',
             position: _destination,
-            impactLabel: 'Rue barrée',
+            rawImpact: 'BARRAGE_TOTAL',
             isRoadClosed: true,
           ),
         ],
         restrictedZones: [
           RestrictedZone(
             kind: RestrictedZoneKind.parisRespire,
-            name: 'Paris Respire Aligre',
-            summary: 'de 10h à 14h · toute l’année',
+            sector: 'Aligre',
+            yearHours: 'de 10h à 14h · toute l’année',
           ),
         ],
       );

@@ -19,6 +19,7 @@ import 'texts_pt.dart';
 
 export 'distance.dart';
 export 'grammar.dart';
+export 'own_names.dart';
 
 /// Langues de l'écran et de la voix.
 enum AppLanguage {

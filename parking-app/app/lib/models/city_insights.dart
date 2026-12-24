@@ -16,6 +16,7 @@ import 'dart:math' as math;
 import 'package:latlong2/latlong.dart';
 import 'package:timezone/timezone.dart' as timezone;
 
+import '../l10n/l10n.dart';
 import '../services/paris_time.dart';
 import '../services/readable_name.dart';
 import '../services/street_names.dart';
@@ -150,13 +151,49 @@ class GarageRate {
       'GarageRate(${duration.inMinutes}\u00A0min, $price\u00A0€)';
 }
 
+/// Ce qu'on sait d'un parking dont la source ne donne pas de nom lisible, et
+/// qui lui en tient lieu.
+class GarageDescription {
+  const GarageDescription({
+    this.operator,
+    this.street,
+    this.kind,
+    this.isEntrance = false,
+  });
+
+  final String? operator;
+  final String? street;
+  final GarageKind? kind;
+
+  /// Vrai si la source n'en décrit qu'une entrée.
+  final bool isEntrance;
+
+  /// « Parking Times · Cat Street », « Parking souterrain ».
+  String get label {
+    if (operator != null || street != null) {
+      return [
+        operator == null ? tr('Parking') : withParkingWord(operator!),
+        ?street,
+      ].join(' · ');
+    }
+    return switch (kind) {
+      GarageKind.multiStorey => tr('Parking à étages'),
+      GarageKind.underground => tr('Parking souterrain'),
+      GarageKind.rooftop => tr('Parking sur toit'),
+      GarageKind.surface => tr('Parking en surface'),
+      null => isEntrance ? tr('Parking couvert') : tr('Parking'),
+    };
+  }
+}
+
 /// Parking hors voirie : parc concédé du jeu `stationnement-en-ouvrage` de la
 /// Ville de Paris, parking relevé dans OpenStreetMap, ou parking d'une ville
 /// qui publie ses places libres (voir [source]).
 class ParkingGarage {
   const ParkingGarage({
     required this.id,
-    required this.name,
+    required String? name,
+    this.description,
     required this.position,
     this.address,
     this.isPublic = false,
@@ -192,9 +229,9 @@ class ParkingGarage {
     this.hasFee,
     this.chargeLabel,
     this.live,
-    this.isNameGenerated = false,
     this.localName,
-  });
+  }) : assert(name != null || description != null, 'Un parking a un nom.'),
+       _name = name;
 
   /// Deux fiches à moins de cette distance décrivent le même ouvrage.
   static const double duplicateRadiusMeters = 80;
@@ -204,7 +241,14 @@ class ParkingGarage {
   static const double sameNameMaxDistanceMeters = 500;
 
   final String id;
-  final String name;
+  final String? _name;
+
+  /// Ce qui tient lieu de nom ; null si la source en donne un lisible.
+  final GarageDescription? description;
+
+  /// Nom publié ou, à défaut, une description dans la langue en cours.
+  String get name => _name ?? description!.label;
+
   final String? address;
   final LatLng position;
 
@@ -309,7 +353,7 @@ class ParkingGarage {
   /// Vrai si la source ne donne pas de nom lisible : [name] est alors une
   /// description (« Parking · Adalbertstraße »), que deux parkings distincts
   /// peuvent partager.
-  final bool isNameGenerated;
+  bool get isNameGenerated => _name == null;
 
   /// Nom écrit dans un autre alphabet (« 高木ビル有料駐車場 ») et remplacé par
   /// une description : c'est celui de l'enseigne, à reconnaître sur place.
@@ -329,7 +373,8 @@ class ParkingGarage {
   /// autre source, est seule à publier (hauteur, horaires, adresse…).
   ParkingGarage completedBy(ParkingGarage other) => ParkingGarage(
     id: id,
-    name: name,
+    name: _name,
+    description: description,
     position: position,
     address: address ?? other.address,
     isPublic: isPublic,
@@ -365,7 +410,6 @@ class ParkingGarage {
     hasFee: hasFee ?? other.hasFee,
     chargeLabel: chargeLabel ?? other.chargeLabel,
     live: live ?? other.live,
-    isNameGenerated: isNameGenerated,
     localName: localName ?? other.localName,
   );
 
@@ -692,23 +736,15 @@ class ParkingGarage {
         : null;
     return ParkingGarage(
       id: 'osm:${feature.ref}',
-      name:
-          name ??
-          (operatorLabel != null || streetLabel != null
-              ? [
-                  if (operatorLabel == null)
-                    'Parking'
-                  else
-                    withParkingWord(operatorLabel),
-                  ?streetLabel,
-                ].join(' · ')
-              : switch (kind) {
-                  GarageKind.multiStorey => 'Parking à étages',
-                  GarageKind.underground => 'Parking souterrain',
-                  GarageKind.rooftop => 'Parking sur toit',
-                  GarageKind.surface => 'Parking en surface',
-                  null => isEntrance ? 'Parking couvert' : 'Parking',
-                }),
+      name: name,
+      description: name != null
+          ? null
+          : GarageDescription(
+              operator: operatorLabel,
+              street: streetLabel,
+              kind: kind,
+              isEntrance: isEntrance,
+            ),
       position: feature.center,
       address: _osmAddress(tag),
       isPublic: isPublic,
@@ -739,7 +775,6 @@ class ParkingGarage {
       kind: kind,
       hasFee: hasFee,
       chargeLabel: tag('charge'),
-      isNameGenerated: name == null,
       localName: name == null ? writtenName : null,
     );
   }
@@ -840,7 +875,7 @@ class ChargingPoint {
 /// en direct ([hasLiveStatus] faux).
 class ChargingStation {
   const ChargingStation({
-    required this.address,
+    required this._address,
     required this.position,
     required this.totalPoints,
     required this.availablePoints,
@@ -853,8 +888,10 @@ class ChargingStation {
     this.operatorName,
   });
 
+  final String? _address;
+
   /// Adresse à Paris ; ailleurs, la rue de la borne, ou à défaut son nom.
-  final String address;
+  String get address => _address ?? tr('Borne de recharge');
 
   /// Nom ou exploitant de la borne, s'il n'est pas déjà dans [address].
   final String? operatorName;
@@ -881,6 +918,18 @@ class ChargingStation {
   final double? maxPowerKw;
 
   bool get hasAvailablePoint => availablePoints > 0;
+
+  /// [connectors] dans la langue en cours : les normes gardent leur nom.
+  Iterable<String> get connectorLabels => connectors.map(
+    (connector) => switch (connector) {
+      _cableConnector => tr('Type 2 avec câble'),
+      _householdSocket => tr('Prise domestique'),
+      _ => connector,
+    },
+  );
+
+  static const _cableConnector = 'Type 2 avec câble';
+  static const _householdSocket = 'Prise domestique';
 
   /// Distance à vol d'oiseau, en mètres.
   double distanceTo(LatLng origin) => _distance(origin, position);
@@ -950,7 +999,7 @@ class ChargingStation {
         _text(readableTag(tags, 'network')) ??
         _text(readableTag(tags, 'brand'));
     return ChargingStation(
-      address: street ?? name ?? 'Borne de recharge',
+      address: street ?? name,
       operatorName: street == null ? null : name,
       position: feature.center,
       totalPoints: _positiveCount(tags['capacity']) ?? 0,
@@ -965,7 +1014,7 @@ class ChargingStation {
 
   static const _connectorLabels = {
     'type2': 'Type 2',
-    'type2_cable': 'Type 2 avec câble',
+    'type2_cable': _cableConnector,
     'type2_combo': 'CCS',
     'type1': 'Type 1',
     'type1_combo': 'CCS',
@@ -976,10 +1025,10 @@ class ChargingStation {
     'tesla_destination': 'Tesla',
     'gb_ac': 'GB/T',
     'gb_dc': 'GB/T',
-    'schuko': 'Prise domestique',
-    'typee': 'Prise domestique',
-    'bs1363': 'Prise domestique',
-    'nema_5_15': 'Prise domestique',
+    'schuko': _householdSocket,
+    'typee': _householdSocket,
+    'bs1363': _householdSocket,
+    'nema_5_15': _householdSocket,
   };
 
   static ChargingStation _aggregate(List<ChargingPoint> points) {
@@ -1028,7 +1077,6 @@ class Roadwork {
     this.description,
     this.locationDetail,
     this.rawImpact,
-    this.impactLabel,
     this.impactDetail,
     this.isRoadClosed = false,
     this.level,
@@ -1053,8 +1101,8 @@ class Roadwork {
   /// Code brut `impact_circulation` (« RESTREINTE », « BARRAGE_TOTAL »…).
   final String? rawImpact;
 
-  /// Libellé français de l'impact ; `null` si la source n'en publie pas.
-  final String? impactLabel;
+  /// Impact en clair ; `null` si la source n'en publie pas.
+  String? get impactLabel => impactLabelFor(rawImpact);
   final String? impactDetail;
 
   /// Vrai pour un barrage total (`BARRAGE_TOTAL`).
@@ -1091,16 +1139,16 @@ class Roadwork {
     return end == null || !_isAfter(day, end);
   }
 
-  /// Libellé français d'un code `impact_circulation` ; à défaut de
+  /// Libellé d'un code `impact_circulation` ; à défaut de
   /// correspondance connue, le texte brut nettoyé.
   static String? impactLabelFor(String? rawImpact) {
     final code = _code(rawImpact);
     if (code == null) return null;
     return switch (code) {
-      'RESTREINTE' => 'Circulation restreinte',
-      'BARRAGE_TOTAL' => 'Rue barrée',
-      'IMPASSE' => 'Impasse',
-      'SENS_UNIQUE' => 'Sens unique',
+      'RESTREINTE' => tr('Circulation restreinte'),
+      'BARRAGE_TOTAL' => tr('Rue barrée'),
+      'IMPASSE' => tr('Impasse'),
+      'SENS_UNIQUE' => tr('Sens unique'),
       _ => _humanize(rawImpact),
     };
   }
@@ -1147,7 +1195,6 @@ class Roadwork {
       description: _cleanText(record['description']),
       locationDetail: _cleanText(record['precision_localisation']),
       rawImpact: rawImpact,
-      impactLabel: impactLabelFor(rawImpact),
       impactDetail: _cleanText(record['impact_circulation_detail']),
       isRoadClosed: _code(rawImpact) == 'BARRAGE_TOTAL',
       level: _text(record['niveau_perturbation']),
@@ -1528,17 +1575,59 @@ class StreetMarket {
 class RestrictedZone {
   const RestrictedZone({
     required this.kind,
-    required this.name,
-    required this.summary,
+    this.sector,
+    this.decree,
+    this.yearHours,
+    this.sectorType,
+    this.summerPeriod,
+    this.summerHours,
+    this.specificDates,
     this.url,
     this.rawDaysCode,
   });
 
   final RestrictedZoneKind kind;
-  final String name;
+
+  /// Secteur Paris Respire (« Aligre »).
+  final String? sector;
+
+  /// Numéro de l'arrêté d'une zone à trafic limité.
+  final String? decree;
+
+  /// Champs d'un secteur Paris Respire, tels que publiés.
+  final String? yearHours;
+  final String? sectorType;
+  final String? summerPeriod;
+  final String? summerHours;
+  final String? specificDates;
+
+  String get name => switch (kind) {
+    RestrictedZoneKind.limitedTraffic => tr('Zone à trafic limité'),
+    RestrictedZoneKind.parisRespire => 'Paris Respire $sector',
+  };
 
   /// Résumé fidèle aux champs publiés, sans interprétation.
-  final String summary;
+  String get summary => [
+    name,
+    if (decree case final decree?) tr('arrêté {decree}', {'decree': decree}),
+    ?yearHours,
+    if (sectorType case final type?) _lowerFirst(type),
+    ?_summer,
+    ?specificDates,
+  ].map(_plainApostrophes).join(' · ');
+
+  String? get _summer {
+    final values = {'period': summerPeriod, 'hours': summerHours};
+    return switch ((summerPeriod, summerHours)) {
+      (null, null) => null,
+      (final _?, final _?) => tr(
+        'période estivale {period}\u00A0: {hours}',
+        values,
+      ),
+      (null, _) => tr('période estivale\u00A0: {hours}', values),
+      (_, null) => tr('période estivale {period}', values),
+    };
+  }
 
   /// Arrêté (ZTL) ou plan du secteur (Paris Respire), si publié.
   final String? url;
@@ -1563,11 +1652,9 @@ class RestrictedZone {
     final id = _text(record['id']);
     final decree = _text(record['arrete']);
     if (id == null && decree == null) return null;
-    const name = 'Zone à trafic limité';
     return RestrictedZone(
       kind: RestrictedZoneKind.limitedTraffic,
-      name: name,
-      summary: decree == null ? name : '$name · arrêté $decree',
+      decree: decree,
       url: _httpUrl(record['url_arrete']),
     );
   }
@@ -1576,32 +1663,14 @@ class RestrictedZone {
   static RestrictedZone? fromParisRespireRecord(Map<String, dynamic> record) {
     final sector = _text(record['nom']);
     if (sector == null) return null;
-    final name = 'Paris Respire $sector';
-    final yearHours = _text(record['horaires_annee']);
-    final type = _text(record['type_secteurs']);
-    final summerPeriod = _text(record['periode_estivale']);
-    final summerHours = _text(record['horaires_ete']);
-    final specificDates = _text(record['dates_specifiques']);
-    final String? summer;
-    if (summerPeriod != null && summerHours != null) {
-      summer = 'période estivale $summerPeriod\u00A0: $summerHours';
-    } else if (summerHours != null) {
-      summer = 'période estivale\u00A0: $summerHours';
-    } else if (summerPeriod != null) {
-      summer = 'période estivale $summerPeriod';
-    } else {
-      summer = null;
-    }
     return RestrictedZone(
       kind: RestrictedZoneKind.parisRespire,
-      name: name,
-      summary: [
-        name,
-        ?yearHours,
-        if (type != null) _lowerFirst(type),
-        ?summer,
-        ?specificDates,
-      ].map(_plainApostrophes).join(' · '),
+      sector: sector,
+      yearHours: _text(record['horaires_annee']),
+      sectorType: _text(record['type_secteurs']),
+      summerPeriod: _text(record['periode_estivale']),
+      summerHours: _text(record['horaires_ete']),
+      specificDates: _text(record['dates_specifiques']),
       url: _httpUrl(record['url']),
       rawDaysCode: _text(record['jours']),
     );

@@ -1,3 +1,5 @@
+import '../l10n/l10n.dart';
+
 /// Mise en forme des noms de voies pour l'affichage et la voix.
 ///
 /// L'inventaire de la Ville de Paris publie ses voies en capitales abrégées
@@ -173,7 +175,7 @@ String calmCapitals(String raw) {
 /// « Indigo » devient « Parking Indigo » ; « NCP Car Park » et « Parkhaus
 /// Mitte » le disent déjà, dans leur langue.
 String withParkingWord(String name) =>
-    _parkingWord.hasMatch(name) ? name : 'Parking $name';
+    _parkingWord.hasMatch(name) ? name : tr('Parking {name}', {'name': name});
 
 final _parkingWord = RegExp(
   'car ?park|parking|garage|parc relais|parkhaus|parkplatz|parkade|parkeer|'

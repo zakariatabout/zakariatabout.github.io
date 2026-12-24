@@ -593,7 +593,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     _scene?.cover.addListener(_onSceneCover);
     _lifecycle = AppLifecycleListener(onHide: _onHidden, onShow: _onShown);
     _lastState = _controller.state;
-    _searchController.text = _lastState.query;
+    _searchController.text = shownName(_lastState.query);
     _controller.addListener(_handleControllerChanged);
     _parkingSessionLoaded = _restoreParkingSession();
     unawaited(_loadSettings());
@@ -702,10 +702,11 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         next.destination != null && next.destination != previous.destination;
     if (isJustChosen) _searchFocusNode.unfocus();
     final isTyping = _searchFocusNode.hasFocus && !isJustChosen;
-    if (!isTyping && _searchController.text != next.query) {
+    final query = shownName(next.query);
+    if (!isTyping && _searchController.text != query) {
       _searchController.value = TextEditingValue(
-        text: next.query,
-        selection: TextSelection.collapsed(offset: next.query.length),
+        text: query,
+        selection: TextSelection.collapsed(offset: query.length),
       );
     }
 
@@ -962,7 +963,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       name:
           (state.isDirectGuidance ? state.directTargetLabel : null) ??
           state.destinationLabel ??
-          'Destination',
+          OwnNames.destination,
       isTour: !state.isDirectGuidance,
       startedAt: DateTime.now(),
       garage: _targetGarage,
@@ -1079,8 +1080,6 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   /// bienvenue attendra.
   LatLng? _linkedPlace;
 
-  static const _sharedCarTitle = 'Voiture garée ici';
-
   Future<void> _showSharedPlace(SharedPlace place) async {
     if (_settings.onboardingSeen) {
       Navigator.of(context).popUntil((route) => route.isFirst);
@@ -1092,7 +1091,10 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     await _controller.selectDestination(
       GeocodingResult(
         displayName: [
-          if (place.isCar) _sharedCarTitle else place.name ?? _mapPointTitle,
+          if (place.isCar)
+            OwnNames.sharedCar
+          else
+            place.name ?? OwnNames.mapPoint,
           ?area?.displayName,
         ].join(', '),
         location: place.position,
@@ -1147,7 +1149,9 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     unawaited(
       _share(
         [
-          where == null ? '$_sharedCarTitle.' : '$_sharedCarTitle ($where).',
+          where == null
+              ? '${shownName(OwnNames.sharedCar)}.'
+              : '${shownName(OwnNames.sharedCar)} ($where).',
           if (_timer.note case final note?) 'Repère\u00A0: $note.',
           ?limit,
           SharedPlace(parked, isCar: true).link,
@@ -1164,11 +1168,11 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final next = _nextArrival(state);
     if (place == null || next == null) return;
     final title = addressLines(
-      state.directTargetLabel ?? state.destinationLabel ?? _mapPointTitle,
+      state.directTargetLabel ?? state.destinationLabel ?? OwnNames.mapPoint,
     ).title;
     // « Autour de moi » ne dirait rien à personne.
     final name = _unnamed.contains(title) ? null : title;
-    final where = name == null ? '' : ' ($name)';
+    final where = name == null ? '' : ' (${shownName(name)})';
     final hour = _formatEta(next.seconds);
     unawaited(
       _share(
@@ -2061,16 +2065,16 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         _distance(_visibleCenter(camera), destination) > 700;
   }
 
-  static const _mapPointTitle = 'Point sur la carte';
-  static const _aroundMeTitle = 'Autour de moi';
-  static const _savedPointTitle = 'Point enregistré';
-
   /// Titres d'un endroit qui n'a pas, ou pas encore, de nom.
-  static const _unnamed = {_mapPointTitle, _aroundMeTitle, _savedPointTitle};
+  static const _unnamed = {
+    OwnNames.mapPoint,
+    OwnNames.aroundMe,
+    OwnNames.savedPoint,
+  };
 
   /// Un point désigné sur la carte devient la destination ; il prendra le nom
   /// de la rue la plus proche une fois le quartier chargé.
-  void _selectMapPoint(LatLng point, {String title = _mapPointTitle}) {
+  void _selectMapPoint(LatLng point, {String title = OwnNames.mapPoint}) {
     _searchFocusNode.unfocus();
     final area = WorldCityIndex.shared.areaOf(point);
     unawaited(
@@ -2181,7 +2185,9 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     Haptics.light();
     unawaited(
       _voiceGuidance.announceSearchZone(
-        prettyStreetName(loop.orderedSegments[_tour.index].segment.name),
+        shownName(
+          prettyStreetName(loop.orderedSegments[_tour.index].segment.name),
+        ),
         index: _tour.index,
         total: loop.orderedSegments.length,
         isExploration: loop.isExploration,
@@ -2194,7 +2200,9 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     _arrived = true;
     Haptics.medium();
     final label = state.directTargetLabel;
-    final place = label == null ? '' : tr(' : {label}', {'label': label});
+    final place = label == null
+        ? ''
+        : tr(' : {label}', {'label': shownName(label)});
     final arrived = switch (state.route?.steps.lastOrNull?.kind) {
       ManeuverKind.arriveLeft => tr(
         'Vous êtes arrivé{place}, sur votre gauche.',
@@ -2233,7 +2241,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     if (loop == null || state.isDirectGuidance || _arrived) return null;
     final zones = loop.orderedSegments;
     if (_tour.index >= zones.length) return null;
-    final name = prettyStreetName(zones[_tour.index].segment.name);
+    final name = shownName(prettyStreetName(zones[_tour.index].segment.name));
     return _tour.isSearching
         ? '${loop.isExploration ? 'Lisez les panneaux' : 'Cherchez ici'}'
               ' · $name'
@@ -2703,7 +2711,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       leave = () => _startDirectGuidance(
         garage?.position ?? departure.destination,
         garage?.name ??
-            addressLines(state.destinationLabel ?? 'Destination').title,
+            addressLines(state.destinationLabel ?? OwnNames.destination).title,
         from: from,
       );
     }
@@ -3492,7 +3500,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final destination = before.destination;
     if (destination == null || _distance(destination, position) > 150) {
       // Les règles et les prix de cette rue, pour la fiche de la voiture.
-      _selectMapPoint(position, title: _carTitle);
+      _selectMapPoint(position, title: OwnNames.myCar);
     }
     await _keepCar(position, parkedAt: DateTime.now());
     if (measured != null && measured.accuracyMeters > 45) _tellRough(measured);
@@ -3522,8 +3530,6 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       unawaited(_reminders.cancel().catchError((Object _) {}));
     }
   }
-
-  static const _carTitle = 'Ma voiture';
 
   void _tellRough(LocationSample measured) => _showSnack(
     'Voiture notée à ${formatError(measured.accuracyMeters)} près\u00A0: '
@@ -5290,7 +5296,10 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                 icon: Icons.local_parking,
                 accent: const Color(0xFF1D4ED8),
                 isBest: true,
-                semanticLabel: state.directTargetLabel ?? 'Arrivée',
+                semanticLabel: switch (state.directTargetLabel) {
+                  final label? => shownName(label),
+                  null => 'Arrivée',
+                },
                 onTap: () {},
               ),
             ],
@@ -5964,7 +5973,10 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
               title: 'Là où je suis',
               onTap: () => unawaited(_defineHere(defining)),
             )
-          : (title: _aroundMeTitle, onTap: () => unawaited(_goAroundMe())),
+          : (
+              title: shownName(OwnNames.aroundMe),
+              onTap: () => unawaited(_goAroundMe()),
+            ),
       places: hasQuestion
           ? places
           : isDefining
@@ -6027,9 +6039,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         nextStep: nextStep,
         distanceLabel: label,
         metersToTurn: meters,
-        arrivalLabel: state.isDirectGuidance
-            ? state.directTargetLabel ?? 'Votre destination'
-            : null,
+        arrivalLabel: state.isDirectGuidance ? _directTargetName(state) : null,
         hasArrived: _arrived,
         zoneLabel: _zoneLabel(state),
         isExploring: state.loop?.isExploration ?? false,
@@ -6041,6 +6051,13 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       ),
     );
   }
+
+  /// Où mène un trajet direct, tel qu'on le lit.
+  static String _directTargetName(ParkingMapState state) =>
+      switch (state.directTargetLabel) {
+        final label? => shownName(label),
+        null => tr('Votre destination'),
+      };
 
   /// Montre le trajet là où on le suit sans ouvrir l'app, comme le bandeau.
   void _showLiveTrip() {
@@ -6080,9 +6097,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     );
     final headline = ParkNavBanner.headline(
       step,
-      arrival: state.isDirectGuidance
-          ? state.directTargetLabel ?? 'Votre destination'
-          : null,
+      arrival: state.isDirectGuidance ? _directTargetName(state) : null,
     );
     if (_arrived) {
       _live.showTrip(
@@ -6454,7 +6469,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final car = state.destination!;
     final me = state.userPosition;
     return ParkSharedCarPanel(
-      street: addressLines(state.destinationLabel ?? _sharedCarTitle).detail,
+      street: addressLines(state.destinationLabel ?? OwnNames.sharedCar).detail,
       distanceLabel: me == null || _distance(me, car) < 25
           ? null
           : _carLabel(me, car),
@@ -6489,7 +6504,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       onGoToDestination: () => unawaited(
         _startDirectGuidance(
           destination,
-          addressLines(state.destinationLabel ?? 'Destination').title,
+          addressLines(state.destinationLabel ?? OwnNames.destination).title,
         ),
       ),
       onStart: () => unawaited(_startGuidance()),
@@ -6671,7 +6686,9 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
           : _savedPlaces.withoutRecentAt(trip.target),
       onAroundMe: () => unawaited(_goAroundMe()),
       onParkHere: () => unawaited(_parkHere()),
-      interruptedTrip: trip == null ? null : addressLines(trip.name).title,
+      interruptedTrip: trip == null
+          ? null
+          : shownName(addressLines(trip.name).title),
       onResume: () => unawaited(_resumeTrip(trip!)),
       onForgetTrip: _forgetTrip,
       onSelect: (place) => unawaited(_goToSavedPlace(place)),
@@ -6696,7 +6713,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final area = WorldCityIndex.shared.areaOf(position);
     await _controller.selectDestination(
       GeocodingResult(
-        displayName: [_aroundMeTitle, ?area?.displayName].join(', '),
+        displayName: [OwnNames.aroundMe, ?area?.displayName].join(', '),
         location: position,
         kind: GeocodingKind.mapPoint,
       ),
@@ -6731,7 +6748,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final before = _savedPlaces;
     _updateSavedPlaces(before.remove(place));
     _showSnack(
-      '${place.label}\u00A0: retiré.',
+      '${place.title}\u00A0: retiré.',
       actionLabel: 'Annuler',
       onAction: () async => _updateSavedPlaces(before),
     );
@@ -6795,7 +6812,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final area = WorldCityIndex.shared.areaOf(position);
     _chooseSuggestion(
       GeocodingResult(
-        displayName: [_savedPointTitle, ?area?.displayName].join(', '),
+        displayName: [OwnNames.savedPoint, ?area?.displayName].join(', '),
         location: position,
         kind: GeocodingKind.mapPoint,
       ),
@@ -6950,9 +6967,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     if (route == null || offsets.length != route.steps.length) return const [];
     final key = (route, _guidanceStepIndex, _tour.searched);
     if (_memoStepsKey == key) return _memoSteps;
-    final arrival = state.isDirectGuidance
-        ? state.directTargetLabel ?? 'Votre destination'
-        : null;
+    final arrival = state.isDirectGuidance ? _directTargetName(state) : null;
     final steps = <TripStep>[];
     var from = offsets.elementAtOrNull(_guidanceStepIndex) ?? 0;
     for (final (index, step) in route.steps.indexed) {
@@ -6988,7 +7003,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     } else if (_arrived) {
       // Tout est dit au-dessus.
     } else if (direct) {
-      caption = state.directTargetLabel;
+      caption = _directTargetName(state);
     } else if (_searchedStreet(state) case final street?) {
       // Ce qu'il faut savoir avant de s'arrêter dans cette rue.
       caption = [
@@ -7005,7 +7020,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
           : 'Fin du tour',
       etaLabel: next == null ? null : _formatEta(next.seconds),
       remainingLabel: _arrived
-          ? (direct ? state.directTargetLabel : 'Pas trouvé de place\u00A0?')
+          ? (direct ? _directTargetName(state) : 'Pas trouvé de place\u00A0?')
           : next == null
           ? null
           : [

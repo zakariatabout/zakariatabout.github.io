@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 
 import '../design_system/design_system.dart';
+import '../l10n/l10n.dart';
 import '../models/saved_place.dart';
 import 'park_motion.dart';
 import 'park_place_rows.dart';
@@ -210,7 +211,9 @@ class _ShortcutChip extends StatelessWidget {
     final colors = context.parkRadarColors;
     final saved = place;
     final isHome = kind == SavedPlaceKind.home;
-    final title = isHome ? SavedPlace.homeLabel : SavedPlace.workLabel;
+    final title = shownName(
+      isHome ? SavedPlace.homeLabel : SavedPlace.workLabel,
+    );
     // Défini : teinte « info », icône pleine. À définir : neutre, contour.
     final tone = saved == null ? colors.neutral : colors.info;
     final icon = switch ((isHome, saved == null)) {
@@ -350,7 +353,7 @@ class _PlaceRow extends StatelessWidget {
     final secondary = place.secondaryLine;
     final semanticLabel = [
       isFavorite ? 'Favori' : 'Destination récente',
-      place.label,
+      place.title,
       ?secondary,
       'y aller',
     ].join(', ');
@@ -411,7 +414,7 @@ class _PlaceRow extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                place.label,
+                                place.title,
                                 maxLines: lines,
                                 overflow: TextOverflow.ellipsis,
                                 style: theme.textTheme.titleSmall,
@@ -437,7 +440,7 @@ class _PlaceRow extends StatelessWidget {
         if (go != null)
           ParkGoButton(
             onPressed: () => go(place),
-            tooltip: 'Partir vers ${place.label}',
+            tooltip: 'Partir vers ${place.title}',
           ),
       ],
     );

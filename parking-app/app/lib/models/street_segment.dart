@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:latlong2/latlong.dart';
 
+import '../l10n/own_names.dart';
+
 /// Un tronçon de rue candidat au stationnement.
 class StreetSegment {
   StreetSegment({
@@ -19,7 +21,7 @@ class StreetSegment {
   });
 
   /// Nom donné à une voie dont la source ne publie pas le nom.
-  static const unnamed = 'Rue sans nom';
+  static const unnamed = OwnNames.unnamedStreet;
 
   final int id;
   final String name;
