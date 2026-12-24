@@ -257,12 +257,11 @@ packages:
     source: hosted
     version: "0.9.2-0"
   flutter_scene_importer:
-    dependency: transitive
+    dependency: "direct overridden"
     description:
-      name: flutter_scene_importer
-      sha256: "81c544627dcbfc7227625b41abeaf23054fec5c36c57d2d6cb61518b3bd8a6cd"
-      url: "https://pub.dev"
-    source: hosted
+      path: "third_party/flutter_scene_importer"
+      relative: true
+    source: path
     version: "0.9.0-0"
   flutter_test:
     dependency: "direct dev"

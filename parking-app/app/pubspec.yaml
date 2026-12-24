@@ -54,6 +54,12 @@ dependencies:
   vector_map_tiles: 10.0.0-beta.2
   vector_tile_renderer: 7.0.0-beta.1
 
+dependency_overrides:
+  # L'original télécharge et compile, à chaque compilation neuve, un outil dont
+  # l'app ne se sert pas : voir son README.
+  flutter_scene_importer:
+    path: third_party/flutter_scene_importer
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
