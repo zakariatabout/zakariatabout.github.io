@@ -30,7 +30,16 @@ class VoiceGuidanceService {
 
   /// L'ordre se dit en deux secondes : au-delà de 30 km/h, il part plus tôt.
   static const _nowSeconds = 4.0;
-  static const _nowMaxMeters = 90.0;
+  static const _nowMaxMeters = 150.0;
+
+  /// Au-delà de 60 km/h, on se range et on ralentit de bien plus loin :
+  /// première annonce trois quarts de minute avant, rappel un quart de minute
+  /// avant, soit 1 500 m puis 500 m sur l'autoroute.
+  static const _fastMetersPerSecond = 17.0;
+  static const _fastFarSeconds = 45.0;
+  static const _fastFarMaxMeters = 1500.0;
+  static const _fastNearSeconds = 15.0;
+  static const _fastNearMaxMeters = 500.0;
 
   /// Annoncée de moins loin, une manœuvre n'a pas besoin de rappel : il
   /// suivrait de quelques secondes.
@@ -108,7 +117,7 @@ class VoiceGuidanceService {
     // quelques secondes.
     final covered =
         stage ??
-        (latest.meters <= farThresholdMeters + _repeatMarginMeters
+        (latest.meters <= _farAt(latest.speed) + _repeatMarginMeters
             ? _Stage.far
             : null);
     if (covered != null && covered.index > (_said?.index ?? -1)) {
@@ -284,10 +293,21 @@ class VoiceGuidanceService {
   _Stage? _stageAt(double meters, double speed) {
     final now = (speed * _nowSeconds).clamp(nowThresholdMeters, _nowMaxMeters);
     if (meters <= now) return _Stage.now;
-    if (meters <= nearThresholdMeters) return _Stage.near;
-    if (meters <= farThresholdMeters) return _Stage.far;
+    if (meters <= _nearAt(speed)) return _Stage.near;
+    if (meters <= _farAt(speed)) return _Stage.far;
     return null;
   }
+
+  static double _nearAt(double speed) => speed < _fastMetersPerSecond
+      ? nearThresholdMeters
+      : (speed * _fastNearSeconds).clamp(
+          nearThresholdMeters,
+          _fastNearMaxMeters,
+        );
+
+  static double _farAt(double speed) => speed < _fastMetersPerSecond
+      ? farThresholdMeters
+      : (speed * _fastFarSeconds).clamp(farThresholdMeters, _fastFarMaxMeters);
 
   bool _isWorthSaying(RouteStep step, _Stage stage, double meters) {
     // Dans un petit rond-point, l'entrée vient de dire quelle sortie prendre.

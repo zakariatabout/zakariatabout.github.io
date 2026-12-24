@@ -68,6 +68,18 @@ class LocationSample {
         )
       : null;
 
+  /// Au-delà, ce n'est plus un retard : l'horloge du téléphone et celle du GPS
+  /// ne s'accordent pas.
+  static const _longestDelay = Duration(seconds: 2);
+
+  /// Chemin fait à [now] depuis la mesure, qui arrive toujours en retard.
+  double metersSince(DateTime now) {
+    final delay = now.toUtc().difference(timestamp.toUtc());
+    if (delay.isNegative || delay > _longestDelay) return 0;
+    if (!speedMetersPerSecond.isFinite || speedMetersPerSecond < 0) return 0;
+    return speedMetersPerSecond * delay.inMicroseconds / 1e6;
+  }
+
   bool isUsable(
     DateTime now, {
     Duration maxAge = const Duration(seconds: 20),

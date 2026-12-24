@@ -39,6 +39,10 @@ class DriveMotion {
   /// Au-delà de cet écart ce n'est plus un déplacement : on s'y transporte.
   static const _jumpMeters = 120.0;
 
+  /// Au-delà de celui-ci, au sortir d'un tunnel, rattraper en roulant serait
+  /// trop long : on y glisse.
+  static const _glideMeters = 45.0;
+
   RoutePath? _path;
   DriveFix? _fix;
   double _age = 0;
@@ -114,6 +118,8 @@ class DriveMotion {
     final gap = _age;
     final wasOnPath = _isOnPath;
     _fix = fix;
+    final isAdrift =
+        _isOnPath && wasOnPath && (fix.along! - _along).abs() > _glideMeters;
     _age = 0;
     _rate = fix.speed;
     // Se lit sur la vitesse mesurée : celle de l'écran corrige aussi les
@@ -130,7 +136,10 @@ class DriveMotion {
           ? fix.along! - previous.along!
           : _distance(fix.x - previous.x, fix.y - previous.y);
       final measured = advance / gap;
-      if (measured > 1.5 * fix.speed && measured < 60 && fix.speed > 0.5) {
+      if (measured > 1.5 * fix.speed &&
+          measured < 60 &&
+          fix.speed > 0.5 &&
+          !isAdrift) {
         _rate = measured;
       }
     }
@@ -152,7 +161,7 @@ class DriveMotion {
       _place();
       return;
     }
-    if (_isOnPath != wasOnPath) {
+    if (_isOnPath != wasOnPath || isAdrift) {
       // On quitte l'itinéraire, ou on y revient : l'écart s'effacera.
       final (shownX, shownY) = (x, y);
       _along = fix.along ?? 0;

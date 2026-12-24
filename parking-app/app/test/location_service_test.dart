@@ -53,6 +53,31 @@ void main() {
     expect(sample(age: const Duration(seconds: 30)).isUsable(now), isFalse);
   });
 
+  group('chemin fait depuis la mesure', () {
+    double after(Duration delay, {double speed = 14}) => LocationSample(
+      position: const LatLng(48.8566, 2.3522),
+      timestamp: now,
+      accuracyMeters: 5,
+      speedMetersPerSecond: speed,
+    ).metersSince(now.add(delay));
+
+    test('le retard du GPS se rattrape', () {
+      expect(after(const Duration(milliseconds: 500)), 7);
+      expect(after(Duration.zero), 0);
+    });
+
+    test('deux horloges en désaccord ne font pas bondir la voiture', () {
+      expect(after(const Duration(seconds: 3)), 0);
+      expect(after(const Duration(milliseconds: -400)), 0);
+    });
+
+    test('une vitesse inconnue ne fait rien avancer', () {
+      const delay = Duration(milliseconds: 500);
+      expect(after(delay, speed: -1), 0);
+      expect(after(delay, speed: double.nan), 0);
+    });
+  });
+
   group('locatePrecisely', () {
     LocationResult within(double meters) => LocationResult.success(
       LocationSample(

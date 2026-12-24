@@ -94,6 +94,36 @@ class RibbonMesh {
   final Float32List offsets;
   final Uint16List indices;
   final Bounds bounds;
+
+  /// Vrai si l'axe passe à moins de [within] mètres de ([x], [y]), dans la
+  /// direction ([dx], [dy]) ou l'inverse. Une rue qui le croise n'en est pas.
+  bool runsBy(double x, double y, double dx, double dy, double within) {
+    final reach = bounds.radius + within;
+    final fromX = x - bounds.x;
+    final fromY = y - bounds.y;
+    if (fromX * fromX + fromY * fromY > reach * reach) return false;
+    final heading = _length(dx, dy);
+    if (heading == 0) return false;
+    for (var index = 2; index < axis.length; index += 2) {
+      final startX = axis[index - 2];
+      final startY = axis[index - 1];
+      final alongX = axis[index] - startX;
+      final alongY = axis[index + 1] - startY;
+      final length = _length(alongX, alongY);
+      // Chaque point de l'axe porte deux sommets, un par bord.
+      if (length < 0.1) continue;
+      final cosine = (alongX * dx + alongY * dy) / (length * heading);
+      if (cosine.abs() < 0.85) continue;
+      final part =
+          (((x - startX) * alongX + (y - startY) * alongY) / (length * length))
+              .clamp(0.0, 1.0);
+      if (_length(x - startX - part * alongX, y - startY - part * alongY) <=
+          within) {
+        return true;
+      }
+    }
+    return false;
+  }
 }
 
 double _length(double dx, double dy) => math.sqrt(dx * dx + dy * dy);

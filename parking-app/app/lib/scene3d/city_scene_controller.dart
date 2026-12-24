@@ -551,6 +551,25 @@ class CitySceneController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Vrai si l'itinéraire est sous un tunnel là où il passe par [position],
+  /// dans la direction [bearing]. Faux tant que la ville n'est pas chargée.
+  bool isCovered(LatLng position, double bearing) {
+    final frame = _frame;
+    if (frame == null) return false;
+    final x = frame.x(position.longitude);
+    final y = frame.y(position.latitude);
+    final angle = bearing * math.pi / 180;
+    final dx = math.sin(angle);
+    final dy = math.cos(angle);
+    return _store.tiles.any(
+      (tile) => tile.blocks.any(
+        (block) => block.roads.any(
+          (road) => road.isTunnel && road.mesh.runsBy(x, y, dx, dy, 12),
+        ),
+      ),
+    );
+  }
+
   double? _alongAt(LatLng position, double? routeMeters) => routeMeters == null
       ? null
       : _trip?.alongOf(position, _frame!, routeMeters);

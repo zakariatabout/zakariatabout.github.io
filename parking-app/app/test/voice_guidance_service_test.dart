@@ -90,6 +90,35 @@ void main() {
       expect(engine.spoken.last, 'Tournez à droite');
     });
 
+    test('sur voie rapide, une sortie s’annonce de bien plus loin', () async {
+      final exit = step('Prenez la sortie à droite');
+
+      // 120 km/h.
+      for (final meters in [1700.0, 1480.0, 900.0, 490.0, 200.0, 130.0]) {
+        await voice.onProgress(
+          snapshot(meters),
+          exit,
+          speedMetersPerSecond: 33.3,
+        );
+      }
+
+      expect(engine.spoken, [
+        'Dans 1,5 kilomètre, prenez la sortie à droite',
+        'Dans 500 mètres, prenez la sortie à droite',
+        'Prenez la sortie à droite',
+      ]);
+    });
+
+    test('ralentir ne fait pas répéter ce qui vient d’être dit', () async {
+      final exit = step('Prenez la sortie à droite');
+
+      await voice.onProgress(snapshot(1000), exit, speedMetersPerSecond: 25);
+      await voice.onProgress(snapshot(390), exit, speedMetersPerSecond: 12);
+      expect(engine.spoken, hasLength(1));
+      await voice.onProgress(snapshot(115), exit, speedMetersPerSecond: 12);
+      expect(engine.spoken.last, startsWith('Dans 100 mètres'));
+    });
+
     test('aller tout droit ne se dit qu’une fois', () async {
       final ahead = step('Continuez tout droit', maneuver: 'turn:straight');
 

@@ -22,6 +22,7 @@ import '../map/scene_layers.dart';
 import '../map/vector_base_map.dart';
 import '../models/city_insights.dart';
 import '../models/saved_place.dart';
+import '../navigation/dead_reckoning.dart';
 import '../navigation/maneuver.dart';
 import '../navigation/nav_pose_animator.dart';
 import '../navigation/route_simulator.dart';
@@ -80,6 +81,7 @@ import '../widgets/park_nav_bottom_bar.dart';
 import '../widgets/park_onboarding_sheet.dart';
 import '../widgets/park_parked_card.dart';
 import '../widgets/park_settings_sheet.dart';
+import '../widgets/nav_countdown.dart';
 import '../widgets/park_voice_sheet.dart';
 import '../widgets/park_speedometer.dart';
 import '../widgets/park_station_sheet.dart';
@@ -239,6 +241,9 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   int _guidanceStepIndex = 0;
   RouteProgressSnapshot? _guidanceSnapshot;
   LocationSample? _lastSample;
+
+  /// Chemin fait entre la dernière mesure et son arrivée dans l'app.
+  double _metersSinceSample = 0;
   SpeedReader _speedReader = SpeedReader();
   bool _celebrating = false;
   Timer? _celebrationTimer;
@@ -298,8 +303,17 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   /// Fin d'itinéraire atteinte (boucle terminée ou cible directe rejointe).
   bool _arrived = false;
 
-  /// Un recalcul d'itinéraire est en cours pendant le guidage.
+  /// On a quitté l'itinéraire et le nouveau n'est pas encore là.
   bool _rerouting = false;
+  Timer? _rerouteTimer;
+
+  /// Le nouvel itinéraire arrive presque toujours avant : au-delà, la voix dit
+  /// qu'on le cherche.
+  static const _rerouteSilence = Duration(milliseconds: 2500);
+
+  /// Vrai quelques secondes après un changement d'itinéraire en route.
+  bool _hasNewRoute = false;
+  Timer? _newRouteTimer;
 
   /// Hauteur utile de la carte : sert à placer le véhicule au tiers bas.
   double _viewportHeight = 800;
@@ -318,6 +332,18 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   /// perdu : dans un tunnel, le téléphone se tait sans rien signaler.
   static const _gpsSilence = Duration(seconds: 10);
   Timer? _gpsSilenceTimer;
+
+  /// En deçà, la voiture dessinée roule déjà sur sa lancée.
+  static const _shortSilence = Duration(seconds: 2);
+
+  /// De quoi avancer sans GPS depuis la dernière mesure ; null quand on ne
+  /// roulait pas sur l'itinéraire.
+  DeadReckoning? _reckoning;
+
+  /// Retard de la dernière mesure à son arrivée, en mètres, et abscisse de la
+  /// voiture à cet instant.
+  double _sampleLag = 0;
+  double _sampleAlong = 0;
   final _outcomeStore = SearchOutcomeStore();
   PendingSearchContext? _pendingSearch;
   // Mémoïsation : la fiche et les couches de la carte ne sont recalculées que
@@ -474,6 +500,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     _trackingGeneration++;
     _gpsRetryTimer?.cancel();
     _gpsSilenceTimer?.cancel();
+    _rerouteTimer?.cancel();
+    _newRouteTimer?.cancel();
     _celebrationTimer?.cancel();
     _scene?.cover.removeListener(_onSceneCover);
     if (widget.scene == null) _scene?.dispose();
@@ -580,15 +608,17 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final guidingNow = next.phase == ParkingMapPhase.guiding;
     // Le trajet a ses propres mesures : celles d'avant ne disent rien de lui.
     if (!guidingBefore && guidingNow) _lastSample = null;
+    _syncRerouting();
     if (guidingBefore &&
         guidingNow &&
         !_startingTrip &&
-        !previous.routing &&
-        next.routing) {
-      _rerouting = true;
-      unawaited(_voiceGuidance.announceRerouting());
+        !identical(previous.route, next.route)) {
+      _hasNewRoute = true;
+      _newRouteTimer?.cancel();
+      _newRouteTimer = Timer(const Duration(seconds: 4), () {
+        if (mounted) setState(() => _hasNewRoute = false);
+      });
     }
-    if (!next.routing) _rerouting = false;
 
     if (!identical(previous.route, next.route)) {
       _relief?.setRoute(
@@ -624,6 +654,23 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     if (mounted) setState(() {});
   }
 
+  /// Suit la recherche d'un nouvel itinéraire : l'écran la montre tout de
+  /// suite, la voix n'en parle que si elle dure.
+  void _syncRerouting() {
+    final state = _controller.state;
+    final isRerouting =
+        state.phase == ParkingMapPhase.guiding &&
+        !_startingTrip &&
+        (state.routing || _controller.isOffRoute);
+    if (isRerouting == _rerouting) return;
+    _rerouting = isRerouting;
+    _rerouteTimer?.cancel();
+    if (!isRerouting) return;
+    _rerouteTimer = Timer(_rerouteSilence, () {
+      if (mounted) unawaited(_voiceGuidance.announceRerouting());
+    });
+  }
+
   /// Lance un trajet à la demande de l'utilisateur.
   Future<bool> _startTrip(Future<bool> Function() load) async {
     _startingTrip = true;
@@ -654,6 +701,10 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   void _exitGuidanceSideEffects() {
     _gpsRetryTimer?.cancel();
     _gpsSilenceTimer?.cancel();
+    _rerouteTimer?.cancel();
+    _newRouteTimer?.cancel();
+    _hasNewRoute = false;
+    _reckoning = null;
     _gps = GpsSignal.good;
     _awaitedOrigin = null;
     _lastSample = null;
@@ -1399,7 +1450,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     );
   }
 
-  void _syncGuidanceStep(ParkingMapState state) {
+  /// [isEstimated] : sans GPS, la position est déduite de l'allure.
+  void _syncGuidanceStep(ParkingMapState state, {bool isEstimated = false}) {
     final route = state.route;
     if (route == null || route.steps.isEmpty || state.userPosition == null) {
       return;
@@ -1408,6 +1460,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       route,
       state.userPosition!,
       headingDegrees: _lastSample?.course?.headingDegrees,
+      aheadMeters: _metersSinceSample,
     );
     _guidanceSnapshot = snapshot;
     _guidanceStepIndex = snapshot.stepIndex;
@@ -1419,16 +1472,19 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         : null;
     // La rue où l'on entre passe avant la manœuvre suivante, plus lointaine.
     _trackSearchZone(state, snapshot);
-    unawaited(
-      _voiceGuidance.onProgress(
-        snapshot,
-        // La voix garde le nom qu'elle a donné en premier.
-        _spokenSteps.putIfAbsent(step, () => _legible(step)),
-        nextStep: nextStep,
-        speedMetersPerSecond: _lastSample?.speedMetersPerSecond ?? 0,
-      ),
-    );
-    _detectArrival(state, snapshot);
+    // Hors de l'itinéraire, ses instructions ne valent plus rien.
+    if (!_controller.isOffRoute) {
+      unawaited(
+        _voiceGuidance.onProgress(
+          snapshot,
+          // La voix garde le nom qu'elle a donné en premier.
+          _spokenSteps.putIfAbsent(step, () => _legible(step)),
+          nextStep: nextStep,
+          speedMetersPerSecond: _lastSample?.speedMetersPerSecond ?? 0,
+        ),
+      );
+    }
+    if (!isEstimated) _detectArrival(state, snapshot);
   }
 
   final Map<RouteStep, RouteStep> _spokenSteps = Map.identity();
@@ -2008,6 +2064,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         }
         final measured = _speedReader.read(sample);
         _lastSample = measured;
+        _sampleLag = _metersSinceSample = measured.metersSince(DateTime.now());
         // À l'arrêt, le silence est normal : rien n'a bougé.
         _watchGpsSilence(
           generation,
@@ -2018,7 +2075,9 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
           accuracyMeters: measured.accuracyMeters,
           course: measured.course,
         );
+        _syncRerouting();
         _updateVehiclePose(measured);
+        _prepareReckoning(measured);
       }, onError: (Object _) => _handleGpsLoss(generation));
       if (!mounted ||
           generation != _trackingGeneration ||
@@ -2036,7 +2095,66 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   void _watchGpsSilence(int generation, {bool enabled = true}) {
     _gpsSilenceTimer?.cancel();
     if (!enabled || _simulating) return;
-    _gpsSilenceTimer = Timer(_gpsSilence, () => _handleGpsLoss(generation));
+    _gpsSilenceTimer = Timer.periodic(
+      const Duration(seconds: 1),
+      (timer) => _onGpsSilence(generation, Duration(seconds: timer.tick)),
+    );
+  }
+
+  /// Le GPS se tait depuis [silence] : la voiture continue sur l'itinéraire
+  /// tant qu'on peut encore dire où elle est.
+  void _onGpsSilence(int generation, Duration silence) {
+    if (!mounted || generation != _trackingGeneration) return;
+    if (_controller.state.phase != ParkingMapPhase.guiding) return;
+    if (silence < _shortSilence) return;
+    final reckoning = _reckoning;
+    final meters = reckoning?.metersAfter(silence, isCovered: _isCovered);
+    if (meters != null) {
+      setState(() {
+        if (reckoning!.isInTunnel) _gps = GpsSignal.tunnel;
+        _metersSinceSample = _sampleLag + meters;
+        _syncGuidanceStep(_controller.state, isEstimated: true);
+        _updateVehiclePose(_lastSample!);
+      });
+    } else if (silence >= _gpsSilence) {
+      _handleGpsLoss(generation);
+    }
+  }
+
+  void _prepareReckoning(LocationSample sample) {
+    final snapshot = _guidanceSnapshot;
+    if (snapshot == null ||
+        !snapshot.isOnRoute ||
+        _controller.isLeavingRoute ||
+        _simulating) {
+      _reckoning = null;
+      return;
+    }
+    _sampleAlong = snapshot.alongRouteMeters;
+    _reckoning = DeadReckoning(
+      speedMetersPerSecond: sample.speedMetersPerSecond,
+      toManeuver: snapshot.distanceToNextManeuverMeters,
+    );
+  }
+
+  /// Vrai si l'itinéraire est sous un tunnel, [meters] après la dernière
+  /// mesure : la carte le sait, ou le nom de la voie le dit.
+  bool _isCovered(double meters) {
+    final along = _sampleAlong + meters;
+    final here = _routeProgressTracker.positionAt(along);
+    final before = _routeProgressTracker.positionAt(math.max(0, along - 5));
+    final after = _routeProgressTracker.positionAt(along + 5);
+    if (here == null || before == null || after == null || before == after) {
+      return false;
+    }
+    final steps = _controller.state.route?.steps ?? const <RouteStep>[];
+    final offsets = _routeProgressTracker.stepOffsets;
+    final current = offsets.lastIndexWhere((offset) => offset <= along);
+    final street = current < 0
+        ? null
+        : steps.elementAtOrNull(current)?.streetName?.toLowerCase();
+    if (street != null && street.contains('tunnel')) return true;
+    return _scene?.isCovered(here, _distance.bearing(before, after)) ?? false;
   }
 
   /// Cap du premier tronçon mesurable de l'itinéraire : dès le départ, la
@@ -2069,12 +2187,16 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   /// Tant que la mesure reste dans le couloir de l'itinéraire, le véhicule
   /// est dessiné SUR la route et regarde dans le sens de la route : pas de
   /// flèche qui flotte sur les trottoirs ni de carte qui tournoie à l'arrêt.
-  /// Hors itinéraire, on montre la mesure brute (c'est l'information vraie
-  /// pendant un recalcul).
+  /// Hors itinéraire, on montre la mesure elle-même, avancée du chemin fait
+  /// depuis (c'est l'information vraie pendant un recalcul).
   void _updateVehiclePose(LocationSample sample) {
     final snapshot = _guidanceSnapshot;
     final snapped = snapshot?.snappedPosition;
-    final onRoute = snapshot != null && snapshot.isOnRoute && snapped != null;
+    final onRoute =
+        snapshot != null &&
+        snapshot.isOnRoute &&
+        snapped != null &&
+        !_controller.isLeavingRoute;
     final speed = sample.speedMetersPerSecond;
     final heading = sample.headingDegrees;
     // Le cap GPS n'est fiable qu'en mouvement.
@@ -2093,7 +2215,11 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         : speed > 11
         ? 16.5
         : 17.2;
-    final position = onRoute ? snapped : sample.position;
+    final position = onRoute
+        ? snapped
+        : headingUsable
+        ? _distance.offset(sample.position, _metersSinceSample, heading)
+        : sample.position;
     _relief
       ?..shot = _driveShot
       ..addFix(
@@ -2188,6 +2314,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   void _handleGpsLoss(int generation) {
     if (!mounted || generation != _trackingGeneration) return;
     if (_controller.state.phase != ParkingMapPhase.guiding) return;
+    _reckoning = null;
     if (_gps != GpsSignal.lost) {
       _gps = GpsSignal.lost;
       unawaited(_voiceGuidance.announceGpsLost());
@@ -4604,21 +4731,32 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         (step == null || state.userPosition == null
             ? null
             : _distance(state.userPosition!, step.location));
-    return ParkNavBanner(
-      step: step,
-      nextStep: nextStep,
-      distanceLabel: meters == null ? null : _formatNavDistance(meters),
-      metersToTurn: meters,
-      arrivalLabel: state.isDirectGuidance
-          ? state.directTargetLabel ?? 'Votre destination'
-          : null,
-      hasArrived: _arrived,
-      zoneLabel: _zoneLabel(state),
-      isExploring: state.loop?.isExploration ?? false,
-      rerouting: _rerouting,
-      gps: _gps,
-      demo: _simulating,
-      onRepeat: _voiceMuted ? null : _repeatInstruction,
+    return NavCountdown(
+      measure: snapshot,
+      maneuver: hasSteps ? route.steps[index] : null,
+      meters: meters,
+      // Hors de l'itinéraire, on ne s'approche plus de rien.
+      speedMetersPerSecond: _controller.isLeavingRoute
+          ? 0
+          : _lastSample?.speedMetersPerSecond ?? 0,
+      labelOf: _formatNavDistance,
+      builder: (context, meters, label) => ParkNavBanner(
+        step: step,
+        nextStep: nextStep,
+        distanceLabel: label,
+        metersToTurn: meters,
+        arrivalLabel: state.isDirectGuidance
+            ? state.directTargetLabel ?? 'Votre destination'
+            : null,
+        hasArrived: _arrived,
+        zoneLabel: _zoneLabel(state),
+        isExploring: state.loop?.isExploration ?? false,
+        rerouting: _rerouting,
+        hasNewRoute: _hasNewRoute,
+        gps: _gps,
+        demo: _simulating,
+        onRepeat: _voiceMuted ? null : _repeatInstruction,
+      ),
     );
   }
 

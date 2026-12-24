@@ -14,6 +14,9 @@ enum GpsSignal {
 
   /// On est parti sans mesure précise : la voiture est par là.
   rough,
+
+  /// Sous un tunnel, il se tait : la position est déduite de l'allure.
+  tunnel,
   lost,
 }
 
@@ -35,6 +38,7 @@ class ParkNavBanner extends StatelessWidget {
     this.zoneLabel,
     this.isExploring = false,
     this.rerouting = false,
+    this.hasNewRoute = false,
     this.gps = GpsSignal.good,
     this.demo = false,
     this.onRepeat,
@@ -66,6 +70,9 @@ class ParkNavBanner extends StatelessWidget {
   /// repère y promettrait des places.
   final bool isExploring;
   final bool rerouting;
+
+  /// L'itinéraire vient de changer : on le dit un instant, sans rien demander.
+  final bool hasNewRoute;
   final GpsSignal gps;
 
   /// Vrai en mode démonstration : l'écran le dit en toutes lettres.
@@ -289,13 +296,14 @@ class ParkNavBanner extends StatelessWidget {
                 ),
               ),
             ),
-            if ((next != null && !rerouting) || showsZone)
+            if ((next != null || hasNewRoute) && !rerouting || showsZone)
               Padding(
                 padding: const EdgeInsets.only(left: 14),
                 child: Wrap(
                   spacing: 6,
                   children: [
                     if (next != null && !rerouting) _ThenTab(step: next),
+                    if (hasNewRoute && !rerouting) const _NewRouteTab(),
                     if (showsZone)
                       _ZoneTab(label: zoneLabel!, isExploring: isExploring),
                   ],
@@ -304,7 +312,7 @@ class ParkNavBanner extends StatelessWidget {
             if (gps != GpsSignal.good)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
-                child: _GpsNotice(isLost: gps == GpsSignal.lost),
+                child: _GpsNotice(gps),
               ),
           ],
         ),
@@ -565,6 +573,37 @@ class _ThenTab extends StatelessWidget {
   }
 }
 
+/// « Nouvel itinéraire » : le trait a changé sous les roues.
+class _NewRouteTab extends StatelessWidget {
+  const _NewRouteTab();
+
+  @override
+  Widget build(BuildContext context) => const DecoratedBox(
+    decoration: BoxDecoration(
+      color: ParkRadarNav.thenTab,
+      borderRadius: BorderRadius.vertical(bottom: Radius.circular(14)),
+    ),
+    child: Padding(
+      padding: EdgeInsets.fromLTRB(12, 5, 12, 6),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.alt_route, size: 17, color: ParkRadarNav.onBanner),
+          SizedBox(width: 5),
+          Text(
+            'Nouvel itinéraire',
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: ParkRadarNav.onBanner,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
 /// Repère de boucle de recherche (« Étape 2/6 »).
 class _ZoneTab extends StatelessWidget {
   const _ZoneTab({required this.label, required this.isExploring});
@@ -647,13 +686,13 @@ class _BannerTag extends StatelessWidget {
 }
 
 class _GpsNotice extends StatelessWidget {
-  const _GpsNotice({required this.isLost});
+  const _GpsNotice(this.gps);
 
-  final bool isLost;
+  final GpsSignal gps;
 
   @override
   Widget build(BuildContext context) {
-    final (background, accent, text) = isLost
+    final (background, accent, text) = gps == GpsSignal.lost
         ? ParkRadarNav.gpsLost
         : ParkRadarNav.gpsRough;
     return Container(
@@ -669,16 +708,18 @@ class _GpsNotice extends StatelessWidget {
       child: Row(
         children: [
           Icon(
-            isLost ? Icons.gps_off : Icons.gps_not_fixed,
+            gps == GpsSignal.lost ? Icons.gps_off : Icons.gps_not_fixed,
             size: 16,
             color: accent,
           ),
           const SizedBox(width: 6),
           Expanded(
             child: Text(
-              isLost
-                  ? 'Signal GPS perdu, recherche en cours'
-                  : 'GPS imprécis, le trajet s’ajuste',
+              switch (gps) {
+                GpsSignal.lost => 'Signal GPS perdu, recherche en cours',
+                GpsSignal.tunnel => 'Tunnel : position estimée',
+                _ => 'GPS imprécis, le trajet s’ajuste',
+              },
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,

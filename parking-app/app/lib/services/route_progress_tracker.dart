@@ -14,6 +14,7 @@ class RouteProgressSnapshot {
     required this.remainingRouteMeters,
     required this.remainingDurationSeconds,
     this.againstRouteMeters = 0,
+    this.awayDegrees,
     this.snappedPosition,
     this.routeBearingDegrees,
     this.segmentIndex = 0,
@@ -25,6 +26,10 @@ class RouteProgressSnapshot {
   /// Ce que coûte de rouler à contresens de l'itinéraire, en mètres d'écart :
   /// zéro dans le bon sens ou sur le côté.
   final double againstRouteMeters;
+
+  /// Angle entre le cap de la voiture et la route, là où elle devrait être ;
+  /// `null` si son cap est inconnu.
+  final double? awayDegrees;
   final int stepIndex;
 
   /// Distance restante avant le point de manœuvre de l'étape courante.
@@ -54,12 +59,15 @@ class RouteProgressSnapshot {
   /// Vrai tant que la voiture suit l'itinéraire : le HUD peut alors afficher
   /// la position recalée sans mentir.
   bool get isOnRoute =>
-      distanceToRouteMeters + againstRouteMeters <= _corridorMeters;
+      distanceToRouteMeters + againstRouteMeters <= corridorMeters;
 
   /// Vrai quand on parcourt l'itinéraire à contresens.
-  bool get isBackward => againstRouteMeters > _corridorMeters;
+  bool get isBackward => againstRouteMeters > corridorMeters;
 
-  static const _corridorMeters = 35.0;
+  /// Vrai au bout : passer devant sa destination n'est pas la quitter.
+  bool get isOver => remainingRouteMeters < 30;
+
+  static const corridorMeters = 35.0;
 }
 
 /// Portion d'un itinéraire, entre deux abscisses.
@@ -99,14 +107,19 @@ class RouteProgressTracker {
   /// Abscisse cumulée de chaque point de l'itinéraire (même longueur que
   /// `route.points`), calculée une fois par itinéraire.
   List<double> _cumulative = const [];
+
+  /// Abscisse de la dernière mesure, et celle où la voiture en est depuis.
   double _alongRouteMeters = 0;
+  double _reachedMeters = 0;
+  LatLng? _lastPosition;
   int _stepIndex = 0;
 
   void reset() {
     _route = null;
     _stepOffsets = const [];
     _cumulative = const [];
-    _alongRouteMeters = 0;
+    _alongRouteMeters = _reachedMeters = 0;
+    _lastPosition = null;
     _stepIndex = 0;
     _leapSamples = 0;
   }
@@ -242,49 +255,92 @@ class RouteProgressTracker {
 
   /// [headingDegrees] : cap de la voiture quand elle roule. Un tour repasse
   /// souvent par la même rue : c'est lui qui dit de quel passage il s'agit.
+  ///
+  /// [aheadMeters] : chemin fait depuis la mesure, qui arrive avec un peu de
+  /// retard : à 50 km/h, une demi-seconde vaut sept mètres. Dans un tunnel,
+  /// c'est tout ce qu'on a parcouru depuis qu'elle date.
   RouteProgressSnapshot update(
     DrivingRoute route,
     LatLng position, {
     double? headingDegrees,
+    double aheadMeters = 0,
   }) {
     follow(route);
     final passage = _match(position, headingDegrees);
+    final away = headingDegrees == null
+        ? null
+        : _awayFrom(headingDegrees, position);
+    _lastPosition = position;
     _alongRouteMeters = math.max(_alongRouteMeters, passage.along);
+    final here = math.min(
+      _cumulative.lastOrNull ?? 0,
+      // Hors de l'itinéraire, on n'y avance plus.
+      _alongRouteMeters +
+          (passage.distance <= RouteProgressSnapshot.corridorMeters
+              ? aheadMeters
+              : 0),
+    );
+    if (here > _reachedMeters || _reachedMeters - here > _slackMeters) {
+      _reachedMeters = here;
+    }
+    final along = _reachedMeters;
 
+    while (_stepIndex > 0 &&
+        along + maneuverAdvanceMeters < _stepOffsets[_stepIndex - 1]) {
+      _stepIndex--;
+    }
     while (_stepIndex < _stepOffsets.length - 1 &&
-        _alongRouteMeters + maneuverAdvanceMeters >= _stepOffsets[_stepIndex]) {
+        along + maneuverAdvanceMeters >= _stepOffsets[_stepIndex]) {
       _stepIndex++;
     }
 
     final maneuverOffset = _stepIndex < _stepOffsets.length
         ? _stepOffsets[_stepIndex]
-        : _alongRouteMeters;
-    final remainingMeters = math.max(
-      0.0,
-      route.distanceMeters - _alongRouteMeters,
-    );
+        : along;
+    final remainingMeters = math.max(0.0, route.distanceMeters - along);
     // Prorata distance : simple et honnête tant qu'OSRM n'est pas requestionné.
     final remainingSeconds = route.distanceMeters <= 0
         ? 0.0
         : route.durationSeconds * remainingMeters / route.distanceMeters;
 
-    final located = _locate(route.points, _alongRouteMeters);
+    final located = _locate(route.points, along);
 
     return RouteProgressSnapshot(
-      alongRouteMeters: _alongRouteMeters,
+      alongRouteMeters: along,
       distanceToRouteMeters: passage.distance,
       againstRouteMeters: _oppositeCost(headingDegrees, passage.dx, passage.dy),
+      awayDegrees: away,
       stepIndex: _stepIndex,
-      distanceToNextManeuverMeters: math.max(
-        0.0,
-        maneuverOffset - _alongRouteMeters,
-      ),
+      distanceToNextManeuverMeters: math.max(0.0, maneuverOffset - along),
       remainingRouteMeters: remainingMeters,
       remainingDurationSeconds: remainingSeconds,
       snappedPosition: located?.position,
       routeBearingDegrees: located?.bearingDegrees,
       segmentIndex: located?.segmentIndex ?? 0,
     );
+  }
+
+  /// En arrière d'aussi peu, c'est le bruit du GPS : on ne bouge pas. De plus,
+  /// c'est qu'on se croyait trop loin, au sortir d'un tunnel.
+  static const _slackMeters = 40.0;
+
+  /// Écart entre [heading] et la route, là où la voiture en serait si elle
+  /// l'avait suivie : au carrefour manqué, le point le plus proche reste celui
+  /// d'où l'on est parti tout droit.
+  double? _awayFrom(double heading, LatLng position) {
+    final last = _lastPosition;
+    final points = _route?.points ?? const <LatLng>[];
+    if (last == null || points.length < 2) return null;
+    final here = _alongRouteMeters + _distance(last, position);
+    double? least;
+    for (var at = here - 8; at <= here + 12; at += 5) {
+      final from = _locate(points, at - 4)?.position;
+      final to = _locate(points, at + 4)?.position;
+      if (from == null || to == null || from == to) continue;
+      final turn = (_bearing(from, to) - heading + 540) % 360 - 180;
+      least = math.min(least ?? 180, turn.abs());
+    }
+    return least;
   }
 
   /// Aucune voiture n'avance d'autant entre deux mesures : plus loin, c'est
@@ -402,7 +458,8 @@ class RouteProgressTracker {
 
   void _resetForRoute(DrivingRoute route) {
     _route = route;
-    _alongRouteMeters = 0;
+    _alongRouteMeters = _reachedMeters = 0;
+    _lastPosition = null;
     _stepIndex = 0;
     final cumulative = List<double>.filled(route.points.length, 0);
     for (var index = 1; index < route.points.length; index++) {

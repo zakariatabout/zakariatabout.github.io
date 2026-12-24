@@ -200,6 +200,7 @@ DrivingRoute _routeThrough(List<LatLng> waypoints) {
 
 Future<ParkingMapController> _readyController({
   DrivingRoute Function(List<LatLng>) route = _routeFor,
+  RouteFetcher? fetchRoute,
   InsightsFetcher? fetchInsights,
   int Function()? onReport,
   bool selectDestination = true,
@@ -234,7 +235,7 @@ Future<ParkingMapController> _readyController({
           ),
         ],
     fetchEvents: fetchEvents ?? (_) async => const [],
-    fetchRoute: (waypoints, {course}) async => route(waypoints),
+    fetchRoute: fetchRoute ?? (waypoints, {course}) async => route(waypoints),
     fetchInsights: fetchInsights,
     reportEvent: (_, _) async {
       onReport?.call();
@@ -429,6 +430,195 @@ void main() {
     await measure(speed: 9);
     expect(lost, findsNothing);
     expect(find.text('32'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Arrêter le guidage'));
+    await tester.pump();
+    unawaited(location.controller.close());
+    await _dispose(tester, controller);
+  });
+
+  testWidgets('sous un tunnel, la voiture continue et on le dit', (
+    tester,
+  ) async {
+    // 1 200 m sous terre, puis un virage à la sortie.
+    DrivingRoute under(List<LatLng> waypoints) {
+      final start = waypoints.first;
+      LatLng north(double meters) =>
+          LatLng(start.latitude + meters / 111195, start.longitude);
+      RouteStep step(
+        String instruction,
+        String maneuver,
+        double from,
+        double meters,
+        String? street,
+      ) => RouteStep(
+        instruction: instruction,
+        maneuver: maneuver,
+        location: north(from),
+        durationSeconds: meters / 15,
+        distanceMeters: meters,
+        streetName: street,
+      );
+      return DrivingRoute(
+        points: [north(0), north(1200), north(2000)],
+        durationSeconds: 133,
+        distanceMeters: 2000,
+        steps: [
+          step('Démarrez', 'depart', 0, 1200, 'Tunnel du Test'),
+          step('Tournez à droite', 'turn:right', 1200, 800, 'Rue du Virage'),
+          step('Vous êtes arrivé', 'arrive', 2000, 0, null),
+        ],
+      );
+    }
+
+    final controller = await _readyController(route: under);
+    final location = _ScriptedLocation();
+    final engine = RecordingSpeech();
+    await _pump(
+      tester,
+      controller: controller,
+      store: _MemoryStore(),
+      location: location,
+      engine: engine,
+    );
+    await tester.tap(find.text('Y aller'));
+    await tester.pump();
+    await tester.pump();
+
+    void measure(double meters) => location.controller.add(
+      LocationSample(
+        position: LatLng(
+          _destination.latitude + meters / 111195,
+          _destination.longitude,
+        ),
+        timestamp: DateTime.now(),
+        accuracyMeters: 5,
+        speedMetersPerSecond: 15,
+        headingDegrees: 360,
+      ),
+    );
+
+    double toTurn() =>
+        tester.widget<ParkNavBanner>(find.byType(ParkNavBanner)).metersToTurn!;
+    final notice = find.text('Tunnel : position estimée');
+
+    for (var meters = 15.0; meters <= 60; meters += 15) {
+      measure(meters);
+      await tester.pump(const Duration(seconds: 1));
+    }
+    expect(notice, findsNothing);
+    expect(toTurn(), closeTo(1125, 20));
+
+    // Le GPS se tait : la distance continue de fondre, la voix guide.
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(notice, findsOneWidget);
+    expect(toTurn(), closeTo(675, 25));
+    expect(find.text('–'), findsOneWidget, reason: 'vitesse inconnue');
+    await tester.pump(const Duration(seconds: 30));
+    expect(engine.spoken.last, startsWith('Dans 400 mètres, tournez'));
+    await tester.pump(const Duration(seconds: 13));
+    expect(engine.spoken.last, 'Tournez à droite');
+    expect(engine.spoken.where((line) => line.contains('GPS')), isEmpty);
+
+    // Bien après la sortie, on reconnaît ne plus savoir.
+    await tester.pump(const Duration(seconds: 25));
+    expect(find.textContaining('Signal GPS perdu'), findsOneWidget);
+    expect(notice, findsNothing);
+
+    // La mesure suivante remet la voiture à sa vraie place.
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pump();
+    measure(1000);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.textContaining('GPS'), findsNothing);
+    expect(toTurn(), closeTo(200, 5));
+
+    await tester.tap(find.byTooltip('Arrêter le guidage'));
+    await tester.pump();
+    unawaited(location.controller.close());
+    await _dispose(tester, controller);
+  });
+
+  testWidgets('virage manqué : l’écran le montre, la voix attend', (
+    tester,
+  ) async {
+    final asked = <Completer<DrivingRoute?>>[];
+    final controller = await _readyController(
+      fetchRoute: (waypoints, {course}) {
+        if (asked.isEmpty) {
+          asked.add(Completer()..complete(_routeFor(waypoints)));
+        } else {
+          asked.add(Completer());
+        }
+        return asked.last.future;
+      },
+    );
+    final location = _ScriptedLocation();
+    final engine = RecordingSpeech();
+    await _pump(
+      tester,
+      controller: controller,
+      store: _MemoryStore(),
+      location: location,
+      engine: engine,
+    );
+    await tester.tap(find.text('Y aller'));
+    await tester.pump();
+    await tester.pump();
+    final started = controller.state.route;
+
+    // La route monte au nord ; on part plein est.
+    var east = 0.0;
+    Future<LatLng> stray() async {
+      east += 14;
+      final position = LatLng(
+        _destination.latitude,
+        _destination.longitude + east / 73200,
+      );
+      location.controller.add(
+        LocationSample(
+          position: position,
+          timestamp: DateTime.now(),
+          accuracyMeters: 5,
+          speedMetersPerSecond: 14,
+          headingDegrees: 90,
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      return position;
+    }
+
+    final searching = find.text('Recalcul de l’itinéraire…');
+    // Quatre secondes après le départ, on peut redemander un itinéraire.
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 4100)),
+    );
+    for (var second = 0; second < 5 && searching.evaluate().isEmpty; second++) {
+      await stray();
+    }
+    expect(asked, hasLength(2));
+    expect(searching, findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
+    bool isSaid() => engine.spoken.any((line) => line.startsWith('Recalcul'));
+    expect(isSaid(), isFalse, reason: 'il arrive presque toujours avant');
+    await tester.pump(const Duration(seconds: 1));
+    expect(isSaid(), isTrue);
+
+    asked.last.complete(
+      _routeFor([
+        LatLng(_destination.latitude, _destination.longitude + east / 73200),
+      ]),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(controller.state.route, isNot(same(started)));
+    expect(searching, findsNothing);
+    final change = find.text('Nouvel itinéraire');
+    expect(change, findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    expect(change, findsNothing);
 
     await tester.tap(find.byTooltip('Arrêter le guidage'));
     await tester.pump();

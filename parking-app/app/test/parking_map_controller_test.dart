@@ -622,19 +622,196 @@ void main() {
     expect(routedWaypoints, hasLength(1));
 
     final offRoute = LatLng(firstPoint.latitude + 0.003, firstPoint.longitude);
-    // Un point isolé hors itinéraire est du bruit GPS urbain : pas de
-    // recalcul. Il faut des écarts consécutifs pour rerouter.
-    map.updateUserPosition(offRoute);
-    await Future<void>.delayed(Duration.zero);
+    final followed = map.state.route;
+    Future<void> stray() async {
+      map.updateUserPosition(offRoute);
+      await Future<void>.delayed(Duration.zero);
+    }
+
+    // Un point isolé hors itinéraire est du bruit GPS urbain.
+    await stray();
     expect(routedWaypoints, hasLength(1));
-    map.updateUserPosition(offRoute);
-    await Future<void>.delayed(Duration.zero);
-    expect(routedWaypoints, hasLength(1));
-    map.updateUserPosition(offRoute);
-    await Future<void>.delayed(Duration.zero);
+    expect(map.isLeavingRoute, isFalse);
+    // Au second, on prépare la suite sans rien changer à l'écran.
+    await stray();
     expect(routedWaypoints, hasLength(2));
     expect(routedWaypoints.last.first, offRoute);
+    expect(map.isLeavingRoute, isTrue);
+    expect(map.state.route, same(followed));
+    expect(map.state.routing, isFalse);
+    // Au troisième, c'est sûr : le nouvel itinéraire est déjà là.
+    await stray();
+    expect(routedWaypoints, hasLength(2));
+    expect(map.state.route, isNot(same(followed)));
+    expect(map.state.route!.points.first, offRoute);
+    expect(map.isLeavingRoute, isFalse);
     map.dispose();
+  });
+
+  group('virage manqué', () {
+    // L'itinéraire va vers l'est puis tourne au nord ; la voiture, elle, file
+    // tout droit, une mesure par seconde.
+    const corner = LatLng(48.8566, 2.3522);
+    const distance = Distance(roundResult: false);
+    final start = distance.offset(corner, 300, 270);
+    final planned = DrivingRoute(
+      points: [start, corner, distance.offset(corner, 400, 0)],
+      durationSeconds: 80,
+      distanceMeters: 700,
+    );
+    late DateTime now;
+    late List<Completer<DrivingRoute?>> asked;
+    late ParkingMapController map;
+
+    DrivingRoute onwards(LatLng from) => DrivingRoute(
+      points: [from, distance.offset(from, 500, 90)],
+      durationSeconds: 60,
+      distanceMeters: 500,
+    );
+
+    setUp(() async {
+      now = DateTime(2026, 7, 15, 12);
+      asked = [];
+      var isFirst = true;
+      map = controller(
+        segments: (_) async => const [],
+        route: (waypoints, {course}) {
+          if (isFirst) {
+            isFirst = false;
+            return Future.value(planned);
+          }
+          return (asked..add(Completer())).last.future;
+        },
+        clock: () => now,
+      );
+      expect(
+        await map.startDirectGuidance(
+          start,
+          planned.points.last,
+          label: 'Parking',
+        ),
+        isTrue,
+      );
+    });
+
+    tearDown(() => map.dispose());
+
+    /// Une seconde de route : [past] mètres après le carrefour, tout droit.
+    Future<LatLng> drive(
+      double past, {
+      double headingDegrees = 90,
+      double aside = 0,
+    }) async {
+      now = now.add(const Duration(seconds: 1));
+      final position = distance.offset(
+        distance.offset(corner, past.abs(), past < 0 ? 270 : 90),
+        aside.abs(),
+        aside < 0 ? 180 : 0,
+      );
+      map.updateUserPosition(
+        position,
+        accuracyMeters: 5,
+        course: Course(
+          headingDegrees: headingDegrees,
+          speedMetersPerSecond: 14,
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+      return position;
+    }
+
+    Future<void> approach() async {
+      for (var past = -84.0; past < 0; past += 14) {
+        await drive(past);
+      }
+    }
+
+    test('la suite est prête deux mesures après le carrefour', () async {
+      await approach();
+      expect(asked, isEmpty);
+      final astray = await drive(14);
+      expect(asked, hasLength(1), reason: 'demandé au premier doute');
+      expect(map.state.route, same(planned));
+      expect(map.state.routing, isFalse);
+
+      final next = onwards(astray);
+      asked.single.complete(next);
+      await drive(28);
+      expect(map.state.route, same(next));
+      expect(asked, hasLength(1));
+    });
+
+    test('elle s’affiche dès qu’elle arrive, si elle tarde', () async {
+      await approach();
+      final astray = await drive(14);
+      await drive(28);
+      expect(map.state.route, same(planned));
+      expect(map.state.routing, isTrue, reason: 'l’écran dit qu’on cherche');
+
+      final next = onwards(astray);
+      asked.single.complete(next);
+      await Future<void>.delayed(Duration.zero);
+      expect(map.state.route, same(next));
+      expect(map.state.routing, isFalse);
+    });
+
+    test('un écart du GPS se corrige sans un mot', () async {
+      await approach();
+      // Une mesure de travers, puis la voiture tourne bien au nord.
+      await drive(16);
+      expect(map.isLeavingRoute, isTrue);
+      asked.single.complete(onwards(corner));
+      for (var along = 20.0; along < 120; along += 14) {
+        await drive(0, headingDegrees: 1, aside: along);
+      }
+      expect(map.state.route, same(planned));
+      expect(map.isLeavingRoute, isFalse);
+      expect(asked, hasLength(1));
+    });
+
+    test('un itinéraire qui ne passe pas par ici n’est pas pris', () async {
+      await approach();
+      await drive(14);
+      // Il part à l'opposé : on a encore tourné entre-temps.
+      asked.single.complete(
+        DrivingRoute(
+          points: [
+            distance.offset(corner, 300, 180),
+            distance.offset(corner, 900, 180),
+          ],
+          durationSeconds: 60,
+          distanceMeters: 600,
+        ),
+      );
+      await drive(28);
+      expect(map.state.route, same(planned));
+      expect(asked, hasLength(1), reason: 'quatre secondes entre deux');
+      await drive(42);
+      await drive(56);
+      final here = await drive(70);
+      expect(asked, hasLength(2));
+      final next = onwards(here);
+      asked.last.complete(next);
+      await Future<void>.delayed(Duration.zero);
+      expect(map.state.route, same(next));
+    });
+
+    test('un échec ne coupe pas le guidage : on redemande', () async {
+      await approach();
+      await drive(14);
+      asked.single.completeError(StateError('réseau'));
+      await drive(28);
+      expect(map.state.route, same(planned));
+      expect(map.state.phase, ParkingMapPhase.guiding);
+      await drive(42);
+      await drive(56);
+      final here = await drive(70);
+      expect(asked, hasLength(2));
+      final next = onwards(here);
+      asked.last.complete(next);
+      await Future<void>.delayed(Duration.zero);
+      expect(map.state.route, same(next));
+    });
   });
 
   group('recalcul en cours de tour', () {
@@ -771,20 +948,28 @@ void main() {
       LatLng further() =>
           LatLng(firstPoint.latitude, firstPoint.longitude + (away += 0.004));
 
-      await strayTo(further(), after: const Duration(seconds: 9));
-      expect(routed, hasLength(1), reason: 'pas avant dix secondes');
-      await strayTo(further(), after: const Duration(seconds: 2));
-      expect(routed, hasLength(2));
+      await strayTo(further(), after: const Duration(seconds: 3));
+      expect(routed, hasLength(1), reason: 'pas avant quatre secondes');
+      for (var rank = 2; rank <= 4; rank++) {
+        await strayTo(further(), after: const Duration(seconds: 4));
+        expect(routed, hasLength(rank));
+      }
 
-      await strayTo(further(), after: const Duration(seconds: 11));
-      expect(routed, hasLength(2), reason: 'l’attente a doublé');
-      await strayTo(further(), after: const Duration(seconds: 10));
-      expect(routed, hasLength(3));
+      await strayTo(further(), after: const Duration(seconds: 7));
+      expect(routed, hasLength(4), reason: 'l’attente a doublé');
+      await strayTo(further(), after: const Duration(seconds: 1));
+      expect(routed, hasLength(5));
+      await strayTo(further(), after: const Duration(seconds: 15));
+      expect(routed, hasLength(5), reason: 'et double encore');
+      await strayTo(further(), after: const Duration(seconds: 1));
+      expect(routed, hasLength(6));
 
-      // De retour sur la route, le recalcul redevient rapide.
-      map.updateUserPosition(routed.last[1]);
-      await strayTo(further(), after: const Duration(seconds: 11));
-      expect(routed, hasLength(4));
+      // Un moment de retour sur la route, et le recalcul redevient rapide.
+      for (var sample = 0; sample < 8; sample++) {
+        map.updateUserPosition(routed.last[1]);
+      }
+      await strayTo(further(), after: const Duration(seconds: 4));
+      expect(routed, hasLength(7));
     });
   });
 
@@ -823,17 +1008,24 @@ void main() {
         firstPoint.latitude + 0.003,
         firstPoint.longitude,
       );
+      final followed = map.state.route;
       map.updateUserPosition(offRoute);
       map.updateUserPosition(offRoute);
-      // Retour sur l'itinéraire : la série d'écarts est interrompue.
+      // Retour sur l'itinéraire : la série d'écarts est interrompue, et la
+      // suite préparée entre-temps oubliée.
       map.updateUserPosition(firstPoint);
-      map.updateUserPosition(offRoute);
-      map.updateUserPosition(offRoute);
-      await Future<void>.delayed(Duration.zero);
-      expect(routedWaypoints, hasLength(1));
-      map.updateUserPosition(offRoute);
+      map.updateUserPosition(firstPoint);
       await Future<void>.delayed(Duration.zero);
       expect(routedWaypoints, hasLength(2));
+      now = now.add(const Duration(seconds: 5));
+      map.updateUserPosition(offRoute);
+      map.updateUserPosition(offRoute);
+      await Future<void>.delayed(Duration.zero);
+      expect(map.state.route, same(followed));
+      map.updateUserPosition(offRoute);
+      await Future<void>.delayed(Duration.zero);
+      expect(map.state.route, isNot(same(followed)));
+      expect(routedWaypoints, hasLength(3));
       map.dispose();
     },
   );

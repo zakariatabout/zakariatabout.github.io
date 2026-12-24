@@ -70,6 +70,57 @@ void main() {
     expect(noisy.stepIndex, advanced.stepIndex);
   });
 
+  test(
+    'le chemin fait depuis la mesure compte, sur l’itinéraire seulement',
+    () {
+      final drivingRoute = route();
+      const position = LatLng(48.8564, 2.3500);
+      final measured = RouteProgressTracker().update(drivingRoute, position);
+      final now = RouteProgressTracker().update(
+        drivingRoute,
+        position,
+        aheadMeters: 9,
+      );
+      expect(now.alongRouteMeters, closeTo(measured.alongRouteMeters + 9, 0.1));
+      expect(
+        now.distanceToNextManeuverMeters,
+        closeTo(measured.distanceToNextManeuverMeters - 9, 0.1),
+      );
+
+      // À soixante mètres de là, on n'avance plus dessus.
+      const aside = LatLng(48.8564, 2.3508);
+      expect(
+        RouteProgressTracker()
+            .update(drivingRoute, aside, aheadMeters: 9)
+            .alongRouteMeters,
+        closeTo(measured.alongRouteMeters, 1),
+      );
+      // Ni au-delà du bout.
+      expect(
+        RouteProgressTracker()
+            .update(drivingRoute, position, aheadMeters: 5000)
+            .remainingRouteMeters,
+        closeTo(0, 2),
+      );
+    },
+  );
+
+  test('au sortir d’un tunnel, on revient où l’on est vraiment', () {
+    final tracker = RouteProgressTracker();
+    final drivingRoute = route();
+    const entry = LatLng(48.8561, 2.3500);
+    // On croyait avoir passé la deuxième manœuvre.
+    final guessed = tracker.update(drivingRoute, entry, aheadMeters: 180);
+    expect(guessed.stepIndex, 2);
+
+    final real = tracker.update(drivingRoute, const LatLng(48.8566, 2.3500));
+    expect(real.alongRouteMeters, closeTo(67, 2));
+    expect(real.stepIndex, 1);
+    // Un petit recul, lui, reste du bruit.
+    final noisy = tracker.update(drivingRoute, const LatLng(48.8564, 2.3500));
+    expect(noisy.alongRouteMeters, real.alongRouteMeters);
+  });
+
   test('une boucle fermée ne projette pas le départ sur l arrivée', () {
     const start = LatLng(48.8560, 2.3500);
     final closedRoute = DrivingRoute(

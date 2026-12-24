@@ -13,6 +13,7 @@ import '../models/city_insights.dart';
 import '../models/course.dart';
 import '../models/driving_times.dart';
 import '../models/street_segment.dart';
+import '../navigation/deviation_detector.dart';
 import '../services/community_adjuster.dart';
 import '../services/community_service.dart';
 import '../services/curb_spot_rules.dart';
@@ -1002,7 +1003,7 @@ class ParkingMapController extends ChangeNotifier {
   }) {
     _emit(_state.copyWith(userPosition: position));
     if (_state.phase == ParkingMapPhase.guiding) {
-      _maybeReroute(position, accuracyMeters: accuracyMeters, course: course);
+      _watchRoute(position, accuracyMeters: accuracyMeters, course: course);
     }
   }
 
@@ -1175,8 +1176,7 @@ class ParkingMapController extends ChangeNotifier {
       );
       return false;
     }
-    _lastRouteAt = _clock();
-    _consecutiveOffRouteSamples = 0;
+    _startWatching();
     _emit(
       _state.copyWith(
         phase: ParkingMapPhase.guiding,
@@ -1191,7 +1191,7 @@ class ParkingMapController extends ChangeNotifier {
 
   void stopGuidance() {
     _routeGeneration++;
-    _rerouteDelay = _shortestRerouteDelay;
+    _startOver();
     _emit(
       _state.copyWith(
         phase: _state.destination == null
@@ -1213,7 +1213,6 @@ class ParkingMapController extends ChangeNotifier {
     required LatLng? origin,
     required ParkingMapPhase targetPhase,
     Course? course,
-    bool resume = false,
     int retries = 2,
   }) async {
     final loop = _state.loop;
@@ -1231,28 +1230,8 @@ class ParkingMapController extends ChangeNotifier {
     final generation = ++_routeGeneration;
     _emit(_state.copyWith(routing: true, notice: null));
     final planGeneration = _planGeneration;
-    final stops = loop.orderedSegments;
-    var firstStop = 0;
-    if (resume) {
-      // Reprise à la plus proche des rues qui restent : dévier du tour, c'est
-      // souvent en avoir sauté une.
-      firstStop = searchedStops.clamp(0, stops.length);
-      var nearest = double.infinity;
-      for (var index = firstStop; index < stops.length; index++) {
-        final distance = stops[index].segment.distanceTo(origin);
-        if (distance < nearest) {
-          nearest = distance;
-          firstStop = index;
-        }
-      }
-    }
     final result = await _capture(
-      () => routeThroughTour(
-        (waypoints) => _fetchRoute(waypoints, course: course),
-        origin: origin,
-        streets: [for (final stop in stops.skip(firstStop)) stop.segment],
-        destination: destination,
-      ),
+      () => _fetchTour(loop, origin, destination, course: course),
     );
     if (_disposed || generation != _routeGeneration) return false;
     if (planGeneration != _planGeneration) {
@@ -1263,7 +1242,6 @@ class ParkingMapController extends ChangeNotifier {
           origin: origin,
           targetPhase: targetPhase,
           course: course,
-          resume: resume,
           retries: retries - 1,
         );
       }
@@ -1284,12 +1262,12 @@ class ParkingMapController extends ChangeNotifier {
       );
       return false;
     }
-    _lastRouteAt = _clock();
+    _startWatching();
     _emit(
       _state.copyWith(
         phase: targetPhase,
         route: result.value,
-        routeFirstStop: firstStop,
+        routeFirstStop: 0,
         routing: false,
         directTarget: null,
         directTargetLabel: null,
@@ -1298,28 +1276,68 @@ class ParkingMapController extends ChangeNotifier {
     return true;
   }
 
-  /// Nombre d'échantillons hors itinéraire consécutifs exigés avant un
-  /// recalcul : un unique point GPS aberrant ne doit jamais suffire.
-  static const _offRouteSamplesRequired = 3;
-  int _consecutiveOffRouteSamples = 0;
+  Future<DrivingRoute?> _fetchTour(
+    SearchLoop loop,
+    LatLng origin,
+    LatLng destination, {
+    Course? course,
+    int firstStop = 0,
+  }) => routeThroughTour(
+    (waypoints) => _fetchRoute(waypoints, course: course),
+    origin: origin,
+    streets: [
+      for (final stop in loop.orderedSegments.skip(firstStop)) stop.segment,
+    ],
+    destination: destination,
+  );
 
-  /// Attente entre deux recalculs. Elle s'allonge tant que le conducteur reste
-  /// loin de toute route (parking, cour) : répéter la demande n'y changerait
-  /// rien.
-  static const _shortestRerouteDelay = Duration(seconds: 10);
-  static const _longestRerouteDelay = Duration(minutes: 2);
-  Duration _rerouteDelay = _shortestRerouteDelay;
+  // ── Recalcul ────────────────────────────────────────────────────────────
+
+  /// Attentes entre deux recalculs, en secondes. Courtes d'abord : on tourne
+  /// souvent deux fois de suite. Puis de plus en plus longues, tant que le
+  /// conducteur reste loin de toute route (parking, cour) : répéter la demande
+  /// n'y changerait rien.
+  static const _rerouteDelays = [4, 4, 4, 8, 16, 32, 64, 120];
+  int _reroutes = 0;
+
+  /// Mesures de suite sur l'itinéraire avant de se croire tiré d'affaire.
+  static const _settledSamples = 8;
+  int _samplesOnRoute = 0;
 
   /// Dit si l'on suit l'itinéraire, à l'endroit où l'on en est : un tour
   /// repasse près de lui-même, et y rouler à contresens n'est pas le suivre.
   final RouteProgressTracker _followed = RouteProgressTracker();
+  final DeviationDetector _deviations = DeviationDetector();
 
-  void _maybeReroute(
-    LatLng position, {
-    double? accuracyMeters,
-    Course? course,
-  }) {
-    final lastAt = _lastRouteAt;
+  /// Vrai dès que la voiture semble avoir quitté l'itinéraire : l'écran la
+  /// montre alors où elle est, plus sur le tracé.
+  bool get isLeavingRoute => _deviation != Deviation.none;
+
+  /// Vrai quand elle l'a quitté pour de bon, et qu'aucun autre n'est encore là.
+  bool get isOffRoute => _deviation == Deviation.confirmed;
+  Deviation _deviation = Deviation.none;
+
+  /// Itinéraire de rechange, demandé au premier doute : le temps d'en être
+  /// sûr, il est là.
+  _Detour? _detour;
+
+  /// Dernière mesure, et à quel point l'itinéraire suivi s'en écarte.
+  ({LatLng position, Course? course, double gap})? _lastFix;
+
+  void _startWatching() {
+    _lastRouteAt = _clock();
+    _reroutes = 0;
+    _startOver();
+  }
+
+  void _startOver() {
+    _detour = null;
+    _samplesOnRoute = 0;
+    _deviation = Deviation.none;
+    _deviations.reset();
+  }
+
+  void _watchRoute(LatLng position, {double? accuracyMeters, Course? course}) {
     final route = _state.route;
     if (route == null || route.points.length < 2) return;
     final progress = _followed.update(
@@ -1327,46 +1345,118 @@ class ParkingMapController extends ChangeNotifier {
       position,
       headingDegrees: course?.headingDegrees,
     );
-    if (_state.routing || lastAt == null) return;
-    // Seuil adaptatif : plus la mesure est imprécise, plus l'écart exigé est
-    // grand, pour ne pas rerouter sur du bruit GPS urbain.
-    final baseThreshold = 60.0;
-    final threshold = accuracyMeters == null
-        ? baseThreshold
-        : math.max(baseThreshold, accuracyMeters * 2.5);
-    if (progress.distanceToRouteMeters < threshold && !progress.isBackward) {
-      _consecutiveOffRouteSamples = 0;
-      _rerouteDelay = _shortestRerouteDelay;
-      return;
+    _lastFix = (
+      position: position,
+      course: course,
+      gap: progress.distanceToRouteMeters + progress.againstRouteMeters,
+    );
+    if (_state.routing || _lastRouteAt == null) return;
+    _deviation = _deviations.read(
+      progress,
+      accuracyMeters: accuracyMeters,
+      course: course,
+    );
+    switch (_deviation) {
+      case Deviation.none:
+        _detour = null;
+        if (++_samplesOnRoute >= _settledSamples) _reroutes = 0;
+      case Deviation.suspected:
+        _samplesOnRoute = 0;
+        _prepareDetour(position, course);
+      case Deviation.confirmed:
+        _samplesOnRoute = 0;
+        if (_detour case final detour? when detour.isDone && !_helps(detour)) {
+          _detour = null;
+        }
+        _prepareDetour(position, course);
+        if (_detour case final detour?) unawaited(_take(detour));
     }
-    _consecutiveOffRouteSamples++;
-    if (_consecutiveOffRouteSamples < _offRouteSamplesRequired ||
-        _clock().difference(lastAt) < _rerouteDelay) {
-      return;
-    }
-    _consecutiveOffRouteSamples = 0;
-    _rerouteDelay *= 2;
-    if (_rerouteDelay > _longestRerouteDelay) {
-      _rerouteDelay = _longestRerouteDelay;
-    }
-    final directTarget = _state.directTarget;
-    if (directTarget != null) {
-      unawaited(
-        startDirectGuidance(
-          position,
-          directTarget,
-          label: _state.directTargetLabel ?? 'Destination',
-          course: course,
-        ),
+  }
+
+  /// Vrai si [detour] passe par ici, ou au moins plus près que l'itinéraire
+  /// quitté : le temps qu'il arrive, on a pu tourner encore.
+  bool _helps(_Detour detour) {
+    final route = detour.route;
+    final fix = _lastFix;
+    if (route == null || fix == null) return false;
+    final start = RouteProgressTracker().update(
+      route,
+      fix.position,
+      headingDegrees: fix.course?.headingDegrees,
+    );
+    return start.isOnRoute ||
+        start.distanceToRouteMeters + start.againstRouteMeters < fix.gap;
+  }
+
+  void _prepareDetour(LatLng position, Course? course) {
+    if (_detour != null) return;
+    final now = _clock();
+    final delay =
+        _rerouteDelays[math.min(_reroutes, _rerouteDelays.length - 1)];
+    if (now.difference(_lastRouteAt!) < Duration(seconds: delay)) return;
+    _lastRouteAt = now;
+    _reroutes++;
+    final target = _state.directTarget;
+    final loop = _state.loop;
+    final destination = _state.destination;
+    if (target != null) {
+      _detour = _Detour(
+        _capture(() => _fetchRoute([position, target], course: course)),
       );
-      return;
+    } else if (loop != null && destination != null) {
+      final firstStop = _nextStop(loop, position);
+      _detour = _Detour(
+        _capture(
+          () => _fetchTour(
+            loop,
+            position,
+            destination,
+            course: course,
+            firstStop: firstStop,
+          ),
+        ),
+        firstStop: firstStop,
+      );
     }
-    unawaited(
-      _loadRoute(
-        origin: position,
-        targetPhase: ParkingMapPhase.guiding,
-        course: course,
-        resume: true,
+  }
+
+  /// La plus proche des rues du tour qui restent : en dévier, c'est souvent en
+  /// avoir sauté une.
+  int _nextStop(SearchLoop loop, LatLng position) {
+    final stops = loop.orderedSegments;
+    var next = searchedStops.clamp(0, stops.length);
+    var nearest = double.infinity;
+    for (var index = next; index < stops.length; index++) {
+      final distance = stops[index].segment.distanceTo(position);
+      if (distance < nearest) {
+        nearest = distance;
+        next = index;
+      }
+    }
+    return next;
+  }
+
+  /// Passe sur [detour] dès qu'il est là.
+  Future<void> _take(_Detour detour) async {
+    if (!detour.isDone) {
+      final generation = ++_routeGeneration;
+      _emit(_state.copyWith(routing: true, notice: null));
+      await detour.done;
+      if (_disposed || generation != _routeGeneration) return;
+      if (!_helps(detour)) {
+        // On garde l'ancien, et on redemandera de là où l'on sera.
+        _detour = null;
+        _emit(_state.copyWith(routing: false));
+        return;
+      }
+    }
+    _startOver();
+    _emit(
+      _state.copyWith(
+        route: detour.route,
+        routeFirstStop: detour.firstStop,
+        routing: false,
+        notice: null,
       ),
     );
   }
@@ -1664,6 +1754,23 @@ class ParkingMapController extends ChangeNotifier {
     _liveTimer?.cancel();
     super.dispose();
   }
+}
+
+/// Itinéraire demandé avant d'en avoir besoin.
+class _Detour {
+  _Detour(Future<_Captured<DrivingRoute?>> request, {this.firstStop = 0}) {
+    done = request.then((result) {
+      route = result.value;
+      isDone = true;
+    });
+  }
+
+  late final Future<void> done;
+  bool isDone = false;
+  DrivingRoute? route;
+
+  /// Rang de la première rue du tour où il passe.
+  final int firstStop;
 }
 
 class _Captured<T> {

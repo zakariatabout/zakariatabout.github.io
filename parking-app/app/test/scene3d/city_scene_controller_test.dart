@@ -385,6 +385,55 @@ void main() {
       expect(scene.camera.bearing, lessThan(car.bearing));
     });
 
+    test(
+      'au sortir d’un tunnel, reprend sa vraie place sans attendre',
+      () async {
+        final scene = await _ready(FakeCityServer());
+        scene.start(at: _bastille, bearing: 90, route: _route());
+        final frame = scene.frame!;
+        double shownAt(double meters) {
+          scene.addFix(
+            frame.toLatLng(meters, 0),
+            speed: 10,
+            bearing: 90,
+            routeMeters: meters,
+          );
+          _play(scene, 1);
+          return scene.frameFor(reach: 620).car!.x;
+        }
+
+        for (var meters = 100.0; meters < 170; meters += 10) {
+          shownAt(meters);
+        }
+        expect(shownAt(170), closeTo(180, 6));
+        // On se croyait 80 m trop loin, puis 60 m trop près.
+        expect(shownAt(90), closeTo(100, 20));
+        expect(shownAt(100), closeTo(110, 6));
+        expect(shownAt(170), closeTo(180, 20));
+      },
+    );
+
+    test('sait quand l’itinéraire passe sous un tunnel', () async {
+      final city = TileDraft()
+        ..road([(0, 800), (1600, 800)], tags: {'brunnel': 'tunnel'})
+        ..road([(800, 0), (800, 1600)])
+        ..road([(0, 850), (1600, 850)]);
+      final scene = await _ready(FakeCityServer(city.encode()));
+      final frame = scene.frame!;
+      final (west, north) = frame.tileCorner(14, 0, 0);
+      final side = frame.tileMeters(14);
+      // Coin de la tuile où l'on est.
+      final left = west + ((0 - west) / side).floor() * side;
+      final top = north - ((north - 0) / side).floor() * side;
+      LatLng at(double east, double south) =>
+          frame.toLatLng(left + east * side / 1600, top - south * side / 1600);
+
+      expect(scene.isCovered(at(700, 800), 90), isTrue);
+      expect(scene.isCovered(at(700, 804), 268), isTrue, reason: 'à rebours');
+      expect(scene.isCovered(at(800, 800), 0), isFalse, reason: 'au-dessus');
+      expect(scene.isCovered(at(700, 850), 90), isFalse, reason: 'à côté');
+    });
+
     test('arrivée, se tourne vers le parking et se pose', () async {
       final scene = await _ready(FakeCityServer());
       final route = _route();
