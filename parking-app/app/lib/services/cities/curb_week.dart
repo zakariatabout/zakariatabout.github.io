@@ -7,28 +7,35 @@ import '../curb_rules.dart';
 /// même façon, et deux trottoirs voisins se reconnaissent à leur règle. Quand
 /// deux périodes se contredisent, la plus stricte l'emporte.
 class CurbWeek {
-  final _uses = <(CurbTerm, String), List<List<(int, int)>>>{};
+  final _uses =
+      <({CurbTerm term, String rank, String season}), List<List<(int, int)>>>{};
   final _unread = <CurbTerm, List<String>>{};
 
   static const _dayMinutes = 24 * 60;
-  static const _names = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
+  static const _names = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su', 'PH'];
   static const _english = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 
+  /// Les jours fériés, après les sept jours de la semaine.
+  static const holidays = 7;
+
   /// [term] vaut les [days] (0 pour lundi), de [from] à [to] en minutes depuis
-  /// minuit ; [weeks] : « 1,3 » pour les 1re et 3e semaines du mois.
+  /// minuit ; [weeks] : « 1,3 » pour les 1re et 3e semaines du mois ;
+  /// [season] : « May 15-Sep 30 ».
   void add(
     CurbTerm term, {
     required Iterable<int> days,
     required int from,
     required int to,
     String? weeks,
+    String? season,
   }) {
     final rank = weeks == null || weeks == '1,2,3,4,5' ? '' : '[$weeks]';
-    final week = _uses[(term, rank)] ??= List.generate(7, (_) => []);
+    final use = (term: term, rank: rank, season: season ?? '');
+    final week = _uses[use] ??= List.generate(8, (_) => []);
     for (final day in days) {
       if (to > from) {
         week[day].add((from, to));
-      } else if (rank.isEmpty) {
+      } else if (rank.isEmpty && day < holidays) {
         // Une période qui passe minuit finit le lendemain matin.
         week[day].add((from, _dayMinutes));
         if (to > 0) week[(day + 1) % 7].add((0, to));
@@ -46,51 +53,70 @@ class CurbWeek {
 
   /// Les règles de la semaine, de la plus douce à la plus stricte : la
   /// dernière qui s'applique l'emporte. Si elles se partagent la semaine
-  /// entière, la plus longue vaut pour les heures que les autres ne prennent
+  /// entière, la première vaut pour les heures que les autres ne prennent
   /// pas.
   List<CurbTerm> get terms {
     final everyWeek = List.generate(7, (_) => <(int, int)>[]);
     var total = 0;
     var widest = 0;
     CurbTerm? usual;
-    final written = <(CurbTerm, String)>[];
-    for (final MapEntry(key: (term, rank), value: week) in _uses.entries) {
+    final uses = <({CurbTerm term, String hours, bool isWeekly})>[];
+    for (final MapEntry(key: use, value: week) in _uses.entries) {
       final merged = [for (final spans in week) _merged(spans)];
-      if (rank.isEmpty) {
-        final minutes = _minutes(merged);
+      final isWeekly = use.rank.isEmpty && use.season.isEmpty;
+      if (isWeekly) {
+        final minutes = _minutes(merged.take(holidays));
         total += minutes;
         if (minutes > widest) {
           widest = minutes;
-          usual = term;
+          usual = use.term;
         }
-        for (final (day, spans) in merged.indexed) {
+        for (final (day, spans) in merged.take(holidays).indexed) {
           everyWeek[day].addAll(spans);
         }
       }
-      written.add((term, _written(merged, rank)));
+      uses.add((
+        term: use.term,
+        hours: [
+          if (use.season.isNotEmpty) use.season,
+          _written(merged, use.rank),
+        ].join(' '),
+        isWeekly: isWeekly,
+      ));
     }
-    written.sort(
-      (a, b) => switch (_strictness(a.$1).compareTo(_strictness(b.$1))) {
-        0 => '${a.$1} ${a.$2}'.compareTo('${b.$1} ${b.$2}'),
+    uses.sort(
+      (a, b) => switch (_strictness(a.term).compareTo(_strictness(b.term))) {
+        0 => '${a.term} ${a.hours}'.compareTo('${b.term} ${b.hours}'),
         final order => order,
       },
     );
     const whole = 7 * _dayMinutes;
-    final isShared =
-        total == whole &&
-        _unread.isEmpty &&
-        _minutes([for (final spans in everyWeek) _merged(spans)]) == whole;
+    CurbTerm? base;
+    if (_minutes(everyWeek.map(_merged)) == whole) {
+      final mildest = uses.firstWhere((use) => use.isWeekly).term;
+      if (CurbRules.isBan(mildest.restriction)) return [mildest];
+      // Sans chevauchement, la règle la plus longue s'écrit le plus
+      // court ; sinon, seule la plus douce s'efface devant toutes les autres.
+      final isUsual =
+          total == whole &&
+          uses.every(
+            (use) =>
+                use.isWeekly || _strictness(use.term) >= _strictness(usual!),
+          );
+      base = isUsual ? usual : mildest;
+    }
     return [
-      if (isShared) usual!,
-      for (final (term, hours) in written)
-        if (!isShared || term != usual || hours.contains('['))
+      ?base,
+      for (final (:term, :hours, :isWeekly) in uses)
+        if (base == null ||
+            (isWeekly ? term != base : _strictness(term) >= _strictness(base)))
           term.during(hours),
       for (final MapEntry(key: term, value: texts) in _unread.entries)
         for (final text in texts) term.during(text),
     ];
   }
 
-  static int _minutes(List<List<(int, int)>> week) => [
+  static int _minutes(Iterable<List<(int, int)>> week) => [
     for (final spans in week)
       for (final (from, to) in spans) to - from,
   ].fold(0, (sum, length) => sum + length);

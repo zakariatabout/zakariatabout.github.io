@@ -178,6 +178,25 @@ class OsmCurbParser {
     ]);
   }
 
+  /// Mètres du milieu de la rue aux voitures garées : la moitié des voies, et
+  /// la moitié d'une voiture. [isRecessed] : garées hors de la chaussée.
+  static double curbOffset(
+    Map<String, String> tags, {
+    bool isRecessed = false,
+  }) {
+    final lanes = math.min(int.tryParse(tags['lanes'] ?? '') ?? 1, 8);
+    return math.max(3.6, lanes * 1.5 + 1) + (isRecessed ? 1.4 : 0);
+  }
+
+  /// Places que contient une bordure de [meters], selon l'orientation des
+  /// voitures ([layout]).
+  static int placesOn(double meters, {String? layout}) => _Orientation.values
+      .firstWhere(
+        (orientation) => orientation.layout == layout,
+        orElse: () => _Orientation.parallel,
+      )
+      .placesOn(meters);
+
   /// Rues de la zone, et leurs portions d'un carrefour au suivant.
   static List<OsmStreet> blocksOf(OsmArea area) {
     final degrees = _junctionDegrees(area);
@@ -286,10 +305,10 @@ class OsmCurbParser {
             street.tags['parking:lane:$side'] ??
             street.tags['parking:lane:both'],
       );
-      final offset = switch (presence) {
-        'street_side' || 'on_kerb' => 5.0,
-        _ => 3.6,
-      };
+      final offset = curbOffset(
+        street.tags,
+        isRecessed: presence == 'street_side' || presence == 'on_kerb',
+      );
       final declared = blocks.length == 1
           ? _positive(_attribute(street.tags, side, 'capacity'))
           : null;

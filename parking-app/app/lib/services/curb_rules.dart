@@ -186,12 +186,24 @@ class CurbTerm {
     stay: stay,
   );
 
+  /// La même règle, à ce prix.
+  CurbTerm at(String price) => CurbTerm._(
+    when: when,
+    fee: fee,
+    restriction: restriction,
+    price: price,
+    stay: stay,
+  );
+
   /// Heures où elle vaut, dans la syntaxe `opening_hours` ; null : toujours.
   final String? when;
   final String fee;
   final String restriction;
   final String? price;
   final String? stay;
+
+  /// Vrai si l'interdiction laisse passer la balayeuse.
+  bool get isCleaning => restriction == CurbRules.cleaning;
 
   @override
   bool operator ==(Object other) =>

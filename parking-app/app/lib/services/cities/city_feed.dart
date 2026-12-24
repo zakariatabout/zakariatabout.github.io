@@ -37,6 +37,18 @@ abstract class CityFeed {
   Future<List<CityCurb>> curbsIn(GeoBox window, CityReader reader);
 }
 
+/// Jusqu'où va un trottoir dont la ville ne donne pas les deux bouts.
+enum CurbExtent {
+  /// D'un bout à l'autre du tracé.
+  asDrawn,
+
+  /// Du début du tracé au carrefour vers lequel il se dirige.
+  toBlockEnd,
+
+  /// D'un carrefour à l'autre.
+  wholeBlock,
+}
+
 /// Un bout de trottoir tel qu'une ville le publie.
 class CityCurb {
   CityCurb({
@@ -44,6 +56,8 @@ class CityCurb {
     required this.points,
     required this.rules,
     required this.regime,
+    this.facing,
+    this.extent = CurbExtent.asDrawn,
     this.streetName,
     this.houseNumber,
     this.stretch,
@@ -62,6 +76,8 @@ class CityCurb {
     required List<LatLng> points,
     CurbTerm otherwise = const CurbTerm.forbidden(),
     ParkingRegime? regime,
+    double? facing,
+    CurbExtent extent = CurbExtent.asDrawn,
     String? streetName,
     String? stretch,
     int? capacity,
@@ -81,7 +97,14 @@ class CityCurb {
       isPriceOnly: isPriceOnly,
       rawRules: rawRules,
     ),
-    regime: regime ?? regimeOf([otherwise, ...terms]),
+    regime:
+        regime ??
+        regimeOf([
+          if (terms.every((term) => term.when != null)) otherwise,
+          ...terms,
+        ]),
+    facing: facing,
+    extent: extent,
     streetName: streetName,
     stretch: stretch,
     capacity: capacity,
@@ -96,6 +119,12 @@ class CityCurb {
   /// Tracé, ou un seul point.
   final List<LatLng> points;
   final CurbRules rules;
+
+  /// Direction de la rue vers le trottoir, en degrés, si la ville ne donne que
+  /// le côté : [points] dit alors où le long de la rue, pas à quelle distance
+  /// de son milieu.
+  final double? facing;
+  final CurbExtent extent;
 
   /// Ce que le trottoir offre de mieux dans la semaine.
   final ParkingRegime regime;
@@ -153,11 +182,13 @@ class CityReader {
     String dataset, {
     String? where,
     String? select,
+    String? group,
     int limit = 20000,
   }) async {
     final uri = Uri.https(host, '/resource/$dataset.json', {
       r'$select': ?select,
       r'$where': ?where,
+      r'$group': ?group,
       r'$limit': '$limit',
     });
     return rows(await json(uri), uri);

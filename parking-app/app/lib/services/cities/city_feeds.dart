@@ -1,5 +1,6 @@
 import 'city_feed.dart';
 import 'los_angeles.dart';
+import 'new_york.dart';
 import 'san_francisco.dart';
 
 /// Villes dont l'app lit l'inventaire officiel.
@@ -10,4 +11,5 @@ import 'san_francisco.dart';
 List<CityFeed> cityFeeds({DateTime Function()? clock}) => [
   LosAngeles(clock: clock),
   const SanFrancisco(),
+  const NewYork(),
 ];

@@ -22,7 +22,12 @@ class CityStreets {
     : _blocks = [
         if (area != null)
           for (final (street, blocks) in OsmCurbParser.blocksOf(area))
-            for (final block in blocks) _Block(street.name, block),
+            for (final block in blocks)
+              _Block(
+                street.name,
+                block,
+                curbOffset: OsmCurbParser.curbOffset(street.tags),
+              ),
       ];
 
   final List<_Block> _blocks;
@@ -35,6 +40,10 @@ class CityStreets {
 
   /// Handicap d'une rue qui ne porte pas le nom donné par la ville.
   static const double _otherNameMeters = 12;
+
+  /// Un trottoir « jusqu'au carrefour » qui commence à moins de cela d'un
+  /// carrefour l'avait déjà passé : il ne vaut pas pour le pâté suivant.
+  static const double _justCrossedMeters = 12;
 
   /// En deçà, un tracé est trop court pour avoir une direction.
   static const double _directedMeters = 6;
@@ -51,7 +60,8 @@ class CityStreets {
     for (final curb in curbs) {
       final placed = _place(curb);
       final side = placed.side;
-      if (side == null || curb.spaces.isNotEmpty || curb.points.length < 2) {
+      final isLine = curb.points.length > 1 || curb.facing != null;
+      if (side == null || curb.spaces.isNotEmpty || !isLine) {
         alone.add(placed);
         continue;
       }
@@ -68,11 +78,32 @@ class CityStreets {
       for (final placed in alone) _spot(source, [placed]),
       for (final row in rows.values)
         for (final run in _runs(row))
-          // Aucune voiture n'y tient : un bout de trottoir entre deux portes.
-          if (!run.every((placed) => placed.curb.capacity == 0) ||
-              run.first.curb.regime == ParkingRegime.interdit)
-            _spot(source, run),
+          if (_isRoomy(run)) _spot(source, run),
     ];
+  }
+
+  /// Faux si aucune voiture n'y tient : un bout de trottoir entre deux portes,
+  /// ou trop près d'un carrefour.
+  static bool _isRoomy(List<_Placed> run) => run.first.curb.facing != null
+      ? OsmCurbParser.placesOn(_lengthOf(run)) > 0
+      : run.first.curb.regime == ParkingRegime.interdit ||
+            run.any((placed) => placed.curb.capacity != 0);
+
+  static double _lengthOf(List<_Placed> run) =>
+      run.map((placed) => placed.side!.end).reduce(math.max) -
+      run.first.side!.start;
+
+  /// Places d'une rangée ; celles que la ville ne compte pas se déduisent de
+  /// sa longueur, si on la connaît.
+  static int? _placesOf(List<_Placed> run) {
+    final curb = run.first.curb;
+    final counts = [for (final placed in run) ?placed.curb.capacity];
+    if (counts.length == run.length) {
+      return counts.reduce((sum, count) => sum + count);
+    }
+    return curb.facing == null || run.first.side == null
+        ? null
+        : OsmCurbParser.placesOn(_lengthOf(run), layout: curb.layout);
   }
 
   /// Emplacements relevés par les contributeurs que les villes ne décrivent
@@ -121,43 +152,71 @@ class CityStreets {
       points: points,
     ).midpoint;
     final plane = LocalPlane(middle);
-    final heading = plane.length(points) < _directedMeters
-        ? null
-        : plane.bearing(points);
+    final facing = curb.facing;
+    // Un tracé posé au jugé, d'une chaussée à l'autre, n'a pas la direction de
+    // la rue ; le côté que dit la ville, si, à quelques degrés près.
+    final (double? heading, double parallel) = facing != null
+        ? (facing + 90, 0.5)
+        : plane.length(points) >= _directedMeters
+        ? (plane.bearing(points), 0.8)
+        : (null, 0);
     final name = _word(curb.streetName);
     _Block? nearest;
     LineFoot? foot;
-    var best = _reachMeters;
+    // Sans position de part et d'autre de la rue, la distance ne départage
+    // pas : le handicap d'un autre nom n'écarte personne.
+    var best = facing == null ? _reachMeters : double.infinity;
     for (final block in _blocks) {
       if (!block.isNear(middle)) continue;
       final candidate = block.footFrom(plane);
-      if (candidate.distance >= best) continue;
-      if (heading != null && !_isParallel(heading, candidate.heading)) continue;
+      if (candidate.distance >= _reachMeters) continue;
+      if (heading != null &&
+          _cosine(heading - candidate.heading).abs() < parallel) {
+        continue;
+      }
       final isNamesake =
           name == null || block.word == null || block.word == name;
-      final cost = candidate.distance + (isNamesake ? 0 : _otherNameMeters);
+      // Une avenue à deux chaussées : celle du côté que dit la ville.
+      final aside = facing == null
+          ? 1.0
+          : 1 + _cosine(candidate.bearing - facing);
+      final cost =
+          candidate.distance * aside + (isNamesake ? 0 : _otherNameMeters);
       if (cost >= best) continue;
       best = cost;
       nearest = block;
       foot = candidate;
     }
     if (nearest == null || foot == null) return _Placed(curb, null);
-    double along(LatLng point) =>
-        LocalPlane(point).footOn(nearest!.block.points).along;
+    final line = nearest.block.points;
+    double along(LatLng point) => LocalPlane(point).footOn(line).along;
+    final isRight = facing == null
+        ? foot.isRight
+        : _cosine(facing - foot.heading - 90) > 0;
+    final first = along(points.first);
+    final last = along(points.last);
+    final end = plane.length(line);
     return _Placed(
       curb,
       _Side(
         block: nearest,
-        bearing: foot.bearing,
-        isRight: foot.isRight,
-        first: along(points.first),
-        last: along(points.last),
+        bearing: facing == null
+            ? foot.bearing
+            : foot.heading + (isRight ? 90 : -90),
+        isRight: isRight,
+        first: curb.extent == CurbExtent.wholeBlock ? 0 : first,
+        last: switch (curb.extent) {
+          CurbExtent.asDrawn => last,
+          CurbExtent.toBlockEnd when last < first =>
+            end - first < _justCrossedMeters ? first : 0,
+          CurbExtent.toBlockEnd => first < _justCrossedMeters ? first : end,
+          CurbExtent.wholeBlock => end,
+        },
       ),
     );
   }
 
-  static bool _isParallel(double a, double b) =>
-      math.cos((a - b) * math.pi / 180).abs() >= 0.8;
+  static double _cosine(double degrees) => math.cos(degrees * math.pi / 180);
 
   /// Coupe une rangée partout où deux bouts ne se touchent pas.
   static List<List<_Placed>> _runs(List<_Placed> row) {
@@ -180,13 +239,14 @@ class CityStreets {
   ParkingSpot _spot(StreetSource source, List<_Placed> run) {
     final curb = run.first.curb;
     final side = run.first.side;
-    final points = [
-      for (final placed in run)
-        ...(placed.side?.isBackward ?? false)
-            ? placed.curb.points.reversed
-            : placed.curb.points,
-    ];
-    final capacities = [for (final placed in run) placed.curb.capacity];
+    final points = curb.facing != null && side != null
+        ? _besideStreet(run)
+        : [
+            for (final placed in run)
+              ...(placed.side?.isBackward ?? false)
+                  ? placed.curb.points.reversed
+                  : placed.curb.points,
+          ];
     final published = curb.streetName;
     final mapped = side?.block.street;
     return ParkingSpot(
@@ -209,9 +269,7 @@ class CityStreets {
       houseNumber: curb.houseNumber,
       sideLabel: side == null ? null : curbSideLabel(side.bearing),
       layout: curb.layout,
-      capacity: capacities.contains(null)
-          ? null
-          : capacities.fold(0, (sum, places) => sum! + places!),
+      capacity: _placesOf(run),
       capacitySource: curb.isCounted
           ? ParkingCapacitySource.actual
           : ParkingCapacitySource.calculated,
@@ -234,6 +292,20 @@ class CityStreets {
     );
   }
 
+  /// Tracé d'une rangée dont la ville ne donne que le côté : la rue, décalée
+  /// jusqu'aux voitures garées.
+  static List<LatLng> _besideStreet(List<_Placed> run) {
+    final side = run.first.side!;
+    final line = side.block.block.points;
+    final plane = LocalPlane(line.first);
+    final end = side.start + _lengthOf(run);
+    final offset = side.block.curbOffset;
+    return plane.offset(
+      plane.trim(line, side.start, plane.length(line) - end) ?? line,
+      side.isRight ? offset : -offset,
+    );
+  }
+
   /// Premier mot du nom d'une rue, sans accent : « Pine » pour « PINE ST »
   /// comme pour « Pine Street ».
   static String? _word(String? street) {
@@ -253,7 +325,8 @@ class CityStreets {
 
 /// Portion de rue, avec de quoi l'écarter vite.
 class _Block {
-  _Block(this.street, this.block) : word = CityStreets._word(street) {
+  _Block(this.street, this.block, {required this.curbOffset})
+    : word = CityStreets._word(street) {
     for (final point in block.points) {
       _south = math.min(_south, point.latitude);
       _north = math.max(_north, point.latitude);
@@ -265,6 +338,9 @@ class _Block {
   final String? street;
   final String? word;
   final CurbBlock block;
+
+  /// Mètres du milieu de la rue aux voitures garées.
+  final double curbOffset;
 
   double _south = 90, _north = -90, _west = 180, _east = -180;
 
