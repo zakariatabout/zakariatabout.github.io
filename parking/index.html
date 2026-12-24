@@ -29,6 +29,37 @@
 
   <title>ParkRadar — trouvez une place</title>
   <link rel="manifest" href="manifest.json">
+  <!--
+    La page parle la langue du navigateur, comme l'app (lib/l10n/l10n.dart) :
+    son nom dans l'onglet, son résumé et les raccourcis de l'app installée.
+  -->
+  <script>
+    (function () {
+      var titles = {
+        en: "ParkRadar — find parking",
+        es: "ParkRadar — encuentre dónde aparcar",
+        "es-419": "ParkRadar — encuentre dónde estacionar",
+        de: "ParkRadar — Parkplatz finden",
+        it: "ParkRadar — trova parcheggio",
+        pt: "ParkRadar — encontre uma vaga",
+      };
+      var wanted = navigator.languages || [navigator.language || "en"];
+      var language = "en";
+      for (var i = 0; i < wanted.length; i++) {
+        var code = wanted[i].split("-")[0];
+        if (code === "fr" || titles[code]) {
+          var isSpain = /^es(-ES)?$/i.test(wanted[i]);
+          language = code === "es" && !isSpain ? "es-419" : code;
+          break;
+        }
+      }
+      if (language === "fr") return;
+      document.documentElement.lang = language;
+      document.title = titles[language];
+      document.querySelector("link[rel=manifest]").href =
+        "manifest." + language + ".json";
+    })();
+  </script>
   <style id="splash-screen-style">
     html {
       height: 100%
