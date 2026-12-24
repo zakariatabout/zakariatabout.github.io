@@ -92,8 +92,8 @@ class TicketStatus {
       title: tr(isBan ? 'Interdit {from}' : 'Payant {from}', {
         'from': grammar.from(hour, hour),
       }),
-      over: tr(isBan ? 'Interdit depuis {hour}' : 'Payant depuis {hour}', {
-        'hour': grammar.hour(hour),
+      over: tr(isBan ? 'Interdit {since}' : 'Payant {since}', {
+        'since': grammar.since(hour, hour),
       }),
       note: note,
     );

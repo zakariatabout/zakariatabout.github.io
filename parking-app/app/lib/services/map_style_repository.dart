@@ -7,6 +7,8 @@ import 'package:vector_tile_renderer/vector_tile_renderer.dart'
     as vtr
     show Logger, Theme, ThemeReader;
 
+import '../l10n/l10n.dart';
+
 /// Style vectoriel prêt à l'emploi : thème parsé + couleur du layer
 /// "background" du style. Cette couleur DOIT être recopiée dans
 /// MapOptions.backgroundColor : c'est elle qui transparaît pendant le
@@ -17,7 +19,8 @@ class MapVectorStyle {
   final Color backgroundColor;
 }
 
-/// Charge et parse UNE SEULE FOIS les styles ParkRadar depuis les assets.
+/// Charge les styles ParkRadar depuis les assets, et les parse UNE SEULE FOIS
+/// par langue de l'app.
 ///
 /// Identité stable obligatoire : MapLayerState (vector_map_tiles) compare le
 /// Theme PAR IDENTITÉ dans didUpdateWidget et détruit/reconstruit tout le
@@ -29,13 +32,22 @@ class MapStyleRepository {
   static const darkAsset = 'assets/map_styles/parkradar_dark.json';
   static const lightAsset = 'assets/map_styles/parkradar_light.json';
 
-  MapVectorStyle? _dark;
-  MapVectorStyle? _light;
+  Map<String, dynamic>? _darkJson;
+  Map<String, dynamic>? _lightJson;
   Future<void>? _loading;
 
-  MapVectorStyle? get dark => _dark;
-  MapVectorStyle? get light => _light;
-  bool get isReady => _dark != null && _light != null;
+  /// Styles parsés, par `id` : un par langue, gardé d'un appel à l'autre.
+  final Map<String, MapVectorStyle> _parsed = {};
+
+  MapVectorStyle? get dark => _inAppLanguage(_darkJson);
+  MapVectorStyle? get light => _inAppLanguage(_lightJson);
+  bool get isReady => _darkJson != null && _lightJson != null;
+
+  MapVectorStyle? _inAppLanguage(Map<String, dynamic>? style) {
+    if (style == null) return null;
+    final spoken = withLabelsIn(appLanguage, style);
+    return _parsed.putIfAbsent(spoken['id'] as String, () => _parse(spoken));
+  }
 
   /// Idempotent et n'échoue jamais : en cas d'asset manquant ou de JSON
   /// invalide, [isReady] reste false et l'app garde le fond raster CARTO.
@@ -44,17 +56,22 @@ class MapStyleRepository {
 
   Future<void> _load(AssetBundle bundle) async {
     try {
-      final styles = await Future.wait([
+      final [dark, light] = await Future.wait([
         _loadStyle(bundle, darkAsset),
         _loadStyle(bundle, lightAsset),
       ]);
       assert(
-        styles[0].theme.id != styles[1].theme.id,
+        dark['id'] != light['id'],
         'Styles dark et light : "id" DISTINCTS obligatoires — '
         'ThemeRepo.themeById (vector_map_tiles) est un index statique global.',
       );
-      _dark = styles[0];
-      _light = styles[1];
+      // Un style illisible doit échouer ici, pas à l'affichage.
+      for (final style in [dark, light]) {
+        final spoken = withLabelsIn(appLanguage, style);
+        _parsed[spoken['id'] as String] = _parse(spoken);
+      }
+      _darkJson = dark;
+      _lightJson = light;
     } catch (error, stack) {
       // Repli raster silencieux en release, visible en dev.
       FlutterError.reportError(
@@ -68,9 +85,54 @@ class MapStyleRepository {
     }
   }
 
-  Future<MapVectorStyle> _loadStyle(AssetBundle bundle, String asset) async {
-    final raw = await bundle.loadString(asset);
-    final style = normalizeStyleJson(jsonDecode(raw)) as Map<String, dynamic>;
+  Future<Map<String, dynamic>> _loadStyle(
+    AssetBundle bundle,
+    String asset,
+  ) async =>
+      normalizeStyleJson(jsonDecode(await bundle.loadString(asset)))
+          as Map<String, dynamic>;
+
+  /// [style] avec ses noms dans [language], sous un `id` à elle.
+  ///
+  /// Une ville se dit dans la langue du conducteur, « Londres » ; une rue,
+  /// comme sur sa plaque. Seul le français passe avant l'écriture locale : au
+  /// Maghreb, la plaque le porte à côté de l'arabe.
+  @visibleForTesting
+  static Map<String, dynamic> withLabelsIn(
+    AppLanguage language,
+    Map<String, dynamic> style,
+  ) {
+    List<Object> named({required bool isRoad}) => [
+      'coalesce',
+      if (!isRoad || language == AppLanguage.french)
+        ['get', 'name:${language.code}'],
+      ['get', 'name:latin'],
+      ['get', 'name'],
+    ];
+    return {
+      ...style,
+      'id': '${style['id']}-${language.code}',
+      'layers': [
+        for (final layer in style['layers'] as List)
+          if (layer case {
+            'layout': {'text-field': _} && final Map<String, dynamic> layout,
+          })
+            {
+              ...layer as Map<String, dynamic>,
+              'layout': {
+                ...layout,
+                'text-field': named(
+                  isRoad: layer['source-layer'] == 'transportation_name',
+                ),
+              },
+            }
+          else
+            layer,
+      ],
+    };
+  }
+
+  static MapVectorStyle _parse(Map<String, dynamic> style) {
     final theme = vtr.ThemeReader(
       // En dev, chaque propriété/expression non supportée émet un warn
       // explicite au lieu de faire disparaître le layer en silence.

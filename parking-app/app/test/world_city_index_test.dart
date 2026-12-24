@@ -27,6 +27,38 @@ void main() {
     expect(first('p'), isNull);
   });
 
+  test('chacun écrit la ville dans sa langue, et la lit de même', () {
+    for (final (language, query, name) in [
+      (AppLanguage.german, 'mailand', 'Mailand, Italien'),
+      (AppLanguage.spanish, 'nueva y', 'Nueva York, Estados Unidos'),
+      (AppLanguage.italian, 'parigi', 'Parigi, Francia'),
+      (AppLanguage.portuguese, 'londres', 'Londres, Reino Unido'),
+      (AppLanguage.english, 'londres', 'London, United Kingdom'),
+      (AppLanguage.english, 'münchen', 'Munich, Germany'),
+    ]) {
+      useLanguage(language);
+      expect(first(query), name, reason: language.label);
+    }
+  });
+
+  test('entre homonymes, celle du pays du conducteur d’abord', () {
+    List<String?> countries(String query) => [
+      for (final it in index.suggest(query)) it.city.countryCode,
+    ];
+    useLanguage(AppLanguage.english, region: 'GB');
+    expect(countries('london').take(2), ['GB', 'CA']);
+    expect(countries('birmingham').take(2), ['GB', 'US']);
+    useLanguage(AppLanguage.english, region: 'CA');
+    expect(countries('london').take(2), ['CA', 'GB']);
+    useLanguage(AppLanguage.english, region: 'US');
+    expect(countries('birmingham').take(2), ['US', 'GB']);
+    // « Alessandria » : la ville du Piémont, avant Alexandrie d'Égypte.
+    useLanguage(AppLanguage.italian);
+    expect(countries('alessandria').take(2), ['IT', 'EG']);
+    expect(index.mentionedIn('via roma alessandria')?.city.countryCode, 'IT');
+    expect(index.mentionedIn('torre eiffel parigi')?.city.countryCode, 'FR');
+  });
+
   test('un pays contesté ou identique à la ville n’est pas écrit', () {
     expect(first('singapour'), 'Singapour');
     expect(first('luxembourg'), 'Luxembourg');

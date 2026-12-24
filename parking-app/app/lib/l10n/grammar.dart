@@ -85,6 +85,9 @@ abstract class Grammar {
   /// « dès 20 h », « dès lundi 9 h ».
   String from(DateTime moment, DateTime now);
 
+  /// « depuis 20 h » : le même instant, une fois passé.
+  String since(DateTime moment, DateTime now) => from(moment, now);
+
   /// « à 20 h », « demain 9 h ».
   String at(DateTime moment, DateTime now);
 
@@ -223,6 +226,9 @@ class FrenchGrammar extends Grammar {
   String from(DateTime moment, DateTime now) =>
       'dès ${this.moment(moment, now)}';
   @override
+  String since(DateTime moment, DateTime now) =>
+      'depuis ${this.moment(moment, now)}';
+  @override
   String at(DateTime moment, DateTime now) =>
       switch (Grammar._dayOf(moment, now)) {
         _Day.midnight => 'à minuit',
@@ -329,6 +335,8 @@ class EnglishGrammar extends Grammar {
   String until(DateTime moment, DateTime now) => 'until ${_after(moment, now)}';
   @override
   String from(DateTime moment, DateTime now) => 'from ${_after(moment, now)}';
+  @override
+  String since(DateTime moment, DateTime now) => 'since ${_after(moment, now)}';
   @override
   String at(DateTime moment, DateTime now) => 'at ${_after(moment, now)}';
   @override
@@ -493,6 +501,8 @@ class GermanGrammar extends Grammar {
   String until(DateTime moment, DateTime now) => _phrase(moment, now, 'bis');
   @override
   String from(DateTime moment, DateTime now) => _phrase(moment, now, 'ab');
+  @override
+  String since(DateTime moment, DateTime now) => _phrase(moment, now, 'seit');
   @override
   String at(DateTime moment, DateTime now) => switch (Grammar._dayOf(
     moment,
@@ -701,6 +711,13 @@ class PortugueseGrammar extends Grammar {
         _Day.midnight => 'a partir da $midnight',
         _Day.today => 'a partir d${_hours(moment)}',
         _ => 'a partir de ${_day(moment, now)}',
+      };
+  @override
+  String since(DateTime moment, DateTime now) =>
+      switch (Grammar._dayOf(moment, now)) {
+        _Day.midnight => 'desde ${_hours(moment, isMidnight: true)}',
+        _Day.today => 'desde ${_hours(moment)}',
+        _ => 'desde ${_day(moment, now)}',
       };
   @override
   String at(DateTime moment, DateTime now) =>

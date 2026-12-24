@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:parking_app/l10n/l10n.dart';
 import 'package:parking_app/config.dart';
 import 'package:parking_app/models/city_insights.dart';
 import 'package:parking_app/services/app_settings_store.dart';
@@ -337,10 +338,17 @@ void main() {
         vehicle: VehicleProfile.heavy,
         hasPmrPermit: true,
         voiceMuted: true,
+        language: AppLanguage.portuguese,
+        units: DistanceUnits.yards,
       );
       expect(AppSettings.fromJson(settings.toJson()), settings);
       expect(
-        AppSettings.fromJson({'vehicle': 'fusée', 'voiceMuted': 'oui'}),
+        AppSettings.fromJson({
+          'vehicle': 'fusée',
+          'voiceMuted': 'oui',
+          'language': 'tlh',
+          'units': 12,
+        }),
         const AppSettings(),
       );
       expect(AppSettings.fromJson(null), const AppSettings());

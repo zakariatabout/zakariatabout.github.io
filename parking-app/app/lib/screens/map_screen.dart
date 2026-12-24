@@ -3759,11 +3759,12 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         title: Text(tr('Mémoriser votre stationnement')),
         content: Text(
           tr(
-            'ParkRadar peut transmettre une zone arrondie d’environ 70 à 110\u00A0m. '
+            'ParkRadar peut transmettre une zone arrondie d’environ {from} à {to}. '
             'Le flux public ne montre pas votre GPS exact et tronque '
             'l’horodatage à la minute\u00A0; la ligne privée est supprimée après '
             'environ 24 heures. Vous pouvez aussi tout conserver uniquement sur cet '
             'appareil.',
+            {'from': formatDistance(70), 'to': formatDistance(110)},
           ),
         ),
         actions: [

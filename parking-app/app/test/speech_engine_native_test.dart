@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:parking_app/l10n/l10n.dart';
 import 'package:parking_app/services/speech_engine.dart';
 import 'package:parking_app/services/speech_engine_native.dart';
 
@@ -138,6 +139,29 @@ void main() {
       await pumpEventQueue();
       expect(voiceSet(), 'setVoice {identifier: ${audrey['identifier']}}');
       expect(calls, contains('setSpeechRate 0.5'));
+    });
+
+    test('une voix ne lit que sa langue', () async {
+      installed = [thomas, audrey, samantha];
+      final engine = NativeSpeechEngine()
+        ..configure(voiceId: thomas['identifier']);
+      engine.speak('Tournez à droite');
+      await pumpEventQueue();
+      expect(voiceSet(), 'setVoice {identifier: ${thomas['identifier']}}');
+
+      useLanguage(AppLanguage.english);
+      engine.speak('Turn right');
+      await pumpEventQueue();
+      expect(voiceSet(), 'setVoice {identifier: ${samantha['identifier']}}');
+      expect((await engine.voices()).map((voice) => voice.name), ['Samantha']);
+
+      // Aucune voix de cette langue : celle de base du téléphone.
+      useLanguage(AppLanguage.german);
+      calls.clear();
+      engine.speak('Rechts abbiegen');
+      await pumpEventQueue();
+      expect(voiceSet(), isNull);
+      expect(calls, contains('setLanguage'));
     });
 
     test('ouvrir l’app ne touche pas à la musique', () async {

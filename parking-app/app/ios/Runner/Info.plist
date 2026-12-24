@@ -11,10 +11,16 @@
 		<key>NSSupportsLiveActivities</key>
 		<true/>
 		<key>CFBundleDevelopmentRegion</key>
-		<string>fr</string>
+		<string>en</string>
 		<key>CFBundleLocalizations</key>
 		<array>
+			<string>en</string>
 			<string>fr</string>
+			<string>es</string>
+			<string>es-419</string>
+			<string>de</string>
+			<string>it</string>
+			<string>pt</string>
 		</array>
 		<key>CFBundleDisplayName</key>
 		<string>ParkRadar</string>

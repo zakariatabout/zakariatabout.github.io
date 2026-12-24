@@ -14,7 +14,9 @@ import 'distance.dart';
 import 'grammar.dart';
 import 'texts_de.dart';
 import 'texts_en.dart';
+import 'texts_en_gb.dart';
 import 'texts_es.dart';
+import 'texts_es_419.dart';
 import 'texts_it.dart';
 import 'texts_pt.dart';
 
@@ -25,8 +27,24 @@ export 'own_names.dart';
 /// Langues de l'écran et de la voix.
 enum AppLanguage {
   french('fr', 'FR', 'Français', FrenchGrammar(), {}),
-  english('en', 'US', 'English', EnglishGrammar(), englishTexts),
-  spanish('es', 'ES', 'Español', SpanishGrammar(), spanishTexts),
+  english(
+    'en',
+    'US',
+    'English',
+    EnglishGrammar(),
+    englishTexts,
+    home: {'US', 'CA', 'PH', 'PR'},
+    abroad: britishTexts,
+  ),
+  spanish(
+    'es',
+    'ES',
+    'Español',
+    SpanishGrammar(),
+    spanishTexts,
+    home: {'ES'},
+    abroad: latinAmericanTexts,
+  ),
   german('de', 'DE', 'Deutsch', GermanGrammar(), germanTexts),
   italian('it', 'IT', 'Italiano', ItalianGrammar(), italianTexts),
   portuguese('pt', 'BR', 'Português', PortugueseGrammar(), portugueseTexts);
@@ -36,8 +54,10 @@ enum AppLanguage {
     this.region,
     this.label,
     this.grammar,
-    this.texts,
-  );
+    this.texts, {
+    this.home = const {},
+    this.abroad = const {},
+  });
 
   /// Code ISO 639-1.
   final String code;
@@ -49,6 +69,15 @@ enum AppLanguage {
   final String label;
   final Grammar grammar;
   final Map<String, String> texts;
+
+  /// Pays qui parlent comme [texts] ; les autres prennent d'abord leurs mots
+  /// dans [abroad] : « car park » à Londres, « estacionar » à Mexico.
+  final Set<String> home;
+  final Map<String, String> abroad;
+
+  /// [french] comme on le dit dans le pays [region].
+  String? textIn(String region, String french) =>
+      (home.contains(region) ? null : abroad[french]) ?? texts[french];
 
   static AppLanguage? withCode(String? code) =>
       values.where((language) => language.code == code).firstOrNull;
@@ -123,7 +152,7 @@ String tr(String french, [Map<String, Object?> values = const {}]) {
   );
   var text = french;
   if (_language != AppLanguage.french) {
-    final found = _language.texts[french];
+    final found = _language.textIn(appRegion, french);
     if (found == null) {
       assert(() {
         missingTexts.add('${_language.code}: $french');

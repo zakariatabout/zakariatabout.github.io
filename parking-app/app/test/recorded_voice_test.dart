@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:parking_app/l10n/l10n.dart';
 import 'package:parking_app/navigation/maneuver.dart';
 import 'package:parking_app/services/recorded_speech_engine.dart';
 import 'package:parking_app/services/recorded_voice.dart';
@@ -249,6 +250,22 @@ void main() {
       await engine.speak('Tournez à droite');
       expect(device.spoken, ['Tournez à droite']);
       expect(player.sounds, isEmpty);
+    });
+
+    test('elle ne parle que français', () async {
+      engine.configure(voiceId: SpeechVoice.recorded.id);
+      useLanguage(AppLanguage.english);
+      expect(await engine.voices(), isNot(contains(SpeechVoice.recorded)));
+      engine.prepare();
+      await engine.speak('Turn right');
+      expect(device.spoken, ['Turn right']);
+      expect(player.sounds, isEmpty);
+
+      // De retour au français, le choix tient toujours.
+      useLanguage(AppLanguage.french);
+      await engine.speak('Tournez à droite');
+      expect(device.spoken, ['Turn right']);
+      expect(player.sounds, hasLength(1));
     });
 
     test('app construite sans elle : ni proposée, ni attendue', () async {

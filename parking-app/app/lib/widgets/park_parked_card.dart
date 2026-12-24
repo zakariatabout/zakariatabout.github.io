@@ -685,8 +685,8 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
         : widget.timer.curb!.localTime(_now)!;
     if (!change.at.isAfter(_now)) {
       return (
-        tr(change.isBan ? 'Interdit depuis {hour}' : 'Payant depuis {hour}', {
-          'hour': grammar.hour(change.localTime),
+        tr(change.isBan ? 'Interdit {since}' : 'Payant {since}', {
+          'since': grammar.since(change.localTime, change.localTime),
         }),
         null,
       );

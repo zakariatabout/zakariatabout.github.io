@@ -63,8 +63,12 @@ private struct TripStep {
     isStale = context.isStale
   }
 
-  var headline: String { isStale ? "Guidage interrompu" : state.headline }
-  var detail: String? { isStale ? "Touchez pour le reprendre" : state.detail }
+  var headline: String {
+    isStale ? String(localized: "Guidage interrompu") : state.headline
+  }
+  var detail: String? {
+    isStale ? String(localized: "Touchez pour le reprendre") : state.detail
+  }
   var distance: String? { isStale ? nil : state.distance }
   var eta: String? { isStale ? nil : state.eta }
   var remaining: String? { isStale ? nil : state.remaining }
@@ -140,7 +144,7 @@ private struct TripArrival: View {
   var body: some View {
     if let eta = step.eta {
       ViewThatFits(in: .horizontal) {
-        row("Arrivée \(eta)")
+        row(String(localized: "Arrivée \(eta)"))
         row(eta)
       }
       .font(.subheadline)

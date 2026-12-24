@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:parking_app/l10n/l10n.dart';
 import 'package:parking_app/services/map_style_repository.dart';
 import 'package:vector_tile_renderer/vector_tile_renderer.dart'
     as vtr
@@ -171,6 +172,57 @@ void main() {
           MapStyleRepository.instance.dark!.theme.id,
           isNot(MapStyleRepository.instance.light!.theme.id),
         );
+      },
+    );
+
+    test('les villes se disent dans la langue de l’app, les rues non', () {
+      for (final MapEntry(key: mode, value: style) in styles.entries) {
+        final spoken = {
+          for (final language in AppLanguage.values)
+            language: MapStyleRepository.withLabelsIn(language, style),
+        };
+        expect({
+          for (final it in spoken.values) it['id'],
+        }, hasLength(AppLanguage.values.length));
+
+        String field(AppLanguage language, String sourceLayer) => jsonEncode(
+          (spoken[language]!['layers'] as List).firstWhere(
+            (layer) =>
+                layer['type'] == 'symbol' &&
+                layer['source-layer'] == sourceLayer,
+          )['layout']['text-field'],
+        );
+        const german = AppLanguage.german;
+        const french = AppLanguage.french;
+        expect(field(german, 'place'), contains('name:de'), reason: mode);
+        expect(
+          field(german, 'transportation_name'),
+          '["coalesce",["get","name:latin"],["get","name"]]',
+        );
+        expect(field(french, 'transportation_name'), contains('name:fr'));
+
+        // Le moteur garde toutes les couches, dans chaque langue.
+        for (final it in spoken.values) {
+          final theme = vtr.ThemeReader(
+            logger: const vtr.Logger.console(),
+          ).read(it);
+          expect(theme.layers.length, themes[mode]!.layers.length);
+        }
+      }
+    });
+
+    test(
+      'changer de langue change de style, et y revenir le retrouve',
+      () async {
+        final repository = MapStyleRepository.instance;
+        await repository.ensureLoaded();
+        final french = repository.dark;
+        useLanguage(AppLanguage.italian);
+        final italian = repository.dark;
+        expect(italian!.theme.id, isNot(french!.theme.id));
+        expect(repository.dark, same(italian));
+        useLanguage(AppLanguage.french);
+        expect(repository.dark, same(french));
       },
     );
   });

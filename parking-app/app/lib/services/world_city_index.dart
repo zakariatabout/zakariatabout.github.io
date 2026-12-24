@@ -155,20 +155,48 @@ class WorldCityIndex {
     return _cities.where((city) => city.countryCode == code).firstOrNull;
   }
 
+  /// Noms des villes dans la langue de l'app, même portés ailleurs par une
+  /// autre : « Parigi » est aussi une ville d'Indonésie.
+  Map<String, List<int>> get _spoken => _spokenIn.putIfAbsent(appLanguage, () {
+    final spoken = <String, List<int>>{};
+    for (final (index, city) in _cities.indexed) {
+      final name = city.exonyms[appLanguage.code];
+      for (final form in name == null ? const <String>[] : _searchedAs(name)) {
+        spoken.putIfAbsent(form, () => []).add(index);
+      }
+    }
+    return spoken;
+  });
+  final Map<AppLanguage, Map<String, List<int>>> _spokenIn = {};
+
+  /// Villes nommées [text]. Entre homonymes, celle du pays du conducteur
+  /// d'abord : pour un Canadien, « London » est en Ontario. Puis la plus
+  /// peuplée, ou la plus proche de [near] : de Paris, « Valence » est en
+  /// Espagne avant d'être au Venezuela.
+  List<int> _named(String text, {LatLng? near}) {
+    double weight(int index) {
+      final city = _cities[index];
+      return (city.countryCode == appRegion ? 1e6 : 1) *
+          city.population /
+          (near == null ? 1 : 1 + _kilometersBetween(city, near) / 2000);
+    }
+
+    return {...?_byName[text], ...?_spoken[text]}.toList()..sort((a, b) {
+      final byWeight = weight(b).compareTo(weight(a));
+      return byWeight != 0 ? byWeight : a.compareTo(b);
+    });
+  }
+
   /// Villes dont le nom est [query] ou commence par lui, les plus peuplées
-  /// d'abord ; un nom exact passe toujours devant un nom commencé. Entre
-  /// homonymes, [near] départage : de Paris, « Valence » est en Espagne avant
-  /// d'être au Venezuela.
+  /// d'abord ; un nom exact passe toujours devant un nom commencé.
   List<CitySuggestion> suggest(String query, {LatLng? near, int limit = 3}) {
     final text = foldText(query);
     if (text.length < 2 || limit <= 0) return const [];
-    var exact = _byName[text] ?? const <int>[];
-    if (near != null && exact.length > 1) {
-      double weight(int index) =>
-          _cities[index].population /
-          (1 + _kilometersBetween(_cities[index], near) / 2000);
-      exact = [...exact]..sort((a, b) => weight(b).compareTo(weight(a)));
-    }
+    final exact = _named(text, near: near);
+    final spoken = {
+      for (final MapEntry(key: name, value: cities) in _spoken.entries)
+        if (name.startsWith(text)) ...cities,
+    };
     final found = [
       for (final index in exact.take(limit))
         CitySuggestion(_cities[index], typed: text, isExact: true),
@@ -179,7 +207,8 @@ class WorldCityIndex {
       index++
     ) {
       if (exact.contains(index)) continue;
-      if (_keys[index].any((name) => name.startsWith(text))) {
+      if (spoken.contains(index) ||
+          _keys[index].any((name) => name.startsWith(text))) {
         found.add(CitySuggestion(_cities[index], typed: text));
       }
     }
@@ -213,8 +242,8 @@ class WorldCityIndex {
     ) {
       final start = fromEnd ? words.length - length : 0;
       final end = start + length;
-      final cities = _byName[words.sublist(start, end).join(' ')];
-      if (cities == null) continue;
+      final cities = _named(words.sublist(start, end).join(' '));
+      if (cities.isEmpty) continue;
       // « avenue de new york » ne cite ni New York, ni York.
       if (start > 0 && _linkingWords.contains(words[start - 1])) return null;
       if (end < words.length && _linkingWords.contains(words[end])) return null;

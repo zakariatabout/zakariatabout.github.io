@@ -67,7 +67,6 @@ class NativeSpeechEngine implements SpeechEngine {
   }
 
   Future<void> _applyVoice() async {
-    _language = appLanguage;
     try {
       await _tts.setSpeechRate(_pace.native);
       final voices = await this.voices();
@@ -152,6 +151,7 @@ class NativeSpeechEngine implements SpeechEngine {
     }
     _voiceId = voiceId;
     _pace = pace;
+    _language = appLanguage;
     if (_ready case final ready?) _ready = ready.then((_) => _applyVoice());
   }
 
@@ -166,7 +166,11 @@ class NativeSpeechEngine implements SpeechEngine {
   }
 
   @override
-  void prepare() => _ready ??= _configure();
+  void prepare() {
+    // La langue de l'app a pu changer depuis le dernier réglage.
+    configure(voiceId: _voiceId, pace: _pace);
+    _ready ??= _configure();
+  }
 
   @override
   Future<void> speak(String text) async {

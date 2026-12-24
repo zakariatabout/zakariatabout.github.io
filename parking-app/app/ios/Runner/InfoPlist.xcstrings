@@ -1,0 +1,47 @@
+{
+  "sourceLanguage": "fr",
+  "strings": {
+    "NSLocationWhenInUseUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ParkRadar nutzt Ihren Standort, um Sie auf der Karte zu zeigen, in Ihrer Nähe zu suchen und Sie zu führen, während einer Fahrt auch bei gesperrtem Bildschirm. Er wird gerundet übermittelt: auf einen Meter an den Routendienst, auf etwa zehn Kilometer an die Suchdienste. Mit der Community wird er nur als ungefähres Gebiet geteilt, und nur, wenn Sie das möchten."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ParkRadar uses your location to show where you are, search near you and guide you, even with the screen locked during a trip. It is sent rounded: to the nearest meter to the routing service, to about ten kilometers to the search services. It is shared with the community, as an approximate area, only if you choose to."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ParkRadar usa su ubicación para situarle en el mapa, buscar cerca de usted y guiarle, también con la pantalla bloqueada durante un trayecto. Se envía redondeada: al metro al servicio de rutas, a unos diez kilómetros a los servicios de búsqueda. Solo se comparte con la comunidad, como zona aproximada, si usted lo decide."
+          }
+        },
+        "es-419": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ParkRadar usa su ubicación para situarle en el mapa, buscar cerca de usted y guiarle, también con la pantalla bloqueada durante un trayecto. Se envía redondeada: al metro al servicio de rutas, a unos diez kilómetros a los servicios de búsqueda. Solo se comparte con la comunidad, como zona aproximada, si usted lo decide."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ParkRadar usa la tua posizione per mostrarti dove sei, cercare vicino a te e guidarti, anche a schermo bloccato durante un tragitto. Viene inviata arrotondata: al metro al servizio di calcolo dei percorsi, a una decina di chilometri ai servizi di ricerca. Viene condivisa con la community, come zona approssimativa, solo se lo scegli."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O ParkRadar usa sua localização para mostrar onde você está, buscar perto de você e guiar você, inclusive com a tela bloqueada durante um trajeto. Ela é enviada arredondada: ao metro para o serviço de rotas, a cerca de dez quilômetros para os serviços de busca. Só é compartilhada com a comunidade, como área aproximada, se você quiser."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}
