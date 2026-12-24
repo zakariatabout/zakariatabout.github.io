@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:parking_app/models/course.dart';
+import 'package:parking_app/models/route_via.dart';
 import 'package:parking_app/services/network_client.dart';
 import 'package:parking_app/services/routing_service.dart';
 
@@ -287,6 +288,45 @@ void main() {
       '${tour.first.longitude.toStringAsFixed(5)},'
       '${tour.first.latitude.toStringAsFixed(5)}',
     );
+  });
+
+  test('passe par des endroits choisis, chacun dans son sens', () async {
+    final asked = <Map<String, String>>[];
+    late List<String> places;
+    final service = RoutingService(
+      client: MockClient((request) async {
+        asked.add(request.url.queryParameters);
+        places = request.url.pathSegments.last.split(';');
+        return http.Response(
+          _routeBody(waypoints, const [
+            {'type': 'depart'},
+            {'type': 'arrive'},
+          ]),
+          200,
+        );
+      }),
+    );
+    const through = [
+      RouteVia(LatLng(48.86, 2.36), 89.6),
+      RouteVia(LatLng(48.87, 2.37), 359.8),
+    ];
+
+    await service.route(waypoints, through: through);
+    expect(places, [
+      '2.35220,48.85660',
+      '2.36000,48.86000',
+      '2.37000,48.87000',
+      '2.35400,48.85700',
+    ]);
+    // Une seule arrivée : on ne s'arrête à aucun d'eux.
+    expect(asked.last['waypoints'], '0;3');
+    expect(asked.last['bearings'], ';90,45;0,45;');
+    expect(asked.last['radiuses'], ';35;35;');
+
+    const east = Course(headingDegrees: 91, speedMetersPerSecond: 8);
+    await service.route(waypoints, course: east, through: through);
+    expect(asked.last['bearings'], '91,60;90,45;0,45;');
+    expect(asked.last['radiuses'], '35;35;35;');
   });
 
   test('en roulant, le trajet commence devant la voiture', () async {

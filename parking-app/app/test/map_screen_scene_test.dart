@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart' show FlutterMap, TileLayer;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
@@ -117,13 +118,16 @@ Future<DrivingRoute?> _route(List<LatLng> waypoints, {Course? course}) async {
 }
 
 class _World {
-  _World({LatLng? parked}) : session = _Session(parked);
+  _World({LatLng? parked, this.clock}) : session = _Session(parked);
+
+  /// L'heure qu'il est dans la ville, où le soleil s'y trouve.
+  final DateTime Function()? clock;
 
   final gps = _Gps();
   final speech = RecordingSpeech();
   final _Session session;
   final server = FakeCityServer();
-  late final scene = CitySceneController(tiles: server.store());
+  late final scene = CitySceneController(tiles: server.store(), clock: clock);
 
   /// Retient tout ce qu'on sait d'une destination.
   Completer<void>? places;
@@ -548,6 +552,52 @@ void main() {
       expect(find.text('Vous êtes arrivé'), findsOneWidget);
       await world.close(tester);
     });
+
+    for (final (name, hour, isDark) in const [
+      ('de jour', 11, false),
+      ('de nuit', 23, true),
+    ]) {
+      testWidgets('$name, la vue d’ensemble garde la lumière de la ville', (
+        tester,
+      ) async {
+        final world = _World(clock: () => DateTime.utc(2026, 6, 21, hour));
+        // Assez loin pour que la vue d'ensemble se fasse sur la carte à plat.
+        world.gps.position = LatLng(
+          _destination.latitude + 0.05,
+          _destination.longitude,
+        );
+        await world.show(tester);
+        await start(tester, world);
+        void expectLight(String reason) {
+          final bars = tester.widget<AnnotatedRegion<SystemUiOverlayStyle>>(
+            find.byWidgetPredicate(
+              (widget) => widget is AnnotatedRegion<SystemUiOverlayStyle>,
+            ),
+          );
+          expect(
+            bars.value,
+            isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+            reason: reason,
+          );
+          final map = tester.widget<FlutterMap>(
+            find.byType(FlutterMap, skipOffstage: false),
+          );
+          expect(
+            map.options.backgroundColor.computeLuminance(),
+            isDark ? lessThan(0.1) : greaterThan(0.7),
+            reason: reason,
+          );
+        }
+
+        expect(_isFlatMapDrawn(tester), isFalse);
+        expectLight('derrière la voiture');
+        await tester.tap(find.byTooltip('Voir tout l’itinéraire'));
+        await tester.pumpAndSettle();
+        expect(_isFlatMapDrawn(tester), isTrue);
+        expectLight('vue d’ensemble');
+        await world.close(tester);
+      });
+    }
 
     testWidgets('sur tablette, la voiture reste hors de la fiche', (
       tester,

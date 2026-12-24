@@ -51,6 +51,41 @@ void main() {
     expect(atMiddle.remainingDurationSeconds, closeTo(60, 6));
   });
 
+  test('la durée restante suit chaque étape, pas la distance', () {
+    // 366 m de rue encombrée, puis autant de voie rapide.
+    final uneven = DrivingRoute(
+      points: const [start, middle, end],
+      durationSeconds: 120,
+      distanceMeters: 733,
+      steps: [
+        for (final (maneuver, location, seconds) in const [
+          ('depart', start, 100.0),
+          ('turn:right', middle, 20.0),
+          ('arrive', end, 0.0),
+        ])
+          RouteStep(
+            instruction: maneuver,
+            maneuver: maneuver,
+            location: location,
+            durationSeconds: seconds,
+            distanceMeters: seconds == 0 ? 0 : 366,
+          ),
+      ],
+    );
+    double leftAt(LatLng position) =>
+        (RouteProgressTracker()
+              ..update(uneven, start)
+              ..update(uneven, position))
+            .update(uneven, position)
+            .remainingDurationSeconds;
+
+    expect(leftAt(start), closeTo(120, 1));
+    expect(leftAt(const LatLng(48.8566, 2.3425)), closeTo(70, 3));
+    expect(leftAt(middle), closeTo(20, 1));
+    expect(leftAt(const LatLng(48.8566, 2.3475)), closeTo(10, 1));
+    expect(leftAt(end), closeTo(0, 1));
+  });
+
   test('la distance à la manœuvre atteint zéro une fois dépassée', () {
     final tracker = RouteProgressTracker();
     tracker.update(route(), start);

@@ -146,7 +146,14 @@ stratégique et technique 2026 est dans
   temps sur un grand rond-point), clignotant, trait d'itinéraire qui s'efface
   derrière soi, compteur de vitesse, heure d'arrivée / durée / distance
   restantes, vue d'ensemble et recentrage. Le parking visé flotte au-dessus de
-  la voiture à l'arrivée.
+  la voiture à l'arrivée. L'heure d'arrivée suit la durée de chaque rue, pas la
+  distance qui reste.
+- **Autres itinéraires** : la vue d'ensemble les montre en gris, avec le temps
+  en plus et la présence d'un péage. Toucher le trait ou son étiquette suffit
+  pour en changer ; la carte revient aussitôt sur la voiture. Valhalla propose
+  les chemins, OSRM les recalcule : le trait gris est exactement ce que l'on
+  suivra, et les durées se comparent. En roulant, la carte revient seule sur la
+  voiture après quinze secondes, six si un virage approche.
   Ronds-points avec rang de sortie, virages légers ou serrés, fourches et
   bretelles sont distingués à l'écran et à la voix. À l'approche d'un
   carrefour, le bandeau montre ses voies, celles à prendre en blanc, et la voix
@@ -326,6 +333,7 @@ ci-dessous sont celles de `app/lib/config.dart`.
 | `PARIS_DATA_BASE_URL` | `https://opendata.paris.fr/api/explore/v2.1/catalog/datasets` | Réglementation Paris |
 | `OVERPASS_URL` | vide | Une instance Overpass contractuelle ou autohébergée, à la place de Postpass pour les rues, parkings et bornes |
 | `OSRM_DRIVING_BASE_URL` | `https://router.project-osrm.org/route/v1/driving` | Routage voiture |
+| `ROUTE_OPTIONS_URL` | `https://valhalla1.openstreetmap.de/route` | Autres itinéraires de la vue d'ensemble ; vide = aucun |
 | `MAP_RENDERER` | `vector` | Carte à plat : `vector` = fond vectoriel GPU (iOS / Android) ; `raster` = tuiles image. Le web utilise toujours le raster |
 | `VECTOR_TILEJSON_URL` | `https://tiles.openfreemap.org/planet` | TileJSON lu pour obtenir le gabarit versionné des tuiles (ville en 3D et fond vectoriel) |
 | `VECTOR_TILE_URL_TEMPLATE` | vide | Gabarit explicite (fournisseur contractuel) ; vide = résolu depuis le TileJSON |

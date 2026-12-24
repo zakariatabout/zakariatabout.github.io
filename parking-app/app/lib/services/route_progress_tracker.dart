@@ -39,9 +39,9 @@ class RouteProgressSnapshot {
   /// Distance restante jusqu'à la fin de l'itinéraire.
   final double remainingRouteMeters;
 
-  /// Durée restante estimée, au prorata de la distance parcourue. C'est une
-  /// estimation (pas une re-évaluation trafic) : suffisante pour un ETA
-  /// honnête, à recaler à chaque reroutage.
+  /// Durée restante, d'après celle de chaque étape : on roule moins vite dans
+  /// les premières rues que sur l'autoroute qui suit. Sans le trafic, que le
+  /// calculateur ne connaît pas.
   final double remainingDurationSeconds;
 
   /// Position recalée sur l'itinéraire, à l'abscisse [alongRouteMeters].
@@ -104,6 +104,9 @@ class RouteProgressTracker {
   DrivingRoute? _route;
   List<double> _stepOffsets = const [];
 
+  /// Durée restante au début de chaque étape, puis à l'arrivée.
+  List<({double along, double left})> _timetable = const [];
+
   /// Abscisse cumulée de chaque point de l'itinéraire (même longueur que
   /// `route.points`), calculée une fois par itinéraire.
   List<double> _cumulative = const [];
@@ -117,6 +120,7 @@ class RouteProgressTracker {
   void reset() {
     _route = null;
     _stepOffsets = const [];
+    _timetable = const [];
     _cumulative = const [];
     _alongRouteMeters = _reachedMeters = 0;
     _lastPosition = null;
@@ -162,6 +166,32 @@ class RouteProgressTracker {
     if (snapped == null || points.length < 2) return points;
     final next = (snapshot.segmentIndex + 1).clamp(0, points.length - 1);
     return [snapped, ...points.sublist(next)];
+  }
+
+  /// Le dernier itinéraire suivi, une fois faits ses [along] premiers mètres.
+  DrivingRoute? remainderFrom(double along) {
+    final route = _route;
+    final here = route == null ? null : _locate(route.points, along);
+    if (route == null || here == null || along <= 0) return route;
+    final left = _secondsLeft(along);
+    final current = _stepOffsets.lastIndexWhere((offset) => offset <= along);
+    return DrivingRoute(
+      points: [here.position, ...route.points.skip(here.segmentIndex + 1)],
+      durationSeconds: left,
+      distanceMeters: math.max(0, route.distanceMeters - along),
+      steps: [
+        for (final (index, step) in route.steps.indexed)
+          if (index > current)
+            step
+          else if (index == current)
+            // Ce qu'on en a déjà fait ne compte plus.
+            step.startingAt(
+              here.position,
+              _stepOffsets[index] - along,
+              left - _secondsLeft(_stepOffsets[index]),
+            ),
+      ],
+    );
   }
 
   /// Écart entre l'itinéraire et l'axe d'une rue qu'il emprunte.
@@ -297,12 +327,6 @@ class RouteProgressTracker {
     final maneuverOffset = _stepIndex < _stepOffsets.length
         ? _stepOffsets[_stepIndex]
         : along;
-    final remainingMeters = math.max(0.0, route.distanceMeters - along);
-    // Prorata distance : simple et honnête tant qu'OSRM n'est pas requestionné.
-    final remainingSeconds = route.distanceMeters <= 0
-        ? 0.0
-        : route.durationSeconds * remainingMeters / route.distanceMeters;
-
     final located = _locate(route.points, along);
 
     return RouteProgressSnapshot(
@@ -312,12 +336,26 @@ class RouteProgressTracker {
       awayDegrees: away,
       stepIndex: _stepIndex,
       distanceToNextManeuverMeters: math.max(0.0, maneuverOffset - along),
-      remainingRouteMeters: remainingMeters,
-      remainingDurationSeconds: remainingSeconds,
+      remainingRouteMeters: math.max(0.0, route.distanceMeters - along),
+      remainingDurationSeconds: _secondsLeft(along),
       snappedPosition: located?.position,
       routeBearingDegrees: located?.bearingDegrees,
       segmentIndex: located?.segmentIndex ?? 0,
     );
+  }
+
+  /// Durée restante à l'abscisse [along].
+  double _secondsLeft(double along) {
+    for (var index = 1; index < _timetable.length; index++) {
+      final from = _timetable[index - 1];
+      final to = _timetable[index];
+      if (along > to.along) continue;
+      final length = to.along - from.along;
+      if (length <= 0) return to.left;
+      final done = ((along - from.along) / length).clamp(0.0, 1.0);
+      return from.left + (to.left - from.left) * done;
+    }
+    return 0;
   }
 
   /// En arrière d'aussi peu, c'est le bruit du GPS : on ne bouge pas. De plus,
@@ -487,6 +525,26 @@ class RouteProgressTracker {
       expected = offset + step.distanceMeters;
     }
     _stepOffsets = offsets;
+    _timetable = _timetableOf(route, offsets, cumulative.lastOrNull ?? 0);
+  }
+
+  static List<({double along, double left})> _timetableOf(
+    DrivingRoute route,
+    List<double> offsets,
+    double length,
+  ) {
+    final total = route.durationSeconds;
+    final timetable = [(along: length, left: 0.0)];
+    var left = 0.0;
+    for (var index = route.steps.length - 1; index >= 0; index--) {
+      // La dernière est l'arrivée elle-même : plus rien à rouler.
+      if (offsets[index] >= length) continue;
+      left = math.min(total, left + route.steps[index].durationSeconds);
+      timetable.add((along: offsets[index], left: left));
+    }
+    // Ce que les étapes ne disent pas se passe avant la première.
+    timetable.add((along: 0, left: total));
+    return timetable.reversed.toList();
   }
 
   /// Passages de l'itinéraire près de [position], après l'abscisse [from], du

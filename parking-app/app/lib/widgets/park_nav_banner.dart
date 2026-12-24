@@ -304,7 +304,9 @@ class ParkNavBanner extends StatelessWidget {
                   children: [
                     if (next != null && !rerouting) _ThenTab(step: next),
                     if (hasNewRoute && !rerouting) const _NewRouteTab(),
-                    if (showsZone)
+                    // Un seul des deux : une seconde ligne ferait descendre les
+                    // boutons sous le doigt.
+                    if (showsZone && (!hasNewRoute || rerouting))
                       _ZoneTab(label: zoneLabel!, isExploring: isExploring),
                   ],
                 ),

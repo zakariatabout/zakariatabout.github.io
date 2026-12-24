@@ -94,6 +94,14 @@ class AppConfig {
     defaultValue: 'https://valhalla1.openstreetmap.de/route',
   );
 
+  /// Autres chemins possibles vers le même but, demandés quand on ouvre la vue
+  /// d'ensemble d'un trajet (même serveur). Vide : l'itinéraire suivi reste le
+  /// seul montré.
+  static const String routeOptionsUrl = String.fromEnvironment(
+    'ROUTE_OPTIONS_URL',
+    defaultValue: 'https://valhalla1.openstreetmap.de/route',
+  );
+
   /// Template OSM « standard » (criard, très détaillé). Conservé comme
   /// référence : quand il est actif, l'app applique un filtre de couleur
   /// pour l'adoucir ; les fonds pré-stylés (CARTO, Stadia) n'en ont pas

@@ -83,6 +83,14 @@ chemin à pied, plus bas). Ce qui change [V] :
   écartez du chemin, au plus une fois toutes les 12 s. La boussole, elle, ne
   quitte pas le téléphone. Sans réponse, la flèche montre la voiture à vol
   d'oiseau.
+- **Autres itinéraires** (`RouteOptionsService`,
+  `lib/services/route_options_service.dart`) : même serveur Valhalla. En
+  touchant « Voir tout l'itinéraire » pendant un guidage, et seulement alors :
+  votre position du moment, le sens de marche et l'endroit où vous allez, à
+  5 décimales, en partent une fois, deux si tous les chemins sont à péage. Le
+  serveur OSRM calcule ensuite chaque chemin retenu (deux demandes en général,
+  espacées de 1,1 s). On ne redemande qu'un kilomètre plus loin, s'il n'en
+  reste aucun. Sans réponse, l'écran ne montre que l'itinéraire suivi.
 - **Autorisations** : iOS, modes d'arrière-plan `location` et `audio`
   (`ios/Runner/Info.plist`) ; Android, `FOREGROUND_SERVICE`,
   `FOREGROUND_SERVICE_LOCATION` et `WAKE_LOCK`.
@@ -261,6 +269,7 @@ seulement leur lecture sur une réponse réelle enregistrée.
 | 4 | OSRM — `router.project-osrm.org` | point de départ, points de passage, destination, sens de marche en roulant ; pour les temps de conduite, destination et rues seulement | au choix d'une destination (temps entre rues), aperçu, départ du guidage, recalcul | 5 décimales, environ 1 m ; sens de marche au degré |
 | 4 bis | Valhalla — `valhalla1.openstreetmap.de` | tracé de l'itinéraire suivi | au départ du guidage et à chaque nouvel itinéraire, puis tous les 150 km | 5 décimales, environ 1 m |
 | 4 ter | Valhalla — même hôte | votre position et la voiture garée, ou la destination | au toucher de « Retrouver ma voiture » ou de « Destination à … » (fiche de la voiture garée), puis si l'on s'écarte du chemin, au plus toutes les 12 s | 5 décimales, environ 1 m |
+| 4 quater | Valhalla — même hôte | votre position, le sens de marche et l'endroit où vous allez | au toucher de « Voir tout l'itinéraire » pendant un guidage, à plus d'un kilomètre du but | 5 décimales, environ 1 m ; sens de marche au degré |
 | 5 | OpenFreeMap — `tiles.openfreemap.org` | numéros des tuiles affichées | ville en 3D (partout) et fond de carte (iOS, Android) | tuile d'environ 1,6 km au plus fin |
 | 6 | OpenStreetMap — `tile.openstreetmap.org` | numéros des tuiles affichées | carte de repli (web, démarrage, panne) | tuile d'environ 50 m au plus fin |
 | 7 | Supabase — `xkhsvwqzuzmrvdrghshv.supabase.co` (lecture) | rectangle autour de la destination | au choix d'une destination **à Paris**, puis toutes les 20 s tant que le service répond | rectangle calé sur une grille de 0,001° ; voir § 2.8 |

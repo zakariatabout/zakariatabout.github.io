@@ -12,9 +12,11 @@ import '../models/availability_estimate.dart';
 import '../models/city_insights.dart';
 import '../models/course.dart';
 import '../models/driving_times.dart';
+import '../models/route_via.dart';
 import '../models/street_segment.dart';
 import '../navigation/deviation_detector.dart';
 import '../navigation/road_rules.dart';
+import '../navigation/route_options.dart';
 import '../services/community_adjuster.dart';
 import '../services/community_service.dart';
 import '../services/curb_spot_rules.dart';
@@ -24,6 +26,8 @@ import '../services/paris_time.dart';
 import '../services/parking_eligibility_service.dart';
 import '../services/place_context.dart';
 import '../services/probability_engine.dart';
+import '../services/route_options_finder.dart';
+import '../services/route_options_service.dart';
 import '../services/route_progress_tracker.dart';
 import '../services/routing_service.dart';
 import '../services/tour_router.dart';
@@ -66,6 +70,23 @@ typedef RouteFetcher =
 /// son départ.
 typedef RoadRulesFetcher =
     Future<RoadRules?> Function(DrivingRoute route, {double from});
+
+/// Chemins possibles pour une voiture, sans le détail des manœuvres.
+typedef PathsFetcher =
+    Future<List<RoadPath>> Function(
+      LatLng from,
+      LatLng to, {
+      double? headingDegrees,
+      bool avoidsTolls,
+    });
+
+/// Itinéraire qui passe d'abord par des endroits choisis.
+typedef RouteThroughFetcher =
+    Future<DrivingRoute?> Function(
+      List<LatLng> waypoints, {
+      Course? course,
+      List<RouteVia> through,
+    });
 typedef DrivingTimesFetcher =
     Future<DrivingTimes?> Function(List<LatLng> points);
 typedef EventReporter = Future<bool> Function(String type, LatLng position);
@@ -92,6 +113,7 @@ class ParkingMapState {
     this.isTourPending = false,
     this.route,
     this.roadRules,
+    this.choices,
     this.routeFirstStop = 0,
     this.place,
     this.curbSpots = const [],
@@ -143,6 +165,9 @@ class ParkingMapState {
 
   /// Vitesse permise et tunnels le long de [route], une fois lus.
   final RoadRules? roadRules;
+
+  /// Autres itinéraires que [route] ; `null` tant qu'on n'en a pas cherché.
+  final RouteChoices? choices;
 
   /// Rang, dans [loop], de la première rue que [route] dessert : un recalcul
   /// en cours de tour ne repasse pas par les rues déjà faites.
@@ -306,6 +331,7 @@ class ParkingMapState {
     bool? isTourPending,
     Object? route = _unset,
     RoadRules? roadRules,
+    RouteChoices? choices,
     int? routeFirstStop,
     List<ParkingSpot>? curbSpots,
     StreetRulesCoverage? coverage,
@@ -326,6 +352,7 @@ class ParkingMapState {
     Object? insights = _unset,
     DataLayerStatus? insightsStatus,
   }) {
+    final keepsRoute = route == _unset || identical(route, this.route);
     return ParkingMapState(
       phase: phase ?? this.phase,
       query: query ?? this.query,
@@ -353,12 +380,9 @@ class ParkingMapState {
       eligibility: eligibility ?? this.eligibility,
       loop: loop == _unset ? this.loop : loop as SearchLoop?,
       route: route == _unset ? this.route : route as DrivingRoute?,
-      // Celles d'un autre itinéraire ne tomberaient plus au bon endroit.
-      roadRules:
-          roadRules ??
-          (route == _unset || identical(route, this.route)
-              ? this.roadRules
-              : null),
+      // Ceux d'un autre itinéraire ne tomberaient plus au bon endroit.
+      roadRules: roadRules ?? (keepsRoute ? this.roadRules : null),
+      choices: choices ?? (keepsRoute ? this.choices : null),
       routeFirstStop: routeFirstStop ?? this.routeFirstStop,
       place: place,
       curbSpots: curbSpots ?? this.curbSpots,
@@ -421,6 +445,8 @@ class ParkingMapController extends ChangeNotifier {
     required RouteFetcher fetchRoute,
     DrivingTimesFetcher? fetchDrivingTimes,
     RoadRulesFetcher? fetchRoadRules,
+    PathsFetcher? fetchPaths,
+    RouteThroughFetcher? fetchRouteThrough,
     required EventReporter reportEvent,
     InsightsFetcher? fetchInsights,
     ProbabilityEngine engine = const ProbabilityEngine(),
@@ -445,6 +471,8 @@ class ParkingMapController extends ChangeNotifier {
        _fetchRoute = fetchRoute,
        _fetchDrivingTimes = fetchDrivingTimes,
        _fetchRoadRules = fetchRoadRules,
+       _fetchPaths = fetchPaths,
+       _fetchRouteThrough = fetchRouteThrough,
        _reportEvent = reportEvent,
        _fetchInsights = fetchInsights,
        _engine = engine,
@@ -462,6 +490,8 @@ class ParkingMapController extends ChangeNotifier {
   final RouteFetcher _fetchRoute;
   final DrivingTimesFetcher? _fetchDrivingTimes;
   final RoadRulesFetcher? _fetchRoadRules;
+  final PathsFetcher? _fetchPaths;
+  final RouteThroughFetcher? _fetchRouteThrough;
   final EventReporter _reportEvent;
   final InsightsFetcher? _fetchInsights;
   final ProbabilityEngine _engine;
@@ -1374,8 +1404,9 @@ class ParkingMapController extends ChangeNotifier {
   /// sûr, il est là.
   _Detour? _detour;
 
-  /// Dernière mesure, et à quel point l'itinéraire suivi s'en écarte.
-  ({LatLng position, Course? course, double gap})? _lastFix;
+  /// Dernière mesure, où elle tombe sur l'itinéraire suivi, et à quel point il
+  /// s'en écarte.
+  ({LatLng position, Course? course, double along, double gap})? _lastFix;
 
   void _startWatching() {
     _lastRouteAt = _clock();
@@ -1385,9 +1416,12 @@ class ParkingMapController extends ChangeNotifier {
 
   void _startOver() {
     _detour = null;
+    _lastFix = null;
     _samplesOnRoute = 0;
     _deviation = Deviation.none;
     _deviations.reset();
+    unawaited(_choicesSearch?.cancel());
+    _choicesSearch = null;
   }
 
   void _watchRoute(LatLng position, {double? accuracyMeters, Course? course}) {
@@ -1401,8 +1435,10 @@ class ParkingMapController extends ChangeNotifier {
     _lastFix = (
       position: position,
       course: course,
+      along: progress.alongRouteMeters,
       gap: progress.distanceToRouteMeters + progress.againstRouteMeters,
     );
+    _dropPassedChoices();
     if (_state.routing || _lastRouteAt == null) return;
     unawaited(_readRoadAhead(progress.alongRouteMeters));
     _deviation = _deviations.read(
@@ -1508,6 +1544,121 @@ class ParkingMapController extends ChangeNotifier {
       _state.copyWith(
         route: detour.route,
         routeFirstStop: detour.firstStop,
+        routing: false,
+        notice: null,
+      ),
+    );
+    unawaited(_readRoadAhead());
+  }
+
+  // ── Autres itinéraires ──────────────────────────────────────────────────
+
+  StreamSubscription<RouteOption>? _choicesSearch;
+
+  /// Plus près du but, il n'y a pas deux façons d'y aller.
+  static const _leastReach = 1000.0;
+
+  /// Abscisse où l'on a cherché : plus loin, il peut y en avoir d'autres.
+  double _choicesAskedAt = 0;
+
+  /// Cherche d'autres itinéraires vers le même but, montrés dès qu'ils sont
+  /// trouvés. Ne redemande pas ceux qu'on a déjà.
+  void searchChoices() {
+    final fetchPaths = _fetchPaths;
+    final fetchThrough = _fetchRouteThrough;
+    final route = _state.route;
+    if (fetchPaths == null ||
+        fetchThrough == null ||
+        route == null ||
+        _state.phase != ParkingMapPhase.guiding ||
+        _state.routing ||
+        isLeavingRoute) {
+      return;
+    }
+    final fix = _lastFix;
+    final along = fix?.along ?? 0;
+    if (_state.choices case final known?
+        when !known.isComplete ||
+            known.options.isNotEmpty ||
+            along - _choicesAskedAt < _leastReach) {
+      return;
+    }
+    final position = fix?.position ?? route.points.first;
+    final course = fix?.course;
+    final loop = _state.directTarget == null ? _state.loop : null;
+    final destination = _state.directTarget ?? _state.destination;
+    if (destination == null) return;
+    final firstStop = loop == null ? 0 : _nextStop(loop, position);
+    final streets = [
+      if (loop != null)
+        for (final stop in loop.orderedSegments.skip(firstStop)) stop.segment,
+    ];
+    final towards = streets.firstOrNull?.midpoint ?? destination;
+    _choicesAskedAt = along;
+    if (const Distance()(position, towards) < _leastReach) {
+      _emit(_state.copyWith(choices: const RouteChoices(isComplete: true)));
+      return;
+    }
+    _emit(_state.copyWith(choices: RouteChoices(firstStop: firstStop)));
+    bool isWanted() =>
+        !_disposed && _state.choices != null && identical(_state.route, route);
+    void update(RouteChoices Function(RouteChoices choices) change) {
+      if (isWanted()) _emit(_state.copyWith(choices: change(_state.choices!)));
+    }
+
+    _choicesSearch =
+        findRouteOptions(
+          current: (_followed..follow(route)).remainderFrom(along) ?? route,
+          startsAt: along,
+          towards: towards,
+          fetchPaths: ({avoidsTolls = false}) async => !isWanted()
+              ? const []
+              : fetchPaths(
+                  position,
+                  towards,
+                  headingDegrees: course?.headingDegrees,
+                  avoidsTolls: avoidsTolls,
+                ),
+          fetchRoute: (through) async => !isWanted()
+              ? null
+              : routeThroughTour(
+                  (waypoints) =>
+                      fetchThrough(waypoints, course: course, through: through),
+                  origin: position,
+                  streets: streets,
+                  destination: destination,
+                ),
+        ).listen(
+          (option) => update((choices) => choices.plus(option)),
+          // Un service qui se tait n'empêche pas de rouler.
+          onError: (Object _) {},
+          onDone: () => update((choices) => choices.complete),
+        );
+  }
+
+  /// Un itinéraire dont on a passé l'embranchement ne se prend plus.
+  void _dropPassedChoices() {
+    final choices = _state.choices;
+    final fix = _lastFix;
+    if (choices == null || fix == null) return;
+    // Le temps de le voir, de le toucher et de mettre son clignotant.
+    final notice = 7 * (fix.course?.speedMetersPerSecond ?? 0);
+    final left = choices.beyond(fix.along + notice);
+    if (!identical(left, choices)) _emit(_state.copyWith(choices: left));
+  }
+
+  /// Passe sur [option], de là où l'on en est.
+  void choose(RouteOption option) {
+    final choices = _state.choices;
+    if (choices == null || !choices.options.contains(option)) return;
+    final done = math.max(0.0, (_lastFix?.along ?? 0) - option.startsAt);
+    final tracker = RouteProgressTracker()..follow(option.route);
+    _routeGeneration++;
+    _startWatching();
+    _emit(
+      _state.copyWith(
+        route: tracker.remainderFrom(done),
+        routeFirstStop: choices.firstStop,
         routing: false,
         notice: null,
       ),
@@ -1847,6 +1998,7 @@ class ParkingMapController extends ChangeNotifier {
     _communityTimer?.cancel();
     _insightsRetryTimer?.cancel();
     _liveTimer?.cancel();
+    unawaited(_choicesSearch?.cancel());
     super.dispose();
   }
 }

@@ -15,10 +15,41 @@ import '../design_system/design_system.dart';
 import '../models/city_insights.dart';
 import '../models/parking_spot.dart';
 import '../models/street_segment.dart';
+import '../navigation/route_options.dart';
 import '../services/curb_spot_rules.dart';
 import '../services/garage_summary.dart';
 import '../widgets/park_curb_spots.dart';
 import '../widgets/park_place_rows.dart';
+import '../widgets/park_route_tag.dart';
+
+// ── Itinéraires ────────────────────────────────────────────────────────────
+
+/// Autres itinéraires de [choices], sous celui qu'on suit.
+List<Polyline<RouteOption>> routeOptionLines(RouteChoices choices) => [
+  for (final option in choices.options)
+    Polyline(
+      points: option.route.points,
+      hitValue: option,
+      strokeWidth: 7,
+      color: ParkRadarNav.otherRoute,
+      borderStrokeWidth: 2,
+      borderColor: ParkRadarNav.otherRouteCasing,
+    ),
+];
+
+/// Leur étiquette, là où chacun passe seul.
+List<Marker> routeOptionTags(
+  RouteChoices choices, {
+  required void Function(RouteOption option) onTap,
+}) => [
+  for (final option in choices.options)
+    Marker(
+      point: option.landmark,
+      width: ParkRouteTag.size.width,
+      height: ParkRouteTag.size.height,
+      child: ParkRouteTag(option: option, onTap: () => onTap(option)),
+    ),
+];
 
 // ── Rues ───────────────────────────────────────────────────────────────────
 

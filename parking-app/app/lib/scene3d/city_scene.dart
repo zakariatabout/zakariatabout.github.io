@@ -163,16 +163,19 @@ class _CitySceneState extends State<CityScene>
     if (_paletteAge < _paletteSeconds) _paletteAge += step;
     _repaint.value++;
     _shareCamera(seconds, isLast: !isGliding && _grabbedCamera == null);
-    // Rien ne bouge plus : la dernière image reste, sans rien consommer. Le
+    // Rien ne bouge plus : la dernière image reste, sans rien consommer. Cachée,
+    // la scène n'avance plus ce qui s'y dessine : elle ne l'attend pas. Le
     // premier battement après un réveil ne dure rien : il ne prouve rien.
+    final isDrawnAtRest =
+        _seconds >= _pinsSettleAt &&
+        _seconds >= _namesSettleAt &&
+        !_renderer.isAnimating;
     final isAtRest =
         seconds > 0 &&
         !isMoving &&
         !isGliding &&
-        _seconds >= _pinsSettleAt &&
-        (_controller.opacity == 0 || _seconds >= _namesSettleAt) &&
-        _paletteAge >= _paletteSeconds &&
-        !_renderer.isAnimating;
+        (_controller.opacity == 0 || isDrawnAtRest) &&
+        _paletteAge >= _paletteSeconds;
     if (isAtRest) _ticker.stop();
     _announcedAge += seconds;
     _mustAnnouncePins = isAtRest || _announcedAge >= 0.5;

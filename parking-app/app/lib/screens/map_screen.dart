@@ -27,6 +27,7 @@ import '../navigation/dead_reckoning.dart';
 import '../navigation/maneuver.dart';
 import '../navigation/nav_pose_animator.dart';
 import '../navigation/parking_detector.dart';
+import '../navigation/route_options.dart';
 import '../navigation/route_simulator.dart';
 import '../navigation/speed_reader.dart';
 import '../navigation/speed_unit.dart';
@@ -64,6 +65,7 @@ import '../services/probability_engine.dart';
 import '../services/readable_name.dart';
 import '../services/relative_hour.dart';
 import '../services/road_rules_service.dart';
+import '../services/route_options_service.dart';
 import '../services/route_progress_tracker.dart';
 import '../services/routing_service.dart';
 import '../services/saved_places_store.dart';
@@ -90,6 +92,7 @@ import '../widgets/park_nav_banner.dart';
 import '../widgets/park_nav_bottom_bar.dart';
 import '../widgets/park_onboarding_sheet.dart';
 import '../widgets/park_parked_card.dart';
+import '../widgets/park_route_tag.dart';
 import '../widgets/park_search_list.dart';
 import '../widgets/park_settings_sheet.dart';
 import '../widgets/nav_countdown.dart';
@@ -275,6 +278,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   OsmAreaService? _ownedOsmArea;
   RoutingService? _ownedRouting;
   RoadRulesService? _ownedRoadRules;
+  RouteOptionsService? _ownedRouteOptions;
   WalkingRouteService? _ownedWalking;
   CommunityService? _ownedCommunity;
   ParisParkingService? _ownedParisParking;
@@ -346,6 +350,15 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
 
   /// Vue d'ensemble de l'itinéraire (la caméra ne suit plus le véhicule).
   bool _overview = false;
+
+  /// Les autres itinéraires se voient, de la vue d'ensemble au retour sur la
+  /// voiture : on peut déplacer la carte entre-temps.
+  bool _showsChoices = false;
+
+  /// Depuis quand on ne touche plus à la carte qu'on a déplacée en route : un
+  /// peu, puis assez pour qu'elle revienne sur la voiture.
+  _MapCalm _mapCalm = _MapCalm.touched;
+  Timer? _mapCalmTimer;
 
   /// Où l'on en est dans les rues du tour.
   TourProgress _tour = TourProgress.none();
@@ -488,6 +501,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       final roadRules = _ownedRoadRules = AppConfig.roadRulesUrl.isEmpty
           ? null
           : RoadRulesService();
+      final routeOptions = _ownedRouteOptions =
+          AppConfig.routeOptionsUrl.isEmpty ? null : RouteOptionsService();
       if (AppConfig.walkingRouteUrl.isNotEmpty) {
         _ownedWalking = WalkingRouteService();
       }
@@ -520,6 +535,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         fetchRoute: routing.route,
         fetchDrivingTimes: routing.drivingTimes,
         fetchRoadRules: roadRules?.along,
+        fetchPaths: routeOptions?.between,
+        fetchRouteThrough: routing.route,
         fetchInsights: (center) => PlaceContext.of(center).isParis
             ? parisData.fetchInsights(center)
             : worldData.fetchInsights(center),
@@ -594,6 +611,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     _rerouteTimer?.cancel();
     _newRouteTimer?.cancel();
     _hiddenTripTimer?.cancel();
+    _mapCalmTimer?.cancel();
     _cityTimer?.cancel();
     _celebrationTimer?.cancel();
     _scene?.cover.removeListener(_onSceneCover);
@@ -618,6 +636,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       _ownedOsmArea?.close();
       _ownedRouting?.close();
       _ownedRoadRules?.close();
+      _ownedRouteOptions?.close();
       _ownedWalking?.close();
       _ownedCommunity?.close();
       _ownedParisParking?.close();
@@ -721,6 +740,13 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       });
     }
 
+    if (_overview &&
+        (next.choices?.options.length ?? 0) >
+            (previous.choices?.options.length ?? 0)) {
+      _fitOverview();
+    }
+    // Recalcul sous la vue d'ensemble : d'autres itinéraires partent d'ici.
+    if (_showsChoices && next.choices == null) _controller.searchChoices();
     if (!identical(previous.route, next.route)) {
       _relief?.setRoute(
         _layerMode(next) == _MapLayerMode.route ? next.route : null,
@@ -830,7 +856,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     _endWalk();
     _restCompass();
     _cameraFollowing = true;
-    _overview = false;
+    _overview = _showsChoices = false;
     _gps = from == null || from.isUsable(DateTime.now())
         ? GpsSignal.good
         : GpsSignal.rough;
@@ -850,6 +876,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     _rerouteTimer?.cancel();
     _newRouteTimer?.cancel();
     _hiddenTripTimer?.cancel();
+    _mapCalmTimer?.cancel();
     if (_controller.state.parkedPosition == null) unawaited(_forgetNotedCar());
     _isCarNoted = false;
     _forgetTrip();
@@ -868,7 +895,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     }
     _beforeDemo = null;
     _simulating = false;
-    _overview = false;
+    _overview = _showsChoices = false;
     _arrived = false;
     _rerouting = false;
     _tour = TourProgress.none();
@@ -1134,6 +1161,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         ),
         bands: layers.bands,
         path: layers.path,
+        otherRoutes: layers.otherRoutes,
         curbs: layers.curbs,
         spaces: layers.spaces,
         destination: state.directTarget ?? state.destination,
@@ -1814,6 +1842,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   void _handleMapGesture(MapCamera camera) {
     final state = _controller.state;
     if (state.phase == ParkingMapPhase.guiding) {
+      _awaitMapCalm();
       if (_cameraFollowing || _overview) {
         setState(() {
           _cameraFollowing = false;
@@ -2519,6 +2548,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         _syncRerouting();
         _updateVehiclePose(measured);
         _prepareReckoning(measured);
+        _returnToVehicle();
       }, onError: (Object _) => _handleGpsLoss(generation));
       if (!mounted ||
           generation != _trackingGeneration ||
@@ -2730,13 +2760,14 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     _mapController.moveAndRotate(camera.center, pose.zoom, camera.rotation);
   }
 
+  static double _metersPerPixel(LatLng place, double zoom) =>
+      156543.03392 * math.cos(place.latitudeInRad) / math.pow(2, zoom);
+
   /// Caméra de conduite pour [pose] : carte orientée selon le cap, véhicule
   /// placé au tiers bas de l'écran pour voir loin devant.
   ({LatLng center, double rotation}) _navCameraFor(NavPose pose) {
-    final latitude = pose.position.latitude * math.pi / 180;
-    final metersPerPixel =
-        156543.03392 * math.cos(latitude) / math.pow(2, pose.zoom);
-    final aheadMeters = _viewportHeight * 0.17 * metersPerPixel;
+    final aheadMeters =
+        _viewportHeight * 0.17 * _metersPerPixel(pose.position, pose.zoom);
     return (
       center: _distance.offset(pose.position, aheadMeters, pose.bearingDegrees),
       rotation: -pose.bearingDegrees,
@@ -2747,9 +2778,14 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   /// une vue d'ensemble.
   void _recenterOnVehicle() {
     Haptics.selection();
+    _followVehicle();
+  }
+
+  void _followVehicle() {
+    _mapCalmTimer?.cancel();
     setState(() {
       _cameraFollowing = true;
-      _overview = false;
+      _overview = _showsChoices = false;
     });
     _relief?.follow();
     final pose = _vehiclePose.value;
@@ -2763,22 +2799,77 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     );
   }
 
-  /// Vue d'ensemble : tout l'itinéraire restant, nord en haut.
+  void _awaitMapCalm() {
+    _mapCalm = _MapCalm.touched;
+    _mapCalmTimer?.cancel();
+    _mapCalmTimer = Timer(const Duration(seconds: 6), () {
+      _mapCalm = _MapCalm.resting;
+      _mapCalmTimer = Timer(
+        const Duration(seconds: 9),
+        () => _mapCalm = _MapCalm.forgotten,
+      );
+    });
+  }
+
+  /// En roulant, la carte revient d'elle-même sur la voiture, plus tôt si un
+  /// virage approche : on n'a pas à lâcher le volant pour retrouver son chemin.
+  void _returnToVehicle() {
+    if (_cameraFollowing || (_shownSpeed ?? 0) < 3) return;
+    final next = _guidanceSnapshot?.distanceToNextManeuverMeters;
+    final isPressing = next != null && next < 200;
+    if (_mapCalm == _MapCalm.forgotten ||
+        isPressing && _mapCalm == _MapCalm.resting) {
+      _followVehicle();
+    }
+  }
+
+  /// Vue d'ensemble : tout l'itinéraire restant, nord en haut, et les autres
+  /// façons d'y aller.
   void _showRouteOverview() {
-    final route = _controller.state.route;
-    if (route == null) return;
+    if (_controller.state.route == null) return;
     Haptics.selection();
+    _awaitMapCalm();
     setState(() {
       _overview = true;
+      // La démonstration ne roule que sur le sien.
+      _showsChoices = !_simulating && !_arrived;
       _cameraFollowing = false;
     });
     _resumeMap();
+    if (_showsChoices) _controller.searchChoices();
+    _fitOverview();
+  }
+
+  void _fitOverview() {
+    final state = _controller.state;
+    final route = state.route;
+    if (route == null) return;
     final snapshot = _guidanceSnapshot;
-    _fitCameraTo(
-      snapshot == null
+    _fitCameraTo([
+      ...snapshot == null
           ? route.points
           : _routeProgressTracker.remainingPoints(route, snapshot),
+      if (_showsChoices)
+        for (final option in state.choices?.options ?? const <RouteOption>[])
+          ...option.route.points,
+    ]);
+  }
+
+  /// Prend un autre itinéraire, et revient sur la voiture.
+  void _chooseRoute(RouteOption option) {
+    Haptics.medium();
+    _controller.choose(option);
+    _followVehicle();
+  }
+
+  /// Toucher un trait gris revient à toucher son étiquette.
+  void _chooseRouteAt(LatLng point, double metersPerPixel) {
+    final option = touchedAt<RouteOption>(
+      _memoLayers?.otherRoutes ?? const [],
+      point,
+      reach: math.max(5, 22 * metersPerPixel),
     );
+    if (option != null) _chooseRoute(option);
   }
 
   /// Une coupure GPS (tunnel, parking couvert) n'arrête plus le guidage :
@@ -4003,23 +4094,18 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     );
   }
 
-  /// Vrai si ce que l'on voit en haut de l'écran est sombre. En conduite, la
-  /// carte à plat l'est toujours ; la ville suit l'heure qu'il est.
+  /// Vrai si la carte est sombre. En conduite, elle suit l'heure qu'il est, en
+  /// ville comme à plat : passer à la vue d'ensemble n'éteint pas la lumière.
   bool _isMapDark(ParkingMapState state) {
     if (state.phase != ParkingMapPhase.guiding) {
       return Theme.of(context).brightness == Brightness.dark;
     }
-    return _relief == null || !_cover.isShown || !_cover.isBright;
+    return _relief == null || !_cover.isBright;
   }
 
   Widget _buildMap(ParkingMapState state, _MapLayerMode mode, bool sidePanel) {
-    // Le thème conduite force ParkRadarTheme.dark AUTOUR du scaffold, mais ce
-    // wrapper est SOUS le contexte du State : Theme.of(context) ne le voit
-    // pas. On inclut donc la phase guiding pour ne jamais rendre un HUD
-    // sombre sur une carte claire — et on prend la palette de couches
-    // correspondante.
     final guiding = state.phase == ParkingMapPhase.guiding;
-    final isDark = guiding || Theme.of(context).brightness == Brightness.dark;
+    final isDark = _isMapDark(state);
     final colors = isDark ? ParkRadarColors.dark : ParkRadarColors.light;
     // Un template sombre dédié (env MAP_TILE_URL_TEMPLATE_DARK) est déjà
     // sombre : ne surtout pas l'inverser (la config retombe sur le template
@@ -4082,12 +4168,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                   : const Color(0xFFFAFAF8)));
     final opening = _opening;
     if (opening == null) return ColoredBox(color: backdrop);
-    // De jour, la ville est claire même en conduite : ses liserés aussi.
-    final layers = _layersFor(
-      state,
-      mode,
-      _isMapDark(state) ? ParkRadarColors.dark : ParkRadarColors.light,
-    );
+    final layers = _layersFor(state, mode, colors);
     final scene = _relief;
     // Entièrement recouverte, la carte à plat n'a rien à dessiner ni à
     // télécharger : elle ne sert plus qu'à calculer les cadrages.
@@ -4123,7 +4204,11 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                     ? ScenePalette.night
                     : ScenePalette.day,
                 onCamera: _onSceneCamera,
-                onTap: guiding ? null : _onSceneTap,
+                onTap: !guiding
+                    ? _onSceneTap
+                    : _showsChoices
+                    ? _chooseRouteAt
+                    : null,
                 onLongPress: guiding || _walk != null
                     ? null
                     : (point) {
@@ -4166,7 +4251,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   /// Toucher la ville ouvre la règle du trottoir le plus proche.
   void _onSceneTap(LatLng point, double metersPerPixel) {
     _leaveSearch();
-    final spot = curbAt(
+    final spot = touchedAt<ParkingSpot>(
       _memoLayers?.curbs ?? const [],
       point,
       reach: math.max(5, 18 * metersPerPixel),
@@ -4197,7 +4282,15 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         maxZoom: 20,
         backgroundColor: backdrop,
         onMapReady: _onMapReady,
-        onTap: (_, _) => _leaveSearch(),
+        onTap: (_, point) {
+          if (!guiding) return _leaveSearch();
+          if (_showsChoices) {
+            _chooseRouteAt(
+              point,
+              _metersPerPixel(point, _mapController.camera.zoom),
+            );
+          }
+        },
         // Un appui long choisit ce point comme destination.
         onLongPress: guiding || _walk != null
             ? null
@@ -4242,6 +4335,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                   ),
                 ),
               if (layers.spaces.isNotEmpty) CircleLayer(circles: layers.spaces),
+              if (layers.otherRoutes.isNotEmpty)
+                PolylineLayer(polylines: layers.otherRoutes),
               if (mode == _MapLayerMode.route)
                 if (state.route != null)
                   TweenAnimationBuilder<double>(
@@ -4378,6 +4473,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final now = DateTime.now();
     final at = _arrivalOf(state);
     final view = _viewFor(state);
+    final choices = _showsChoices ? state.choices : null;
     final key = (
       view,
       mode,
@@ -4388,12 +4484,21 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       state.parkedPosition,
       state.directTarget,
       _walk?.ahead,
+      choices,
       // Le statut d'une place change à heure fixe (7 h, 9 h, 20 h) : un
       // recalcul par quart d'heure suffit.
       at.millisecondsSinceEpoch ~/ (15 * 60 * 1000),
     );
     if (_memoLayersKey != key) {
-      _memoLayers = _buildLayers(state, view, mode, colors, now: now, at: at);
+      _memoLayers = _buildLayers(
+        state,
+        view,
+        mode,
+        colors,
+        now: now,
+        at: at,
+        choices: choices ?? const RouteChoices(),
+      );
       _memoLayersKey = key;
     }
     return _memoLayers!;
@@ -4406,6 +4511,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     ParkRadarColors colors, {
     required DateTime now,
     required DateTime at,
+    required RouteChoices choices,
   }) {
     // Vers un parking précis, le tour de rues n'a plus rien à dire.
     final showsTour =
@@ -4459,6 +4565,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         ),
         _ => null,
       },
+      otherRoutes: routeOptionLines(choices),
       curbs: curbs.lines,
       accesses: curbs.accesses,
       spaces: state.isParis
@@ -4478,6 +4585,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
             onTap: (spot) => unawaited(_openSpot(spot)),
           ),
         ..._markers(state, view, mode, colors, showsTour: showsTour),
+        ...routeOptionTags(choices, onTap: _chooseRoute),
       ],
     );
   }
@@ -4765,7 +4873,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       );
     }
 
-    if (showsTour) {
+    // De si loin, les numéros se cacheraient l'un l'autre : l'arrivée suffit.
+    if (showsTour && (mode != _MapLayerMode.route || _zoomStep >= 14)) {
       final points = stepPoints(
         [for (final scored in state.loop!.orderedSegments) scored.segment],
         zoom: _zoomStep,
@@ -5014,6 +5123,13 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
+                        if (state.choices case final choices?
+                            when _showsChoices) ...[
+                          Flexible(
+                            child: ParkRouteChoicesNote(choices: choices),
+                          ),
+                          const SizedBox(width: ParkRadarSpacing.sm),
+                        ],
                         _buildSpeedometer(),
                         const SizedBox(width: ParkRadarSpacing.sm),
                         _guidanceFab(),
@@ -5233,7 +5349,15 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
               !_sidePanelLayout &&
               _visibleNotice(state) == null) ...[
             const SizedBox(height: ParkRadarSpacing.xs),
-            Align(alignment: Alignment.centerRight, child: _guidanceFab()),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                if (state.choices case final choices? when _showsChoices)
+                  Flexible(child: ParkRouteChoicesNote(choices: choices)),
+                const SizedBox(width: ParkRadarSpacing.sm),
+                _guidanceFab(),
+              ],
+            ),
           ],
           if (_searchHere != null && state.suggestions.isEmpty) ...[
             const SizedBox(height: ParkRadarSpacing.xs),
@@ -6516,11 +6640,16 @@ typedef _MapLayers = ({
 
   /// Chemin à pied.
   Polyline? path,
+
+  /// Itinéraires qu'on pourrait prendre à la place.
+  List<Polyline<RouteOption>> otherRoutes,
   List<Polyline<ParkingSpot>> curbs,
   Set<CurbSpotAccess> accesses,
   List<CircleMarker> spaces,
   List<Marker> markers,
 });
+
+enum _MapCalm { touched, resting, forgotten }
 
 /// S'efface en fondu, et ne répond plus tant qu'il est caché.
 class _FadeAway extends StatelessWidget {

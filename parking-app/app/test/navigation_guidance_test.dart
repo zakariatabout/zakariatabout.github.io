@@ -348,6 +348,41 @@ void main() {
       );
     });
 
+    testWidgets('un nouvel itinéraire s’annonce sans agrandir le bandeau', (
+      tester,
+    ) async {
+      Future<double> height({
+        bool hasNewRoute = false,
+        bool rerouting = false,
+      }) async {
+        await tester.pumpWidget(
+          host(
+            ParkNavBanner(
+              step: _step('Tournez à droite sur Rue Oberkampf'),
+              nextStep: _step('Tournez à gauche', maneuver: 'turn:left'),
+              distanceLabel: '350 m',
+              zoneLabel: 'Étape 2/6 · Avenue de La Bourdonnais',
+              hasNewRoute: hasNewRoute,
+              rerouting: rerouting,
+            ),
+          ),
+        );
+        await tester.pump(const Duration(seconds: 1));
+        return tester.getSize(find.byType(ParkNavBanner)).height;
+      }
+
+      final zone = find.textContaining('Étape 2/6');
+      final before = await height();
+      expect(zone, findsOneWidget);
+      // Les boutons sont dessous : ils ne bougent pas sous le doigt.
+      expect(await height(hasNewRoute: true), closeTo(before, 1));
+      expect(find.text('Nouvel itinéraire'), findsOneWidget);
+      expect(zone, findsNothing);
+      await height(hasNewRoute: true, rerouting: true);
+      expect(find.text('Nouvel itinéraire'), findsNothing);
+      expect(zone, findsOneWidget);
+    });
+
     testWidgets('les voies apparaissent à l’approche du carrefour', (
       tester,
     ) async {

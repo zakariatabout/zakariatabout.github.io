@@ -110,7 +110,7 @@ void main() {
       curb([(-50, 12), (50, 12)], name: 'NORD'),
     ];
     String? touched(double x, double y) =>
-        curbAt(curbs, frame.toLatLng(x, y), reach: 8)?.streetName;
+        touchedAt(curbs, frame.toLatLng(x, y), reach: 8)?.streetName;
 
     expect(touched(10, 2), 'SUD');
     expect(touched(10, 10), 'NORD');

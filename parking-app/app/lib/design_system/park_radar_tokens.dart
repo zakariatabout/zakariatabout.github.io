@@ -530,6 +530,10 @@ abstract final class ParkRadarNav {
   static const Color barMuted = Color(0xFF9CB0CC);
   static const Color barControl = Color(0xFF24314B);
 
+  /// Itinéraire qu'on ne suit pas : présent, sans voler la vedette.
+  static const Color otherRoute = Color(0xFF8DA2C0);
+  static const Color otherRouteCasing = Color(0xFF4A5D7A);
+
   /// Compteur au-dessus de la vitesse permise (blanc dessus 6,5:1).
   static const Color tooFast = Color(0xFFB91C1C);
 

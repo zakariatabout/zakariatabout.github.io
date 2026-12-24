@@ -4,6 +4,7 @@ import 'package:latlong2/latlong.dart';
 import '../config.dart';
 import '../models/course.dart';
 import '../models/driving_times.dart';
+import '../models/route_via.dart';
 import '../navigation/driving_side.dart';
 import '../navigation/maneuver.dart';
 import '../navigation/road_sign.dart';
@@ -74,12 +75,11 @@ class RouteStep {
   );
 
   /// La même étape, commencée à [position], [meters] plus tôt.
-  RouteStep _startingAt(LatLng position, double meters, double seconds) =>
-      _with(
-        location: position,
-        durationSeconds: durationSeconds + seconds,
-        distanceMeters: distanceMeters + meters,
-      );
+  RouteStep startingAt(LatLng position, double meters, double seconds) => _with(
+    location: position,
+    durationSeconds: durationSeconds + seconds,
+    distanceMeters: distanceMeters + meters,
+  );
 
   /// La même étape, prolongée de [next].
   RouteStep _followedBy(RouteStep next) => _with(
@@ -132,7 +132,7 @@ class DrivingRoute {
       distanceMeters: distanceMeters + gap,
       steps: [
         for (final (index, step) in steps.indexed)
-          index == 0 ? step._startingAt(position, gap, seconds) : step,
+          index == 0 ? step.startingAt(position, gap, seconds) : step,
       ],
     );
   }
@@ -166,13 +166,19 @@ class RoutingService {
   /// [course] : cap et allure de la voiture si elle roule déjà. L'itinéraire
   /// la prolonge, au lieu de commencer par un demi-tour, ou par un virage
   /// qu'elle aura dépassé.
-  Future<DrivingRoute?> route(List<LatLng> waypoints, {Course? course}) async {
+  ///
+  /// [through] : endroits par où passer d'abord, chacun dans son sens.
+  Future<DrivingRoute?> route(
+    List<LatLng> waypoints, {
+    Course? course,
+    List<RouteVia> through = const [],
+  }) async {
     try {
-      return await routeOrThrow(waypoints, course: course);
+      return await routeOrThrow(waypoints, course: course, through: through);
     } on NetworkHttpException catch (error) {
       // Aucune rue proche ne va dans ce sens (parking, cour) : peu importe.
       if (course == null || error.statusCode != 400) return null;
-      return route(waypoints);
+      return route(waypoints, through: through);
     } on NetworkException {
       return null;
     }
@@ -185,17 +191,34 @@ class RoutingService {
   Future<DrivingRoute?> routeOrThrow(
     List<LatLng> waypoints, {
     Course? course,
+    List<RouteVia> through = const [],
   }) async {
     if (waypoints.length < 2) return null;
-    final [origin, ...rest] = waypoints;
+    final origin = waypoints.first;
+    final rest = [
+      for (final via in through) via.position,
+      ...waypoints.skip(1),
+    ];
     final start = course?.ahead(origin, _headStart, next: rest.first) ?? origin;
     // Rien de particulier n'est demandé aux points suivants.
-    final others = ';' * rest.length;
+    final others = ';' * (waypoints.length - 1);
+    String towards(double degrees, int tolerance) =>
+        '${degrees.round() % 360},$tolerance';
     final uri = _requestUri(_endpoint, [start, ...rest]).replace(
       queryParameters: {
-        if (course != null) ...{
-          'bearings': '${course.headingDegrees.round() % 360},60$others',
-          'radiuses': '35$others',
+        if (course != null || through.isNotEmpty) ...{
+          'bearings':
+              [
+                course == null ? '' : towards(course.headingDegrees, 60),
+                for (final via in through) towards(via.headingDegrees, 45),
+              ].join(';') +
+              others,
+          'radiuses':
+              [
+                course == null ? '' : '35',
+                for (final _ in through) '35',
+              ].join(';') +
+              others,
         },
         'overview': 'full',
         'geometries': 'geojson',
@@ -204,7 +227,7 @@ class RoutingService {
         'continue_straight': 'true',
         // Sans quoi chaque rue du tour serait une arrivée, annoncée comme
         // telle.
-        'waypoints': '0;${waypoints.length - 1}',
+        'waypoints': '0;${rest.length}',
         'steps': 'true',
       },
     );

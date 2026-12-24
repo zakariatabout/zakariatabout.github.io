@@ -29,6 +29,7 @@ const double _closedCurbWidth = 1.3;
 const double _casingWidth = 1.3;
 const double _bandWidth = 11;
 const double _pathWidth = 2.6;
+const double _otherRouteWidth = 7;
 const double _spaceRadius = 1.2;
 
 /// Traits et pastilles à poser dans la rue.
@@ -39,6 +40,7 @@ SceneContent sceneContent(
   List<Polyline<ParkingSpot>> curbs = const [],
   List<CircleMarker> spaces = const [],
   Polyline? path,
+  List<Polyline> otherRoutes = const [],
   LatLng? destination,
   Color accent = const Color(0xFFFF6B3D),
 }) {
@@ -108,6 +110,20 @@ SceneContent sceneContent(
         ),
       ...casings,
       ...lines,
+      // Tous les liserés d'abord : là où deux itinéraires se rejoignent, aucun
+      // ne coupe l'autre.
+      for (final (isCasing, width, pixels) in [
+        (true, _otherRouteWidth + 2, 11.0),
+        (false, _otherRouteWidth, 7.0),
+      ])
+        for (final other in otherRoutes)
+          ?SceneRibbon.tryCreate(
+            _line(frame, other.points),
+            color: isCasing ? other.borderColor : other.color,
+            width: width,
+            leastPixels: pixels,
+            through: 0.6,
+          ),
       if (path != null)
         for (final (color, width, pixels) in [
           (path.borderColor, _pathWidth + 1.6, 10.5),
@@ -147,17 +163,17 @@ List<ScenePin> scenePins(Iterable<Marker> markers, {LatLng? raised}) => [
     ),
 ];
 
-/// Trottoir de [curbs] touché en [point], à [reach] mètres près.
-ParkingSpot? curbAt(
-  Iterable<Polyline<ParkingSpot>> curbs,
+/// Ce que désigne le trait de [lines] touché en [point], à [reach] mètres près.
+T? touchedAt<T extends Object>(
+  Iterable<Polyline<T>> lines,
   LatLng point, {
   required double reach,
 }) {
   final frame = LocalFrame(point);
-  ParkingSpot? nearest;
+  T? nearest;
   var least = reach;
-  for (final curb in curbs) {
-    final line = _line(frame, curb.points);
+  for (final touchable in lines) {
+    final line = _line(frame, touchable.points);
     for (var index = 0; index + 3 < line.length; index += 2) {
       final gap = _gapToOrigin(
         line[index],
@@ -167,7 +183,7 @@ ParkingSpot? curbAt(
       );
       if (gap > least) continue;
       least = gap;
-      nearest = curb.hitValue;
+      nearest = touchable.hitValue;
     }
   }
   return nearest;
