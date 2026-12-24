@@ -212,7 +212,7 @@ class _ParkStaySheetState extends State<ParkStaySheet> {
             Text(
               [
                 if (options.street == null && options.streetLimit == null)
-                  tr('Le prix de la rue n’est pas publié ici.'),
+                  tr('Le prix de la rue n’est pas connu pour cette durée.'),
                 if (options.garage == null)
                   tr(
                     'Aucun parking public proche ne publie un prix pour cette '

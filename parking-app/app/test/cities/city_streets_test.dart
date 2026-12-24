@@ -108,6 +108,90 @@ void main() {
     expect(at('MAIN ST').sideLabel, 'Côté nord');
   });
 
+  test('un même nom se reconnaît sous l’écriture de chaque ville', () {
+    String nameOf(String mapped, String published) => _spots(
+      [
+        _curb('a', [_p(20, 6), _p(40, 6)], street: published),
+      ],
+      area: OsmArea(
+        center: _center,
+        features: [
+          _street(1, mapped, [_p(-100, 0), _p(100, 0)]),
+        ],
+      ),
+    ).single.streetName!;
+
+    for (final (mapped, published) in [
+      ('Carrer de Villarroel', 'VILLARROEL'),
+      ('Carrer del Comte d’Urgell', "COMTE D'URGELL"),
+      ('Avinguda del Paral·lel', 'PARAL.LEL'),
+      ('Rue de la République', 'RUE DE LA REPUBLIQUE'),
+      ('Allées Charles de Fitte', 'ALLEES CHARLES DE FITTE'),
+      ('E Street Northwest', 'E ST NW'),
+      ('D Street Northwest', 'D ST NW'),
+      ('East Capitol Street', 'E CAPITOL ST'),
+      ('South Street', 'SOUTH ST'),
+      ('Saint Pauls Terrace', 'ST PAULS TCE'),
+      ('Avenue Road', 'AVENUE RD'),
+      ('1st Avenue', '1ST AVE'),
+    ]) {
+      expect(nameOf(mapped, published), mapped);
+    }
+    // Deux rues qui n'ont en commun que « rue de la ».
+    expect(
+      nameOf('Rue de la Halle', 'RUE DE LA REPUBLIQUE'),
+      'Rue De La Republique',
+    );
+  });
+
+  test('une place d’angle porte le nom de sa rue, comme sur la carte', () {
+    // En pan coupé, elle ne longe aucune des deux rues.
+    String nameOf(String published) => _spots(
+      [
+        _curb('a', [_p(8, 14), _p(18, 4)], street: published),
+      ],
+      area: OsmArea(
+        center: _center,
+        features: [
+          _street(1, 'Carrer del Comte Borrell', [_p(0, -90), _p(0, 90)]),
+          _street(2, 'Carrer del Comte d’Urgell', [_p(130, -90), _p(130, 90)]),
+          _street(3, 'Carrer de Sepúlveda', [_p(-90, 0), _p(200, 0)]),
+          _street(4, 'Carrer de Sant Antoni Abat', [_p(30, 30), _p(30, 90)]),
+          _street(5, 'Ronda de Sant Antoni', [_p(60, 30), _p(60, 90)]),
+        ],
+      ),
+    ).single.streetName!;
+    expect(nameOf('SANT ANTONI'), 'Ronda de Sant Antoni');
+    expect(nameOf('SANT ANTONI ABAT'), 'Carrer de Sant Antoni Abat');
+    expect(nameOf('SEPULVEDA'), 'Carrer de Sepúlveda');
+    expect(nameOf('COMTE BORRELL'), 'Carrer del Comte Borrell');
+    expect(nameOf("COMTE D'URGELL"), 'Carrer del Comte d’Urgell');
+    expect(nameOf("COMTE D'ARAGO"), "Comte D'Arago");
+    expect(nameOf("O'FARRELL ST"), "O'Farrell St");
+  });
+
+  test('un grand axe est une rue, un tunnel n’en est pas une', () {
+    OsmArea area(String type, [Map<String, String> tags = const {}]) => OsmArea(
+      center: _center,
+      features: [
+        OsmFeature(
+          type: 'way',
+          id: 1,
+          tags: {'highway': type, 'name': 'Camden Street', ...tags},
+          lines: [
+            [_p(-100, 0), _p(100, 0)],
+          ],
+        ),
+      ],
+    );
+    String? sideOf(OsmArea area) => _spots([
+      _curb('a', [_p(20, 6), _p(40, 6)], street: 'CAMDEN STREET'),
+    ], area: area).single.sideLabel;
+    expect(sideOf(area('trunk')), 'Côté nord');
+    expect(sideOf(area('trunk', {'tunnel': 'yes'})), isNull);
+    expect(sideOf(area('motorway')), isNull);
+  });
+
   test('un nom inconnu de la carte reste celui de la ville', () {
     final [spot] = _spots([
       _curb('a', [_p(20, -6), _p(40, -6)], street: 'ELM ST'),

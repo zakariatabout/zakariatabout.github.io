@@ -534,10 +534,8 @@ CurbSpotStatus _ruledStatus(
   // Une condition illisible, ou une heure inconnue : la règle de base est
   // donnée, sans faire croire qu'elle vaut en ce moment.
   final isTimely = answer.isCertain;
-  final price = switch (rules.chargeAt(wall)) {
-    final charge? => chargeLabel(charge),
-    null => null,
-  };
+  final charge = rules.chargeAt(wall);
+  final price = charge == null ? null : chargeLabel(charge);
   final limit = isTimely
       ? _stayLimit(answer, wallClock(wall!), today)
       : answer.maxStay == null
@@ -625,6 +623,8 @@ CurbSpotStatus _ruledStatus(
         'price': chargeLabel(later.charge),
         'from': grammar.from(later.from, today),
       }),
+    if (charge != null && access == CurbSpotAccess.paid)
+      if (chargeNote(charge) case final note?) '$note.',
     if (stay == null && access.isOpen && limit != null) '$limit.',
     if (!isTimely)
       wall == null

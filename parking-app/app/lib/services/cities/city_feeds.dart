@@ -1,9 +1,17 @@
+import 'barcelona.dart';
+import 'brisbane.dart';
 import 'calgary.dart';
+import 'camden.dart';
 import 'city_feed.dart';
+import 'hong_kong.dart';
 import 'los_angeles.dart';
 import 'new_york.dart';
+import 'perth.dart';
+import 'prague.dart';
 import 'san_francisco.dart';
 import 'seattle.dart';
+import 'toulouse.dart';
+import 'transport_for_london.dart';
 import 'vancouver.dart';
 import 'washington.dart';
 
@@ -20,4 +28,12 @@ List<CityFeed> cityFeeds({DateTime Function()? clock}) => [
   const Seattle(),
   const Vancouver(),
   const Calgary(),
+  const Camden(),
+  const TransportForLondon(),
+  const Barcelona(),
+  const Prague(),
+  const Toulouse(),
+  HongKong(clock: clock),
+  const Brisbane(),
+  const Perth(),
 ];

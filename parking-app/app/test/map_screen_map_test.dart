@@ -895,7 +895,7 @@ void main() {
     await _pump(tester, map);
     expect(find.byType(ParkStepBadge), findsWidgets);
     expect(find.byType(MapPlacePill), findsNothing);
-    expect(find.text('Prix inconnu'), findsOneWidget, reason: 'la légende');
+    expect(find.text('Réservé'), findsOneWidget, reason: 'la légende');
 
     await tester.tap(find.byKey(const Key('lens-garages')));
     await tester.pump(const Duration(seconds: 1));
@@ -1103,6 +1103,8 @@ void main() {
     await _pump(tester, map);
     final row = find.byType(ParkStreetRow).first;
     final option = tester.widget<ParkStreetRow>(row).option;
+    await tester.ensureVisible(row);
+    await tester.pumpAndSettle();
     await tester.tap(row);
     await tester.pumpAndSettle();
     final sheet = find.byKey(const Key('curb-spot-sheet'));

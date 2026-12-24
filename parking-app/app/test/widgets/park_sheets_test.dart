@@ -512,6 +512,8 @@ void main() {
       expect(around, 1);
       await tester.tap(find.text('Je suis garé'));
       expect(parked, 1);
+      await tester.ensureVisible(find.text('Berlin'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Berlin'));
       expect(city!.displayName, 'Oranienstraße, Berlin');
     });

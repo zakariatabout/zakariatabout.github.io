@@ -10,7 +10,6 @@ enum CityStrength {
   sensors,
   liveGarages,
   streetsAndLiveGarages,
-  garagesAndChargers,
   garages;
 
   String get label => switch (this) {
@@ -19,7 +18,6 @@ enum CityStrength {
     sensors => tr('capteurs dans la rue'),
     liveGarages => tr('parkings en direct'),
     streetsAndLiveGarages => tr('rues et parkings en direct'),
-    garagesAndChargers => tr('parkings et bornes'),
     garages => tr('parkings du quartier'),
   };
 }
@@ -50,10 +48,28 @@ const featuredCities = [
     LatLng(48.8532, 2.3692),
   ),
   FeaturedCity(
+    'New York',
+    CityStrength.streets,
+    'SoHo',
+    LatLng(40.7241, -74.0018),
+  ),
+  FeaturedCity(
+    'London',
+    CityStrength.streets,
+    'Camden Town',
+    LatLng(51.5390, -0.1426),
+  ),
+  FeaturedCity(
     'Berlin',
     CityStrength.streets,
     'Oranienstraße',
     LatLng(52.5012, 13.4180),
+  ),
+  FeaturedCity(
+    'Barcelona',
+    CityStrength.streets,
+    'Sant Antoni',
+    LatLng(41.3790, 2.1620),
   ),
   FeaturedCity(
     'Los Angeles',
@@ -68,16 +84,16 @@ const featuredCities = [
     LatLng(22.2819, 114.1580),
   ),
   FeaturedCity(
+    'Toulouse',
+    CityStrength.streets,
+    'Saint-Cyprien',
+    LatLng(43.5977, 1.4310),
+  ),
+  FeaturedCity(
     'Nantes',
     CityStrength.streetsAndLiveGarages,
     'Place du Commerce',
     LatLng(47.2133, -1.5583),
-  ),
-  FeaturedCity(
-    'New York',
-    CityStrength.garagesAndChargers,
-    'Times Square',
-    LatLng(40.7580, -73.9855),
   ),
   FeaturedCity(
     'Tokyo',

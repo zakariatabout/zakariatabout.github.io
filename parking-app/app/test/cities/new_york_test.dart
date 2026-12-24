@@ -214,7 +214,50 @@ void main() {
           {'pay_by_cel': '1', 'all_vehi_2': 'N/A'},
         ]),
       )[1];
-      expect(curb.rules.charge, r'$1.50 - $2.50 /h');
+      expect(curb.rules.charge, r'$1.50 /h; 1 h $1.50; 2 h $4.00');
+    });
+
+    // Toutes les écritures de la ville, relevées le 24/12/2026.
+    test('chaque heure a son prix', () {
+      for (final (published, read) in [
+        (
+          r'$5.00 1st Hour / $8.25 2nd Hour',
+          r'$5.00 /h; 1 h $5.00; 2 h $13.25',
+        ),
+        (
+          r'$5.00 1st Hour / $8.25 2nd Hour / $12.00 3rd Hour',
+          r'$5.00 /h; 1 h $5.00; 2 h $13.25; 3 h $25.25',
+        ),
+        (
+          r"$5.50 1st Hour / $9.00 2nd Hour / $5.50 Add'l Hours",
+          r'$5.50 /h; 1 h $5.50; 2 h $14.50; 3 h $20.00; 4 h $25.50',
+        ),
+        // Le vendredi, chaque heure coûte autant que la première.
+        (
+          r'$1.50 1st Hour / $2.50 2nd Hour (Mon-Thurs) / $1.50 per Hour '
+              '(Friday)',
+          r'$1.50 /h; 1 h $1.50',
+        ),
+        // La suite ne vaut que le soir.
+        (
+          r'$5.50 1st Hour / $9.00 2nd Hour; $5.50 1st Hour / $9.00 2nd Hour '
+              r"/ $5.50 Add'l Hours PM",
+          r'$5.50 /h; 1 h $5.50; 2 h $14.50',
+        ),
+        (r'$2.00 1st Hour', r'$2.00 /h; 1 h $2.00'),
+        (r'$1.50 per Hour', r'$1.50 /h'),
+        (r'$1.00 per 30 Minutes', r'$2.00 /h'),
+        (r'$0.00 1st Hour / $2.50 2nd Hour', null),
+        ('N/A', null),
+      ]) {
+        expect(
+          NewYork.ratesOf([
+            {'pay_by_cel': '1', 'all_vehi_2': published},
+          ])['1'],
+          read,
+          reason: published,
+        );
+      }
     });
   });
 

@@ -369,9 +369,12 @@ class CurbRules {
 
   static final _amount = RegExp(r'^(\D*)(\d+(?:\.\d+)?)(\D*)$');
 
-  /// « $2 /h » et « $4.50 /h » : « $2 - $4.50 /h ».
-  static String? _span(Set<String> prices) {
-    if (prices.length < 2) return prices.firstOrNull;
+  /// « $2 /h » et « $4.50 /h » : « $2 - $4.50 /h ». Ce qui infléchit chaque
+  /// tarif, écrit après « ; », ne vaut que pour lui.
+  static String? _span(Set<String> all) {
+    if (all.length < 2) return all.firstOrNull;
+    final prices = {for (final price in all) price.split('; ').first};
+    if (prices.length < 2) return prices.first;
     final read = [for (final price in prices) ?_amount.firstMatch(price)]
       ..sort((a, b) => double.parse(a[2]!).compareTo(double.parse(b[2]!)));
     if (read.length < prices.length ||

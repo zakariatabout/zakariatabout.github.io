@@ -139,7 +139,7 @@ void main() {
     );
     String headline(DateTime time) => curbSpotStatus(spot, time).headline;
 
-    expect(spot.streetName, 'H St Nw');
+    expect(spot.streetName, 'H St NW');
     expect(spot.capacity, 7);
     expect(
       headline(_localTime(21, 10)),

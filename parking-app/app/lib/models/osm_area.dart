@@ -57,7 +57,8 @@ class OsmArea {
   final LatLng center;
   final List<OsmFeature> features;
 
-  /// Types de voies où l'on peut chercher à se garer.
+  /// Types de voies où l'on peut se garer. Un grand axe (`trunk`) est, en
+  /// ville, une avenue comme une autre : Camden Street, Van Ness Avenue.
   static const streetTypes = {
     'residential',
     'living_street',
@@ -65,6 +66,7 @@ class OsmArea {
     'tertiary',
     'secondary',
     'primary',
+    'trunk',
   };
 
   /// Emplacements dessinés le long d'une rue (par opposition aux parkings).

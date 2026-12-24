@@ -85,7 +85,14 @@ ParkingGarage _garage(
 void main() {
   test('un tarif ne se calcule que s’il est sans ambiguïté', () {
     ({double amount, String currency, int minutes})? rate(String raw) =>
-        timedRate(raw);
+        switch (timedRate(raw)) {
+          final rate? => (
+            amount: rate.amount,
+            currency: rate.currency,
+            minutes: rate.minutes,
+          ),
+          null => null,
+        };
     expect(rate(r'$1.50 /h'), (amount: 1.5, currency: r'$', minutes: 60));
     expect(rate(r'US$2/hour'), (amount: 2.0, currency: r'$', minutes: 60));
     expect(rate('0.85 EUR/15 min'), (amount: 0.85, currency: '€', minutes: 15));
@@ -105,9 +112,117 @@ void main() {
       '0 EUR/hour',
       'EUR 3 EUR/hour',
       '€3 for the first hour',
+      '2 EUR/hour; 10 EUR/day',
+      '2 EUR/hour; max 1 day',
     ]) {
       expect(rate(raw), isNull, reason: raw);
     }
+  });
+
+  group('un tarif que la ville infléchit', () {
+    double? cost(String raw, int minutes) => timedRate(raw)!.priceOf(minutes);
+
+    test('plafonné : jamais plus que le plafond', () {
+      const raw = r'$1.75 /h; max $13.75';
+      expect(cost(raw, 120), 3.5);
+      expect(cost(raw, 480), 13.75);
+      expect(chargeLabel(raw), '1,75\u00A0\$/h');
+      expect(chargeNote(raw), '13,75\u00A0\$ au plus');
+    });
+
+    test('par paliers : le prix publié, et rien entre deux', () {
+      // Faubourgs de Toulouse : la troisième heure coûte deux fois plus.
+      const raw =
+          '€1.00 /h; 1 h €1.00; 2 h €2.00; 3 h €4.00; 4 h €6.00; max €30.00';
+      expect(cost(raw, 30), 0.5);
+      expect(cost(raw, 90), 1.5);
+      expect(cost(raw, 120), 2);
+      expect(cost(raw, 150), isNull);
+      expect(cost(raw, 180), 4);
+      expect(cost(raw, 240), 6);
+      expect(cost(raw, 270), isNull, reason: 'jusqu’à 30 € : rien de sûr');
+      expect(chargeLabel(raw), '1\u00A0€/h');
+      expect(
+        chargeNote(raw),
+        '1\u00A0h\u00A0: 1\u00A0€, 2\u00A0h\u00A0: 2\u00A0€, '
+        '3\u00A0h\u00A0: 4\u00A0€, 4\u00A0h\u00A0: 6\u00A0€, '
+        '30\u00A0€ au plus',
+      );
+    });
+
+    test(
+      'des minutes gratuites : elles, ou les durées que la ville tarife',
+      () {
+        const shops = '€1.00 /h; 30 minutes free; 1 h €1.00; 2 h €2.00';
+        expect(cost(shops, 30), 0);
+        expect(cost(shops, 45), isNull);
+        expect(cost(shops, 120), 2);
+        const brisbane = r'A$4.50 /h; 15 minutes free; max A$18.25';
+        expect(cost(brisbane, 15), 0);
+        expect(cost(brisbane, 120), isNull);
+        expect(
+          chargeNote(brisbane),
+          '15\u00A0min gratuites, 18,25\u00A0A\$ au plus',
+        );
+      },
+    );
+
+    test('la rue de Toulouse, une, deux et quatre heures', () {
+      final suburb = _curb([
+        const CurbTerm.free(),
+        const CurbTerm.paid(
+          price:
+              '€1.00 /h; 1 h €1.00; 2 h €2.00; 3 h €4.00; 4 h €6.00; '
+              'max €30.00',
+          stay: '300 minutes',
+        ).during('Mo-Sa 09:00-19:00'),
+      ]);
+      String? price(int hour, int stay) => streetStay(
+        suburb,
+        DateTime.utc(2026, 12, 22, hour),
+        Duration(hours: stay),
+      )?.price?.label;
+      expect(price(10, 1), '1\u00A0€');
+      expect(price(10, 2), '2\u00A0€');
+      expect(price(10, 4), '6\u00A0€');
+      // Payant de 16 h 30 à 19 h : deux heures et demie, entre deux paliers.
+      expect(
+        streetStay(
+          suburb,
+          DateTime.utc(2026, 12, 22, 16, 30),
+          const Duration(hours: 4),
+        ),
+        isNull,
+      );
+      expect(price(18, 2), '1\u00A0€');
+    });
+
+    test('une même grille compte toutes ses heures ensemble', () {
+      const price = '€1.00 /h; 1 h €1.00; 2 h €2.00; 3 h €4.00';
+      final split = _curb([
+        const CurbTerm.free(),
+        const CurbTerm.paid(price: price, when: 'Mo-Sa 09:00-12:00'),
+        const CurbTerm.paid(price: price, when: 'Mo-Sa 14:00-19:00'),
+        const CurbTerm.reserved('loading_only', when: 'Mo-Sa 07:00-09:00'),
+      ]);
+      // Une heure avant midi, deux après quatorze heures : la troisième heure.
+      expect(
+        streetStay(
+          split,
+          _july(13, 11),
+          const Duration(hours: 5),
+        )!.price!.label,
+        '4\u00A0€',
+      );
+    });
+
+    test('un parking au prix plafonné', () {
+      final garage = _garage('Capped', charge: '2 EUR/hour; max 12 EUR');
+      expect(
+        garageStay(garage, null, const Duration(hours: 8))!.label,
+        '12\u00A0€',
+      );
+    });
   });
 
   group('Paris', () {
@@ -218,6 +333,39 @@ void main() {
         said(_curb(const [], regime: ParkingRegime.handicap), _july(13, 10), 1),
         isNull,
       );
+    });
+
+    test('une durée ou un tarif illisible : rien', () {
+      String? price(CurbRules rules) => said(
+        ParkingSpot(
+          origin: StreetRulesOrigin.city,
+          regime: ParkingRegime.payant,
+          points: const [LatLng(37.77, -122.42)],
+          rules: rules,
+        ),
+        _july(13, 10),
+        1,
+      );
+      const fee = TimedValue(base: 'yes');
+      expect(price(const CurbRules(fee: fee, charge: r'$2.00 /h')), r'2 $');
+      for (final rules in [
+        const CurbRules(
+          fee: fee,
+          charge: r'$2.00 /h',
+          maxStay: TimedValue(base: 'see sign'),
+        ),
+        CurbRules(
+          fee: fee,
+          charge: r'$2.00 /h',
+          maxStay: TimedValue.parse(null, '30 minutes @ (school days)'),
+        ),
+        CurbRules(
+          fee: fee,
+          charges: TimedValue.parse(r'$2.00 /h', r'$9.00 /h @ (event days)'),
+        ),
+      ]) {
+        expect(price(rules), isNull, reason: '${rules.toJson()}');
+      }
     });
 
     test('des parcmètres seuls ne promettent pas la gratuité', () {

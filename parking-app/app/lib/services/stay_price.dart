@@ -72,10 +72,15 @@ StreetStay? streetStay(
 }
 
 StreetStay? _ruledStay(CurbRules rules, DateTime wall, Duration stay) {
-  if (rules.hasOpaqueClause) return null;
+  if (rules.hasOpaqueClause ||
+      rules.maxStay.hasOpaqueClause ||
+      rules.charges.hasOpaqueClause) {
+    return null;
+  }
   final start = wallClock(wall);
-  var amount = 0.0;
-  String? currency;
+  // Minutes payantes, par tarif : une ville qui fait monter le prix compte
+  // ensemble celles d'avant et d'après une pause.
+  final due = <String, int>{};
   var isPriced = true;
   // Temps passé d'affilée sous une même durée limitée.
   var limitedSince = start;
@@ -87,6 +92,8 @@ StreetStay? _ruledStay(CurbRules rules, DateTime wall, Duration stay) {
     }
 
     final answer = period.answer;
+    // Une durée limitée que l'app ne sait pas mesurer.
+    if (answer.maxStay != null && answer.maxStayMinutes == null) return null;
     if (answer.maxStayMinutes != limit) {
       limit = answer.maxStayMinutes;
       limitedSince = period.from;
@@ -104,23 +111,29 @@ StreetStay? _ruledStay(CurbRules rules, DateTime wall, Duration stay) {
     }
     switch (answer.permission) {
       case CurbPermission.paid:
-        final rate = switch (period.charge) {
-          final charge? => timedRate(charge),
-          null => null,
-        };
-        if (rate == null || currency != null && currency != rate.currency) {
-          isPriced = false;
-        } else {
-          currency = rate.currency;
-          final minutes = period.to.difference(period.from).inMinutes;
-          amount += rate.amount * minutes / rate.minutes;
-        }
+        final paid = period.to.difference(period.from).inMinutes;
+        due.update(
+          period.charge ?? '',
+          (minutes) => minutes + paid,
+          ifAbsent: () => paid,
+        );
       case CurbPermission.allowed:
         isPriced = false;
       default:
     }
   }
   if (!isPriced) return null;
+  var amount = 0.0;
+  String? currency;
+  for (final MapEntry(key: charge, value: minutes) in due.entries) {
+    final rate = timedRate(charge);
+    final cost = rate?.priceOf(minutes);
+    if (cost == null || currency != null && currency != rate!.currency) {
+      return null;
+    }
+    amount += cost;
+    currency = rate!.currency;
+  }
   if (amount > 0) return StreetStay.priced(StayPrice(amount, currency));
   // Une source qui ne connaît que les parcmètres ne promet pas la gratuité.
   return rules.isPriceOnly ? null : const StreetStay.priced(StayPrice.free);
@@ -198,12 +211,10 @@ StayPrice? garageStay(
     _ => null,
   };
   // Toute période entamée est due.
-  return rate == null
-      ? null
-      : StayPrice(
-          rate.amount * (stay.inMinutes / rate.minutes).ceil(),
-          rate.currency,
-        );
+  final due = rate?.priceOf(
+    (stay.inMinutes / rate.minutes).ceil() * rate.minutes,
+  );
+  return due == null ? null : StayPrice(due, rate!.currency);
 }
 
 /// Parking dont l'entrée est à [_reach] mètres au plus, ouvert à tous.

@@ -110,21 +110,36 @@ class NewYork extends CityFeed {
         zone: rate,
   };
 
-  /// « $1.50 1st Hour / $2.50 2nd Hour » → « $1.50 - $2.50 /h » : la deuxième
-  /// heure coûte plus cher que la première.
+  static final _flat = RegExp(r'^\$(\d+\.\d\d) per (30 Minutes|Hour)$');
+  static final _rising = RegExp(
+    r'^\$(\d+\.\d\d) 1st Hour(?: / \$(\d+\.\d\d) 2nd Hour)?'
+    r"(?: / \$(\d+\.\d\d) (?:3rd Hour|(Add'l) Hours))?( \()?",
+  );
+
+  /// « $1.50 1st Hour / $2.50 2nd Hour » → « $1.50 /h; 1 h $1.50; 2 h $4.00 » :
+  /// la deuxième heure coûte plus cher que la première.
   static String? _rate(String? text) {
-    final amounts = [
-      for (final match in RegExp(
-        r'\$(\d+(?:\.\d+)?)( per 30 Min)?',
-      ).allMatches(text ?? ''))
-        double.parse(match[1]!) * (match[2] == null ? 1 : 2),
+    if (_flat.firstMatch(text ?? '') case final flat?) {
+      final amount = double.parse(flat[1]!) * (flat[2] == 'Hour' ? 1 : 2);
+      return amount == 0 ? null : hourly(r'$', amount);
+    }
+    final rising = _rising.firstMatch(text ?? '');
+    if (rising == null) return null;
+    final hours = [
+      for (var hour = 1; hour <= 3; hour++)
+        ?double.tryParse(rising[hour] ?? ''),
     ];
-    if (amounts.isEmpty || amounts.contains(0)) return null;
-    final low = amounts.reduce(math.min);
-    final high = amounts.reduce(math.max);
-    return low == high
-        ? hourly(r'$', low)
-        : '\$${low.toStringAsFixed(2)} - ${hourly(r'$', high)}';
+    if (hours.contains(0)) return null;
+    // Les heures suivantes coûtent autant que la troisième.
+    if (rising[4] != null) hours.add(hours.last);
+    // « (Mon-Thurs) » : les autres jours, seule la première est la même.
+    if (rising[5] != null) hours.length = 1;
+    var total = 0.0;
+    return [
+      hourly(r'$', hours.first),
+      for (final (index, amount) in hours.indexed)
+        '${index + 1} h \$${(total += amount).toStringAsFixed(2)}',
+    ].join('; ');
   }
 
   /// Trottoirs que décrivent [signs], panneaux de côtés de rue entiers.

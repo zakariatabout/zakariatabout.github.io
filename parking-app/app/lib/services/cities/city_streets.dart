@@ -22,12 +22,13 @@ class CityStreets {
     : _blocks = [
         if (area != null)
           for (final (street, blocks) in OsmCurbParser.blocksOf(area))
-            for (final block in blocks)
-              _Block(
-                street.name,
-                block,
-                curbOffset: OsmCurbParser.curbOffset(street.tags),
-              ),
+            if ((street.tags['tunnel'] ?? 'no') == 'no')
+              for (final block in blocks)
+                _Block(
+                  street.name,
+                  block,
+                  curbOffset: OsmCurbParser.curbOffset(street.tags),
+                ),
       ];
 
   final List<_Block> _blocks;
@@ -248,7 +249,9 @@ class CityStreets {
                   : placed.curb.points,
           ];
     final published = curb.streetName;
-    final mapped = side?.block.street;
+    final mapped =
+        side?.block.street ??
+        (published == null ? null : _namesake(published, points.first));
     return ParkingSpot(
       origin: StreetRulesOrigin.city,
       source: source,
@@ -259,13 +262,12 @@ class CityStreets {
               points.first,
               LatLng(points.first.latitude + 0.00002, points.first.longitude),
             ],
-      streetName:
-          mapped != null &&
-              (published == null || _word(published) == _word(mapped))
-          ? mapped
-          : published == null
-          ? null
-          : titled(published),
+      streetName: switch (published) {
+        null => mapped,
+        _ when mapped != null && _word(published) == _word(mapped) => mapped,
+        _ when published == published.toUpperCase() => titled(published),
+        _ => published,
+      },
       houseNumber: curb.houseNumber,
       sideLabel: side == null ? null : curbSideLabel(side.bearing),
       layout: curb.layout,
@@ -306,20 +308,51 @@ class CityStreets {
     );
   }
 
-  /// Premier mot du nom d'une rue, sans accent : « Pine » pour « PINE ST »
-  /// comme pour « Pine Street ».
-  static String? _word(String? street) {
-    if (street == null) return null;
-    final words = foldText(street).split(' ');
-    return words.length > 1 && _articles.contains(words.first)
-        ? words[1]
-        : words.first;
+  /// Nom, tel que la carte l'écrit, de la rue que la ville appelle
+  /// [published] : pour une place d'angle, qui n'est le long d'aucune.
+  String? _namesake(String published, LatLng near) {
+    Set<String> spoken(String name) =>
+        foldedWords(name).toSet().difference(_common);
+    final wanted = spoken(published);
+    if (wanted.isEmpty) return null;
+    final plane = LocalPlane(near);
+    String? found;
+    var best = (extra: 9, distance: double.infinity);
+    for (final block in _blocks) {
+      if (block.word != _word(published)) continue;
+      final words = spoken(block.street!);
+      if (!words.containsAll(wanted)) continue;
+      // « Ronda de Sant Antoni » plutôt que « Carrer de Sant Antoni Abat ».
+      final extra = words.length - wanted.length;
+      if (extra > best.extra) continue;
+      final distance = block.footFrom(plane).distance;
+      if (extra == best.extra && distance >= best.distance) continue;
+      best = (extra: extra, distance: distance);
+      found = block.street;
+    }
+    return found;
   }
 
-  static const _articles = {
-    ...['the', 'rue', 'avenue', 'boulevard', 'place', 'quai', 'cours'],
-    ...['calle', 'carrer', 'via', 'viale', 'piazza', 'corso', 'plaza'],
-    ...['north', 'south', 'east', 'west', 'n', 's', 'e', 'w'],
+  /// Premier mot qui distingue une rue, sans accent : « pine » pour « PINE
+  /// ST » comme pour « Pine Street », « villarroel » pour « Carrer de
+  /// Villarroel ». À défaut, son premier mot : « e » pour « E ST NW ».
+  static String? _word(String? street) {
+    final words = foldedWords(street ?? '');
+    return words.where((word) => !_common.contains(word)).firstOrNull ??
+        words.firstOrNull;
+  }
+
+  /// Sorte de voie, direction, article : ce que chaque ville abrège ou tait.
+  static const _common = {
+    ...['the', 'street', 'st', 'road', 'rd', 'avenue', 'ave', 'av', 'saint'],
+    ...['rue', 'boulevard', 'bd', 'place', 'pl', 'quai', 'cours', 'chemin'],
+    ...['allee', 'allees', 'impasse', 'de', 'du', 'des', 'la', 'le', 'les'],
+    ...['calle', 'carrer', 'avinguda', 'avenida', 'passeig', 'paseo', 'placa'],
+    ...['plaza', 'via', 'viale', 'piazza', 'corso', 'del', 'dels', 'della'],
+    ...['ronda', 'rambla', 'gran', 'travessera', 'passatge'],
+    ...['north', 'south', 'east', 'west', 'n', 's', 'e', 'w', 'd', 'l'],
+    ...['northwest', 'northeast', 'southwest', 'southeast'],
+    ...['nw', 'ne', 'sw', 'se'],
   };
 }
 

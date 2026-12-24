@@ -232,9 +232,20 @@ class FrenchGrammar extends Grammar {
   @override
   String date(DateTime day) =>
       day.day == 1 ? '1er ${shortMonths[day.month - 1]}' : super.date(day);
+
+  /// « jusqu’à vendredi minuit », plutôt que « samedi 0 h ».
   @override
-  String until(DateTime moment, DateTime now) =>
-      'jusqu’à ${this.moment(moment, now)}';
+  String until(DateTime moment, DateTime now) {
+    final isMidnight = moment.hour == 0 && moment.minute == 0;
+    if (!isMidnight || Grammar._daysBetween(moment, now) < 2) {
+      return 'jusqu’à ${this.moment(moment, now)}';
+    }
+    final eve = moment.subtract(const Duration(hours: 12));
+    return Grammar._dayOf(eve, now) == _Day.tomorrow
+        ? 'jusqu’à $tomorrow $midnight'
+        : 'jusqu’à ${dayName(eve, now)} $midnight';
+  }
+
   @override
   String untilClock(DateTime moment) => 'jusqu’à ${clock(moment)}';
   @override

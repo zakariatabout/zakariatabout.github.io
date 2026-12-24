@@ -36,6 +36,16 @@ void main() {
     expect(french.moment(DateTime(2026, 12, 24), tuesday), 'jeudi 0\u00A0h');
   });
 
+  test('une période finit à minuit le soir où elle finit', () {
+    String until(int day, [int hour = 0]) =>
+        french.until(DateTime(2026, 12, day, hour), tuesday);
+    expect(until(23), 'jusqu’à minuit');
+    expect(until(24), 'jusqu’à demain minuit');
+    expect(until(26), 'jusqu’à vendredi minuit');
+    expect(until(26, 1), 'jusqu’à samedi 1\u00A0h');
+    expect(french.from(DateTime(2026, 12, 26), tuesday), 'dès samedi 0\u00A0h');
+  });
+
   test('le préfixe du jour même ne sert que ce jour-là', () {
     expect(french.at(DateTime(2026, 12, 22, 18), tuesday), 'à 18\u00A0h');
     expect(french.at(DateTime(2026, 12, 23, 6), tuesday), 'demain 6\u00A0h');

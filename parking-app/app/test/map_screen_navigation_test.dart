@@ -379,6 +379,8 @@ Future<void> _openBastille(WidgetTester tester) async {
   await tester.pumpAndSettle();
   expect(find.text('1 parking à proximité'), findsOneWidget);
   // Le titre de la ligne ; le bouton du bas le nomme aussi.
+  await tester.ensureVisible(find.text('Parking Bastille'));
+  await tester.pumpAndSettle();
   await tester.tap(find.text('Parking Bastille'));
   await tester.pumpAndSettle();
   expect(find.byKey(const Key('garage-sheet')), findsOneWidget);

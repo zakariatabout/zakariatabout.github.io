@@ -255,6 +255,7 @@ class Calgary extends CityFeed {
     r'^\$?(\d+\.\d\d) per hour',
     caseSensitive: false,
   );
+  static final _most = RegExp(r'max \$(\d+\.\d\d)$', caseSensitive: false);
   static final _stay = RegExp(
     r'(?:free|max\W*?) ?(\d+) ?(hour|min)',
     caseSensitive: false,
@@ -278,9 +279,13 @@ class Calgary extends CityFeed {
     }
     if (!value.startsWith(RegExp(r'[$\d]'))) return null;
     final price = double.tryParse(_price.firstMatch(value)?[1] ?? '') ?? 0;
+    // « $1.75 per hour:Max $13.75 »
+    final most = _most.firstMatch(value)?[1];
     return CurbTerm.paid(
       // « $1.005 per Hour », « $0.50 per 1/2 hour » : payant, sans prix.
-      price: price > 0 ? hourly(r'$', price) : null,
+      price: price > 0
+          ? [hourly(r'$', price), if (most != null) 'max \$$most'].join('; ')
+          : null,
       stay: stay,
     );
   }

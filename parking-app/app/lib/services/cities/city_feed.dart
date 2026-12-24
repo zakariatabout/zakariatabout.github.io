@@ -297,11 +297,19 @@ double? numberOf(Object? raw) =>
 String hourly(String currency, double amount) =>
     '$currency${amount.toStringAsFixed(2)} /h';
 
-/// « HILL ST » → « Hill St », « 24TH ST » → « 24th St ».
+/// « HILL ST » → « Hill St », « 24TH ST NW » → « 24th St NW », « O'FARRELL
+/// ST » → « O'Farrell St ».
 String titled(String text) => text
     .split(' ')
     .where((word) => word.isNotEmpty)
-    .map((word) => word[0].toUpperCase() + word.substring(1).toLowerCase())
+    .map(
+      (word) => const {'NE', 'NW', 'SE', 'SW'}.contains(word)
+          ? word
+          : word.toLowerCase().replaceFirstMapped(
+              RegExp(r"^(?:\w['’])?\w", unicode: true),
+              (start) => start[0]!.toUpperCase(),
+            ),
+    )
     .join(' ');
 
 /// Tracés d'une géométrie GeoJSON (longitude, latitude) : chaque ligne, le

@@ -138,6 +138,10 @@ void main() {
               return from <= minute && minute < to;
             });
         final price = hourly.firstMatch(value)?[1];
+        // « $1.75 per hour:Max $13.75 »
+        final most = value.contains(':Max \$')
+            ? '; max \$${value.split(r'$').last}'
+            : '';
         final hours = freeHours.firstMatch(value)?[1];
         final expected = isBanned
             ? 'forbidden'
@@ -150,7 +154,7 @@ void main() {
             : sections.isEmpty
             ? 'paid null null'
             : price != null
-            ? 'paid $limit \$$price /h'
+            ? 'paid $limit \$$price /h$most'
             : value.startsWith(r'$')
             ? 'paid $limit null'
             : hours != null
@@ -251,7 +255,7 @@ void main() {
       expect(limited.detail, 'Payant dès lundi 9\u00A0h.');
       expect(
         status('9A20BB55', _localTime(26, 19)).headline,
-        'Gratuit jusqu’à lundi 9\u00A0h',
+        'Gratuit jusqu’à lundi 9\u00A0h, sauf panneau contraire',
       );
     });
 
