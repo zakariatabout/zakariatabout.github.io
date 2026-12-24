@@ -20,6 +20,7 @@ import '../controllers/walk_controller.dart';
 import '../design_system/design_system.dart';
 import '../map/place_layers.dart';
 import '../map/scene_layers.dart';
+import '../map/silent_tiles.dart';
 import '../map/vector_base_map.dart';
 import '../models/city_insights.dart';
 import '../models/saved_place.dart';
@@ -4579,6 +4580,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
           : AppConfig.mapTileUrlTemplate,
       // Identifie l'app auprès du serveur de tuiles (règle d'usage OSM).
       userAgentPackageName: 'fr.zakariatabout.parkingApp',
+      tileProvider: isFlutterTestEnvironment ? SilentTiles() : null,
       maxNativeZoom: 19,
       evictErrorTileStrategy: EvictErrorTileStrategy.notVisible,
       errorTileCallback: (_, _, _) => _onTileError(),

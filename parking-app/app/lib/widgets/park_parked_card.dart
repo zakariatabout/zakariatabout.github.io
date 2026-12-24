@@ -533,7 +533,7 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
       saturday: nowParis.weekday == DateTime.saturday,
     );
     final rate = rates != null && rates.isNotEmpty
-        ? ' · ${formatEuros(rates.first)}/h (zone ${tariff!.zone})'
+        ? ' · ${formatEuros(rates.first)}/h (zone\u00A0${tariff!.zone})'
         : '';
     return (
       tone: colors.info,

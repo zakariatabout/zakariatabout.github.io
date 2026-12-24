@@ -130,12 +130,12 @@ void main() {
         ),
       );
 
-      expect(find.text('6\u00A0€/h · zone 1'), findsOneWidget);
+      expect(find.text('6\u00A0€/h · zone\u00A01'), findsOneWidget);
       expect(find.text('Zone à trafic limité'), findsOneWidget);
       expect(find.textContaining('chantier'), findsNothing);
       expect(find.textContaining('Marché'), findsNothing);
 
-      await tester.tap(find.text('6\u00A0€/h · zone 1'));
+      await tester.tap(find.text('6\u00A0€/h · zone\u00A01'));
       await tester.tap(find.text('Zone à trafic limité'));
       expect(opened, [InsightSection.tariff, InsightSection.restrictions]);
     });
@@ -198,7 +198,7 @@ void main() {
           ),
         ),
       );
-      expect(find.text('3\u00A0€/h · zone 1'), findsOneWidget);
+      expect(find.text('3\u00A0€/h · zone\u00A01'), findsOneWidget);
     });
 
     testWidgets('rien à dire : rien d’affiché', (tester) async {
@@ -230,7 +230,7 @@ void main() {
         ),
       );
       expect(tester.takeException(), isNull);
-      expect(find.text('6\u00A0€/h · zone 1'), findsOneWidget);
+      expect(find.text('6\u00A0€/h · zone\u00A01'), findsOneWidget);
     });
   });
 
@@ -264,7 +264,10 @@ void main() {
         const CityInsights(tariff: _zone1, residentialSector: '11C'),
       );
 
-      expect(find.text('Stationnement en voirie · zone 1'), findsOneWidget);
+      expect(
+        find.text('Stationnement en voirie · zone\u00A01'),
+        findsOneWidget,
+      );
       expect(
         find.text('Payant en ce moment, jusqu’à 20\u00A0h.'),
         findsOneWidget,

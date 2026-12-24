@@ -558,7 +558,7 @@ class ParkSpotSheet extends StatelessWidget {
                     'Tarif visiteur en journée',
                     if (tariffZoneOfArrondissement(spot.arrondissement)
                         case final zone?)
-                      'zone $zone',
+                      'zone\u00A0$zone',
                   ].join(' · '),
                   ladder,
                 ),

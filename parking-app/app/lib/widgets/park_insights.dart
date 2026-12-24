@@ -84,7 +84,7 @@ class ParkInsightChips extends StatelessWidget {
             : _InsightChip(
                 icon: paid ? Icons.euro : Icons.check_circle_outline,
                 label: paid && rates.isNotEmpty
-                    ? '${formatEuros(rates.first)}/h · zone ${tariff.zone}'
+                    ? '${formatEuros(rates.first)}/h · zone\u00A0${tariff.zone}'
                     : 'Gratuit jusqu’à '
                           '${formatRelativeHour(ParisStreetParkingRules.nextChange(at), nowParis)}',
                 tone: paid ? colors.info : colors.success,
@@ -345,7 +345,7 @@ class ParkInsightSheet extends StatelessWidget {
     final meter = insights.meters.isEmpty ? null : insights.meters.first;
 
     return (
-      'Stationnement en voirie · zone ${tariff.zone}',
+      'Stationnement en voirie · zone\u00A0${tariff.zone}',
       [
         DecoratedBox(
           decoration: BoxDecoration(

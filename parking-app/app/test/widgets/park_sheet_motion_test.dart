@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -36,7 +37,8 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MaterialApp(
-        theme: ParkRadarTheme.light,
+        // Le thème, construit une fois, garderait le système du premier test.
+        theme: ParkRadarTheme.light.copyWith(platform: defaultTargetPlatform),
         home: MediaQuery(
           data: MediaQueryData(
             size: size,
@@ -82,11 +84,21 @@ void main() {
     Finder finder,
     double dy,
   ) async {
+    final isInList = find
+        .ancestor(of: finder, matching: find.byType(Scrollable))
+        .evaluate()
+        .isNotEmpty;
     final gesture = await tester.startGesture(tester.getCenter(finder));
     // Le geste est reconnu au-delà de 18 px, qui ne comptent pas.
     await gesture.moveBy(Offset(0, dy.sign * (kTouchSlop + 1)));
+    var left = dy;
+    if (isInList && defaultTargetPlatform == TargetPlatform.iOS) {
+      // Une liste d'iPhone attend 3,5 px de plus, puis part du tiers.
+      await gesture.moveBy(Offset(0, dy.sign * 3.6));
+      left -= dy.sign * 3.5 / 3;
+    }
     for (var step = 0; step < 10; step++) {
-      await gesture.moveBy(Offset(0, dy / 10));
+      await gesture.moveBy(Offset(0, left / 10));
       await tester.pump(const Duration(milliseconds: 16));
     }
     return gesture;

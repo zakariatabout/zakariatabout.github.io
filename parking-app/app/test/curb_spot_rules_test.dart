@@ -648,7 +648,10 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Au niveau du 2 rue Amelot'), findsOneWidget);
-      expect(find.text('Tarif visiteur en journée · zone 1'), findsOneWidget);
+      expect(
+        find.text('Tarif visiteur en journée · zone\u00A01'),
+        findsOneWidget,
+      );
       // Chaque durée est lue avec son prix.
       for (final price in const [
         '1\u00A0h\n6\u00A0€',

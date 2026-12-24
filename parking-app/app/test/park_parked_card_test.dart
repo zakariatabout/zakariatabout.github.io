@@ -65,7 +65,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.text('Payant jusqu’à 20\u00A0h · 6\u00A0€/h (zone 1)'),
+      find.text('Payant jusqu’à 20\u00A0h · 6\u00A0€/h (zone\u00A01)'),
       findsOneWidget,
     );
 
@@ -217,9 +217,9 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.textContaining('20\u00A0h'), findsNothing);
+    expect(find.textContaining(RegExp(r'20\s?h')), findsNothing);
     expect(find.textContaining('€'), findsNothing);
-    expect(find.textContaining('zone 1'), findsNothing);
+    expect(find.textContaining(RegExp(r'zone\s?1')), findsNothing);
 
     // La gratuité de la carte de stationnement est une règle française.
     await show(hasDisabledPermit: true);
