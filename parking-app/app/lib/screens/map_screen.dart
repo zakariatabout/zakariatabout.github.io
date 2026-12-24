@@ -1203,8 +1203,12 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final width = MediaQuery.sizeOf(context).width;
     if (width != _screenWidth) {
       final isTurned = _screenWidth > 0 && _mapReady;
-      // Ce qu'on regardait se mesure sur l'écran d'avant.
-      if (isTurned) _keepLookingAt(_visibleCenter(_mapController.camera));
+      if (isTurned && _overview) {
+        _afterMapReady(_fitOverview);
+      } else if (isTurned) {
+        // Ce qu'on regardait se mesure sur l'écran d'avant.
+        _keepLookingAt(_visibleCenter(_mapController.camera));
+      }
       _screenWidth = width;
     }
     _notch = MediaQuery.paddingOf(context);
@@ -1756,9 +1760,9 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       var shown = [destination, ...points];
       // Tout près de la destination, le lieu conseillé se confondrait avec son
       // repère : on s'approche, quitte à en montrer moins d'autres.
-      var halfLabel = 0.0;
+      var label = Size.zero;
       if (places.firstOrNull case final place?) {
-        halfLabel = place.labelRect(Offset.zero).width / 2;
+        label = Size(place.labelRect(Offset.zero).width, 0);
         while (shown.length > 2 && _hidesDestination(place, shown)) {
           shown = shown.sublist(0, shown.length - 1);
         }
@@ -1767,7 +1771,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         shown,
         minZoom: _overviewMinZoom,
         maxZoom: _overviewMaxZoom,
-        halfLabel: halfLabel,
+        label: label,
       );
     });
   }
@@ -1783,7 +1787,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       shown,
       minZoom: _overviewMinZoom,
       maxZoom: _overviewMaxZoom,
-      halfLabel: place.labelRect(Offset.zero).width / 2,
+      label: Size(place.labelRect(Offset.zero).width, 0),
     ).fit(_mapController.camera.withRotation(0));
     return place
         .labelRect(camera.latLngToScreenOffset(place.position))
@@ -1958,6 +1962,32 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     ], index: first);
   }
 
+  /// Où l'on arrive d'abord. Un tour mène à une rue où chercher, puis à la
+  /// suivante : compter tout le tour ferait croire la destination plus loin
+  /// qu'elle n'est.
+  ({double seconds, double meters, String? label})? _nextArrival(
+    ParkingMapState state,
+  ) {
+    final route = state.route;
+    if (route == null) return null;
+    final snapshot = _guidanceSnapshot;
+    final seconds = snapshot?.remainingDurationSeconds ?? route.durationSeconds;
+    final along = snapshot?.alongRouteMeters ?? 0;
+    final next = _tour.nextMeters;
+    if (next == null || next <= along) {
+      return (
+        seconds: seconds,
+        meters: snapshot?.remainingRouteMeters ?? route.distanceMeters,
+        label: _tour.isEmpty ? null : 'Fin du tour',
+      );
+    }
+    return (
+      seconds: math.max(0, seconds - _routeProgressTracker.secondsLeft(next)),
+      meters: next - along,
+      label: _tour.searched == 0 ? null : 'Rue suivante',
+    );
+  }
+
   /// Annonce l'entrée dans chaque rue du tour : c'est là qu'il faut chercher.
   void _trackSearchZone(ParkingMapState state, RouteProgressSnapshot snapshot) {
     final entered = _tour.advance(snapshot.alongRouteMeters);
@@ -2024,7 +2054,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     List<LatLng> points, {
     double minZoom = 3,
     double maxZoom = 18,
-    double halfLabel = 0,
+    Size label = Size.zero,
   }) {
     if (!_mapReady || points.isEmpty) return;
     _isMapOnMe = false;
@@ -2035,7 +2065,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     ];
     if (_fitRelief([
       if (others.length < points.length) _pinGroup(destination!),
-      if (others.isNotEmpty) FitGroup(others),
+      if (others.isNotEmpty) FitGroup.around(others, label),
     ], maxZoom: maxZoom)) {
       return;
     }
@@ -2044,7 +2074,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       minZoom: minZoom,
       maxZoom: maxZoom,
       headroom: headroom,
-      halfLabel: halfLabel,
+      label: label,
     );
     if (destination == null || others.length == points.length) {
       _camera.animateFit(fit());
@@ -2056,45 +2086,61 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         .fit(_mapController.camera.withRotation(0))
         .latLngToScreenOffset(destination)
         .dy;
-    final highestTip = _topOverlayHeight + 4 + destinationPinHeight;
+    final highestTip = _coveredTop + 4 + destinationPinHeight;
     _camera.animateFit(fit(headroom: math.max(0, highestTip - tip)));
   }
 
   /// Cadrage des [points] dans la partie de la carte que rien ne recouvre.
-  /// Leurs étiquettes débordent de [halfLabel] de chaque côté.
+  /// Leurs étiquettes, larges et hautes comme [label], y tiennent aussi.
   CameraFit _cameraFit(
     List<LatLng> points, {
     required double minZoom,
     required double maxZoom,
     double headroom = 0,
-    double halfLabel = 0,
+    Size label = Size.zero,
   }) => CameraFit.coordinates(
     coordinates: points,
     minZoom: minZoom,
     maxZoom: maxZoom,
-    padding: _fitPadding(headroom: headroom, halfLabel: halfLabel),
+    padding: _fitPadding(headroom: headroom, label: label),
   );
 
-  EdgeInsets _fitPadding({double headroom = 0, double halfLabel = 0}) {
-    final top = _topOverlayHeight + 16 + headroom;
-    return _sidePanelLayout
-        ? EdgeInsets.fromLTRB(
-            _sideInsets.left + 8 + halfLabel,
-            top,
-            _sideInsets.right + 4 + halfLabel,
-            72,
-          )
-        : EdgeInsets.fromLTRB(
-            math.max(40, halfLabel + 8),
-            top,
-            // La colonne de boutons, à droite, recouvre aussi la carte.
-            math.max(56, halfLabel + 68),
-            math.min(
-              _sheetHeight + _aboveSheetHeight,
-              // Il doit rester de quoi montrer la carte.
-              math.max(0, _viewportHeight - _topOverlayHeight - 120),
-            ),
-          );
+  /// Bas de ce qui couvre le haut de la carte : en route, le bandeau et le
+  /// bouton qui le suit.
+  double get _coveredTop => _controller.state.phase != ParkingMapPhase.guiding
+      ? _topOverlayHeight
+      : math.max(
+          _bottomOf(_bannerKey) ?? 0,
+          _sidePanelLayout ? 0 : _bottomOf(_guidanceFabKey) ?? 0,
+        );
+
+  EdgeInsets _fitPadding({double headroom = 0, Size label = Size.zero}) {
+    final half = label.center(Offset.zero);
+    final covered = _coveredTop;
+    final top = covered + 16 + headroom + half.dy;
+    if (!_sidePanelLayout) {
+      return EdgeInsets.fromLTRB(
+        math.max(40, half.dx + 8),
+        top,
+        // La colonne de boutons, à droite, recouvre aussi la carte.
+        math.max(56, half.dx + 68),
+        math.min(
+          _sheetHeight + _aboveSheetHeight + half.dy,
+          // Il doit rester de quoi montrer la carte.
+          math.max(0, _viewportHeight - covered - 120),
+        ),
+      );
+    }
+    // En route, le compteur et son bouton tiennent le bas de la carte.
+    final buttons = _controller.state.phase == ParkingMapPhase.guiding
+        ? _rectOf(_controlsKey)?.top
+        : null;
+    return EdgeInsets.fromLTRB(
+      _sideInsets.left + 8 + half.dx,
+      top,
+      _sideInsets.right + 4 + half.dx,
+      (buttons == null ? 72 : _viewportHeight - buttons + 8) + half.dy,
+    );
   }
 
   static FitGroup _pinGroup(LatLng destination) =>
@@ -2845,14 +2891,15 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final route = state.route;
     if (route == null) return;
     final snapshot = _guidanceSnapshot;
+    final options = _showsChoices
+        ? state.choices?.options ?? const <RouteOption>[]
+        : const <RouteOption>[];
     _fitCameraTo([
       ...snapshot == null
           ? route.points
           : _routeProgressTracker.remainingPoints(route, snapshot),
-      if (_showsChoices)
-        for (final option in state.choices?.options ?? const <RouteOption>[])
-          ...option.route.points,
-    ]);
+      for (final option in options) ...option.route.points,
+    ], label: options.isEmpty ? Size.zero : ParkRouteTag.pill);
   }
 
   /// Prend un autre itinéraire, et revient sur la voiture.
@@ -5123,16 +5170,18 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
-                        if (state.choices case final choices?
-                            when _showsChoices) ...[
-                          Flexible(
-                            child: ParkRouteChoicesNote(choices: choices),
-                          ),
-                          const SizedBox(width: ParkRadarSpacing.sm),
-                        ],
                         _buildSpeedometer(),
                         const SizedBox(width: ParkRadarSpacing.sm),
                         _guidanceFab(),
+                        // Une fois trouvés, leurs étiquettes parlent
+                        // d'elles-mêmes : la place manque pour le redire.
+                        if (state.choices case final choices?
+                            when _showsChoices && choices.options.isEmpty) ...[
+                          const SizedBox(width: ParkRadarSpacing.sm),
+                          Flexible(
+                            child: ParkRouteChoicesNote(choices: choices),
+                          ),
+                        ],
                       ],
                     ),
                   if (showLegalToggle) ...[
@@ -5614,10 +5663,10 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       );
       return;
     }
-    final eta = _formatEta(snapshot.remainingDurationSeconds);
+    final next = _nextArrival(state)!;
+    final eta = _formatEta(next.seconds);
     final remaining =
-        '${_formatDuration(snapshot.remainingDurationSeconds)} · '
-        '${_formatFarDistance(snapshot.remainingRouteMeters)}';
+        '${_formatDuration(next.seconds)} · ${_formatFarDistance(next.meters)}';
     _live.showTrip(
       _rerouting
           ? TripStatus(
@@ -5904,7 +5953,10 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         (!canLower && _sheetExtent == ParkSheetExtent.low);
     return ParkResponsiveMapPanel(
       key: _panelKey,
-      sideAlignment: Alignment.centerRight,
+      // Sur la route, elle est courte : en bas, elle laisse voir devant soi.
+      sideAlignment: guiding || _walk != null
+          ? Alignment.bottomRight
+          : Alignment.centerRight,
       sheetKey: _sheetKey,
       extent: isFixed ? ParkSheetExtent.half : _sheetExtent,
       canLower: canLower,
@@ -6374,12 +6426,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   /// Feuille de conduite : heure d'arrivée, durée et distance restantes,
   /// arrêt et son à portée de pouce, puis l'action reine.
   Widget _buildGuidingSheet(ParkingMapState state) {
-    final snapshot = _guidanceSnapshot;
-    final route = state.route;
-    final remainingSeconds =
-        snapshot?.remainingDurationSeconds ?? route?.durationSeconds;
-    final remainingMeters =
-        snapshot?.remainingRouteMeters ?? route?.distanceMeters;
+    final next = _nextArrival(state);
     final direct = state.isDirectGuidance;
     if (_isCarLeft) return _buildParkedQuestion(state);
     final endOfLoopGarage = _arrived && !direct ? _nearestGarage(state) : null;
@@ -6405,13 +6452,16 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
           : direct
           ? 'Arrivé'
           : 'Fin du tour',
-      etaLabel: remainingSeconds == null ? null : _formatEta(remainingSeconds),
+      etaLabel: next == null ? null : _formatEta(next.seconds),
       remainingLabel: _arrived
           ? (direct ? state.directTargetLabel : 'Pas trouvé de place ?')
-          : remainingSeconds == null || remainingMeters == null
+          : next == null
           ? null
-          : '${_formatDuration(remainingSeconds)} · '
-                '${_formatNavDistance(remainingMeters)}',
+          : [
+              ?next.label,
+              _formatDuration(next.seconds),
+              _formatNavDistance(next.meters),
+            ].join(' · '),
       onStop: _stopGuidance,
       onToggleMute: _toggleVoiceMuted,
       muted: _voiceMuted,

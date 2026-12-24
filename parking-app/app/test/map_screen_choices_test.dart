@@ -23,6 +23,8 @@ import 'package:parking_app/services/parking_timer_store.dart';
 import 'package:parking_app/services/route_options_service.dart';
 import 'package:parking_app/services/saved_places_store.dart';
 import 'package:parking_app/widgets/park_route_tag.dart';
+import 'package:parking_app/widgets/park_nav_banner.dart';
+import 'package:parking_app/widgets/park_nav_bottom_bar.dart';
 import 'package:parking_app/widgets/park_place_rows.dart';
 
 import 'support/routes.dart';
@@ -490,6 +492,49 @@ void main() {
       await close(tester);
     });
 
+    testWidgets('téléphone tourné : la vue d’ensemble se recadre', (
+      tester,
+    ) async {
+      await leave(tester);
+      await drive(tester, 0, speed: 0);
+      await tester.tap(overview);
+      await settle(tester, seconds: 3);
+      for (final size in const [Size(844, 390), Size(390, 844)]) {
+        tester.view.physicalSize = size;
+        await settle(tester, seconds: 2);
+        final camera = tester
+            .widget<FlutterMap>(find.byType(FlutterMap))
+            .mapController!
+            .camera;
+        final sheet = tester.getRect(find.byType(ParkNavBottomBar));
+        final banner = tester.getRect(find.byType(ParkNavBanner));
+        expect(sheet.bottom, greaterThan(size.height - 60), reason: '$size');
+        for (final east in const [0.0, 2000.0, 4000.0]) {
+          final place = camera.latLngToScreenOffset(at(east, 0));
+          final reason = '$east m, $size : $place';
+          expect((Offset.zero & size).contains(place), isTrue, reason: reason);
+          expect(sheet.contains(place), isFalse, reason: reason);
+          expect(banner.contains(place), isFalse, reason: reason);
+        }
+        // Aucune étiquette sous un doigt déjà pris, et de quoi revenir.
+        expect(tags, findsNWidgets(2), reason: '$size');
+        expect(recentre.hitTestable(), findsOneWidget, reason: '$size');
+        final taken = [sheet, banner, tester.getRect(recentre)];
+        for (final tag in tags.evaluate()) {
+          final pill =
+              ParkRouteTag.pill.center(Offset.zero) & ParkRouteTag.pill;
+          final place = pill.shift(
+            tester.getCenter(find.byWidget(tag.widget)) -
+                ParkRouteTag.pill.bottomRight(Offset.zero),
+          );
+          for (final rect in taken) {
+            expect(place.overlaps(rect), isFalse, reason: '$size $place $rect');
+          }
+        }
+      }
+      await close(tester);
+    });
+
     testWidgets('de loin, les numéros du tour ne s’entassent pas', (
       tester,
     ) async {
@@ -509,6 +554,21 @@ void main() {
         expect(numbers, matcher, reason: 'à ${4000 - from} m');
         await close(tester);
       }
+    });
+
+    testWidgets('l’heure d’arrivée est celle de la prochaine rue du tour', (
+      tester,
+    ) async {
+      ParkNavBottomBar bar() => tester.widget(find.byType(ParkNavBottomBar));
+      await leave(tester, from: 3300, streets: _streets);
+      // Deux rues en 1,1 km, puis la destination : la première est à 500 m.
+      expect(map.state.route!.distanceMeters, greaterThan(1100));
+      expect(bar().remainingLabel, matches(r'^1 min · [45]\d0 m$'));
+      await drive(tester, 3500);
+      expect(bar().remainingLabel, matches(r'^1 min · (2[5-9]|30)0? m$'));
+      await drive(tester, 3850);
+      expect(bar().remainingLabel, matches(r'^Rue suivante · 1 min · \d+ m$'));
+      await close(tester);
     });
 
     testWidgets('dit quand il n’y a rien d’autre, ou se tait', (tester) async {

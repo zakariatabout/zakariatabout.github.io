@@ -492,6 +492,10 @@ abstract final class ParkRadarHud {
 /// texte blancs. Figée hors ColorScheme (même convention que
 /// [ParkRadarHud]) : identique de jour comme de nuit, lisible d'un coup d'œil.
 abstract final class ParkRadarNav {
+  /// Ce qui se pose sur la route est déjà écrit grand : agrandi davantage, il
+  /// la cacherait.
+  static const double maxTextScale = 1.3;
+
   static const Color bannerTop = Color(0xFF3B8BFF); // haut du dégradé
   static const Color banner = Color(0xFF1D63ED); // corps (blanc dessus 5,0:1)
   static const Color bannerShadow = Color(0x661D4ED8);

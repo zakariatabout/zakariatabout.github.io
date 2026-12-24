@@ -152,9 +152,11 @@ class _CitySceneState extends State<CityScene>
     }
     _controller
       ..visible = visible
-      // Sur un grand écran, la ville se voit tout autour de la fiche. Un
-      // téléphone ne dessine pas ce qu'elle lui cache.
-      ..shown = _size.shortestSide < 500 ? visible : Offset.zero & _size;
+      // Sur un écran large, la ville se voit tout autour de la fiche. Un
+      // téléphone tenu droit ne dessine pas ce qu'elle lui cache.
+      ..shown = _size.shortestSide < 500 && _size.height > _size.width
+          ? visible
+          : Offset.zero & _size;
     _obstacles = obstacles;
     final isGliding = _glide(seconds);
     final step = seconds.clamp(0.0, 0.1);

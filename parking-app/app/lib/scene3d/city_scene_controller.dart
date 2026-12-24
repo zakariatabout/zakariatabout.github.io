@@ -45,6 +45,17 @@ class SceneContent {
 class FitGroup {
   const FitGroup(this.points, {this.label = _dot, this.isAdvice = false});
 
+  /// Lieux dont l'étiquette, de la taille de [label], est centrée sur eux.
+  FitGroup.around(this.points, Size label)
+    : label = _dot.expandToInclude(
+        Rect.fromCenter(
+          center: Offset.zero,
+          width: label.width,
+          height: label.height,
+        ),
+      ),
+      isAdvice = false;
+
   final List<LatLng> points;
 
   /// Ce que leur repère couvre autour de chacun, en pixels.

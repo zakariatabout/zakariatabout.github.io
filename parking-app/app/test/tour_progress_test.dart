@@ -112,11 +112,13 @@ void main() {
       RouteStretch(300, 380),
     ]);
     expect((tour.index, tour.isSearching, tour.searched), (0, false, 0));
+    expect(tour.nextMeters, 100);
 
     expect(tour.advance(60), isFalse);
     expect(tour.advance(120), isTrue, reason: 'on entre dans la première');
     expect(tour.advance(150), isFalse, reason: 'on y est déjà');
     expect((tour.index, tour.isSearching, tour.searched), (0, true, 1));
+    expect(tour.nextMeters, 300);
 
     expect(tour.advance(230), isFalse);
     expect((tour.index, tour.isSearching, tour.searched), (2, false, 2));
@@ -124,6 +126,7 @@ void main() {
     expect(tour.advance(310), isTrue);
     expect(tour.advance(400), isFalse);
     expect((tour.index, tour.isSearching, tour.searched), (3, false, 3));
+    expect(tour.nextMeters, isNull);
   });
 
   test('sans tour, rien à suivre', () {

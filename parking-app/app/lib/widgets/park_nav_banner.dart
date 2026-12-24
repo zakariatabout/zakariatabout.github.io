@@ -44,10 +44,6 @@ class ParkNavBanner extends StatelessWidget {
     this.onRepeat,
   });
 
-  /// Ses textes sont déjà grands : agrandis davantage, ils cacheraient la
-  /// route.
-  static const double _maxTextScale = 1.3;
-
   /// Étape dont on approche la manœuvre ; null avant le premier calcul.
   final RouteStep? step;
 
@@ -321,7 +317,7 @@ class ParkNavBanner extends StatelessWidget {
       ),
     );
     return MediaQuery.withClampedTextScaling(
-      maxScaleFactor: _maxTextScale,
+      maxScaleFactor: ParkRadarNav.maxTextScale,
       child: banner,
     );
   }

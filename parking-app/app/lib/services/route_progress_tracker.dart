@@ -173,7 +173,7 @@ class RouteProgressTracker {
     final route = _route;
     final here = route == null ? null : _locate(route.points, along);
     if (route == null || here == null || along <= 0) return route;
-    final left = _secondsLeft(along);
+    final left = secondsLeft(along);
     final current = _stepOffsets.lastIndexWhere((offset) => offset <= along);
     return DrivingRoute(
       points: [here.position, ...route.points.skip(here.segmentIndex + 1)],
@@ -188,7 +188,7 @@ class RouteProgressTracker {
             step.startingAt(
               here.position,
               _stepOffsets[index] - along,
-              left - _secondsLeft(_stepOffsets[index]),
+              left - secondsLeft(_stepOffsets[index]),
             ),
       ],
     );
@@ -337,7 +337,7 @@ class RouteProgressTracker {
       stepIndex: _stepIndex,
       distanceToNextManeuverMeters: math.max(0.0, maneuverOffset - along),
       remainingRouteMeters: math.max(0.0, route.distanceMeters - along),
-      remainingDurationSeconds: _secondsLeft(along),
+      remainingDurationSeconds: secondsLeft(along),
       snappedPosition: located?.position,
       routeBearingDegrees: located?.bearingDegrees,
       segmentIndex: located?.segmentIndex ?? 0,
@@ -345,7 +345,7 @@ class RouteProgressTracker {
   }
 
   /// Durée restante à l'abscisse [along].
-  double _secondsLeft(double along) {
+  double secondsLeft(double along) {
     for (var index = 1; index < _timetable.length; index++) {
       final from = _timetable[index - 1];
       final to = _timetable[index];

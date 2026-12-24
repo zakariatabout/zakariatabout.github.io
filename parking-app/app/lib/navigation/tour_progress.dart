@@ -25,6 +25,13 @@ class TourProgress {
   /// Nombre de rues où l'on est déjà passé, celle en cours comprise.
   int get searched => isSearching ? index + 1 : index;
 
+  bool get isEmpty => _stretches.isEmpty;
+
+  /// Abscisse où commence la prochaine rue où chercher ; `null` s'il n'en
+  /// reste pas.
+  double? get nextMeters =>
+      _stretches.skip(searched).nonNulls.firstOrNull?.fromMeters;
+
   /// Prend en compte l'abscisse [alongMeters] ; vrai si l'on vient d'entrer
   /// dans une rue du tour.
   bool advance(double alongMeters) {
