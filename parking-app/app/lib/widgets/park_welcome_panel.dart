@@ -7,23 +7,30 @@ import '../services/featured_cities.dart';
 import 'park_responsive_map_panel.dart';
 import 'park_saved_places.dart';
 
-/// Fiche d'accueil : chercher autour de soi, reprendre un lieu enregistré, ou
-/// découvrir une ville.
+/// Fiche d'accueil : chercher autour de soi, dire où l'on est garé, reprendre
+/// un lieu enregistré, ou découvrir une ville.
 class ParkWelcomePanel extends StatelessWidget {
   const ParkWelcomePanel({
     super.key,
     required this.places,
     required this.onAroundMe,
+    required this.onParkHere,
     required this.onSelect,
     required this.onGo,
     required this.onDefine,
     required this.onRemove,
     required this.onClearRecents,
     required this.onSelectCity,
+    this.interruptedTrip,
+    this.onResume,
+    this.onForgetTrip,
   });
 
   final SavedPlaces places;
   final VoidCallback onAroundMe;
+
+  /// Noter que la voiture est là où l'on est.
+  final VoidCallback onParkHere;
   final ValueChanged<SavedPlace> onSelect;
 
   /// Partir vers ce lieu sans passer par sa fiche.
@@ -32,6 +39,11 @@ class ParkWelcomePanel extends StatelessWidget {
   final ValueChanged<SavedPlace> onRemove;
   final VoidCallback onClearRecents;
   final ValueChanged<GeocodingResult> onSelectCity;
+
+  /// Où allait le trajet que la fermeture de l'app a interrompu.
+  final String? interruptedTrip;
+  final VoidCallback? onResume;
+  final VoidCallback? onForgetTrip;
 
   @override
   Widget build(BuildContext context) {
@@ -62,6 +74,10 @@ class ParkWelcomePanel extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (interruptedTrip case final trip?) ...[
+            _ResumeCard(to: trip, onResume: onResume, onForget: onForgetTrip),
+            const SizedBox(height: ParkRadarSpacing.sm),
+          ],
           ParkSavedPlacesPanel(
             places: places,
             onSelect: onSelect,
@@ -78,10 +94,139 @@ class ParkWelcomePanel extends StatelessWidget {
           ],
         ],
       ),
-      footer: FilledButton.icon(
-        onPressed: onAroundMe,
-        icon: const Icon(Icons.my_location),
-        label: const Text('Autour de moi'),
+      footer: _Actions(onAroundMe: onAroundMe, onParkHere: onParkHere),
+    );
+  }
+}
+
+/// Les deux gestes d'un automobiliste : chercher une place, ou dire où il a
+/// laissé sa voiture. Côte à côte tant que chacun tient sur une ligne.
+class _Actions extends StatelessWidget {
+  const _Actions({required this.onAroundMe, required this.onParkHere});
+
+  static const double _sideBySideWidth = 304;
+
+  final VoidCallback onAroundMe;
+  final VoidCallback onParkHere;
+
+  @override
+  Widget build(BuildContext context) {
+    final isWide = MediaQuery.textScalerOf(context).scale(1) <= 1.05;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isRow = isWide && constraints.maxWidth >= _sideBySideWidth;
+        final style = isRow
+            ? FilledButton.styleFrom(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: ParkRadarSpacing.sm,
+                ),
+              )
+            : null;
+        Text label(String text) =>
+            Text(text, maxLines: isRow ? 1 : null, softWrap: !isRow);
+        final search = FilledButton.icon(
+          onPressed: onAroundMe,
+          style: style,
+          icon: const Icon(Icons.my_location),
+          label: label('Autour de moi'),
+        );
+        final park = FilledButton.tonalIcon(
+          onPressed: onParkHere,
+          style: style,
+          icon: const Icon(Icons.local_parking),
+          label: label('Je suis garé'),
+        );
+        return isRow
+            ? Row(
+                children: [
+                  // « Autour de moi » est un peu plus long.
+                  Expanded(flex: 10, child: search),
+                  const SizedBox(width: ParkRadarSpacing.xs),
+                  Expanded(flex: 9, child: park),
+                ],
+              )
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  search,
+                  const SizedBox(height: ParkRadarSpacing.xs),
+                  park,
+                ],
+              );
+      },
+    );
+  }
+}
+
+/// « Reprendre le trajet » : d'un geste, le guidage repart.
+class _ResumeCard extends StatelessWidget {
+  const _ResumeCard({
+    required this.to,
+    required this.onResume,
+    required this.onForget,
+  });
+
+  final String to;
+  final VoidCallback? onResume;
+  final VoidCallback? onForget;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final tone = context.parkRadarColors.info;
+    return Material(
+      color: tone.background,
+      shape: RoundedRectangleBorder(
+        borderRadius: ParkRadarRadii.card,
+        side: BorderSide(color: tone.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Row(
+        children: [
+          Expanded(
+            child: InkWell(
+              onTap: onResume,
+              child: Padding(
+                padding: const EdgeInsets.all(ParkRadarSpacing.sm),
+                child: Row(
+                  children: [
+                    Icon(Icons.navigation, color: tone.foreground),
+                    const SizedBox(width: ParkRadarSpacing.sm),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Reprendre le trajet',
+                            style: theme.textTheme.bodyLarge?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: tone.foreground,
+                            ),
+                          ),
+                          Text(
+                            'vers $to',
+                            maxLines: ParkRadarBreakpoints.linesFor(context, 1),
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: tone.foreground,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          IconButton(
+            onPressed: onForget,
+            tooltip: 'Oublier ce trajet',
+            color: tone.foreground,
+            icon: const Icon(Icons.close),
+          ),
+        ],
       ),
     );
   }

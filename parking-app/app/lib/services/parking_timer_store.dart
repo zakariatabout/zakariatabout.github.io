@@ -5,6 +5,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/city_insights.dart';
+import 'parked_curb.dart';
 
 /// Marché découvert proche de la voiture au moment de se garer.
 ///
@@ -99,6 +100,7 @@ class ParkingTimer {
     this.note,
     this.garage,
     this.tariff,
+    this.curb,
     this.markets = const [],
     this.marketAlertAt,
   });
@@ -119,6 +121,9 @@ class ParkingTimer {
   /// retrouver à chaque réouverture de l'app.
   final StreetParkingTariff? tariff;
 
+  /// Règles de la rue, hors de Paris (même raison que [tariff]).
+  final ParkedCurb? curb;
+
   /// Marchés proches de la voiture, relevés au moment de se garer (même
   /// raison que [tariff]).
   final List<ParkedMarket> markets;
@@ -131,8 +136,28 @@ class ParkingTimer {
       (note == null || note!.isEmpty) &&
       garage == null &&
       tariff == null &&
+      curb == null &&
       markets.isEmpty &&
       marketAlertAt == null;
+
+  /// Vrai si l'on sait quelque chose de la rue où est la voiture.
+  bool get knowsStreet => tariff != null || curb != null || markets.isNotEmpty;
+
+  /// Prochain moment où la rue devient payante ou interdite à la voiture, si
+  /// on le sait. Un parking, lui, ne change pas.
+  StreetChange? changeAfter(DateTime instant, {required bool isParis}) =>
+      garage != null || (!isParis && curb == null)
+      ? null
+      : StreetChange.after(instant, curb: isParis ? null : curb);
+
+  /// Celui qui a lieu à [instant], s'il y en a un.
+  StreetChange? changeAt(DateTime instant, {required bool isParis}) {
+    final next = changeAfter(
+      instant.subtract(const Duration(minutes: 1)),
+      isParis: isParis,
+    );
+    return next != null && next.at.isAtSameMomentAs(instant) ? next : null;
+  }
 
   /// Temps restant avant la fin du ticket ; négatif une fois dépassé.
   Duration? remainingAt(DateTime now) => endsAt?.difference(now);
@@ -142,6 +167,7 @@ class ParkingTimer {
     note: note,
     garage: garage,
     tariff: tariff,
+    curb: curb,
     markets: markets,
     marketAlertAt: marketAlertAt,
   );
@@ -153,6 +179,7 @@ class ParkingTimer {
       note: cleaned == null || cleaned.isEmpty ? null : cleaned,
       garage: garage,
       tariff: tariff,
+      curb: curb,
       markets: markets,
       marketAlertAt: marketAlertAt,
     );
@@ -163,6 +190,22 @@ class ParkingTimer {
     note: note,
     garage: garage,
     tariff: tariff,
+    curb: curb,
+    markets: markets,
+    marketAlertAt: marketAlertAt,
+  );
+
+  /// Avec ce qu'on vient d'apprendre de la rue.
+  ParkingTimer withStreet({
+    StreetParkingTariff? tariff,
+    ParkedCurb? curb,
+    List<ParkedMarket> markets = const [],
+  }) => ParkingTimer(
+    endsAt: endsAt,
+    note: note,
+    garage: garage,
+    tariff: tariff,
+    curb: curb,
     markets: markets,
     marketAlertAt: marketAlertAt,
   );
@@ -172,6 +215,7 @@ class ParkingTimer {
     note: note,
     garage: garage,
     tariff: tariff,
+    curb: curb,
     markets: markets,
     marketAlertAt: marketAlertAt,
   );
@@ -189,6 +233,7 @@ class ParkingTimer {
         'motorbikeSaturday': tariff.hourlyMotorbikeSaturday,
         'heavy': tariff.hourlyHeavyVehicle,
       },
+    if (curb case final curb?) 'curb': curb.toJson(),
     if (markets.isNotEmpty)
       'markets': [for (final entry in markets) entry.toJson()],
     if (marketAlertAt != null)
@@ -233,6 +278,7 @@ class ParkingTimer {
                 : note),
       garage: ParkedGarage.fromJson(raw['garage']),
       tariff: _tariffFromJson(raw['tariff']),
+      curb: ParkedCurb.fromJson(raw['curb']),
       markets: List.unmodifiable([
         if (rawMarkets is List)
           for (final entry in rawMarkets) ?ParkedMarket.fromJson(entry),

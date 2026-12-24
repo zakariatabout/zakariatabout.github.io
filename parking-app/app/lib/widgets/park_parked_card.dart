@@ -5,8 +5,10 @@ import 'package:flutter/material.dart';
 import '../config.dart';
 import '../design_system/design_system.dart';
 import '../models/city_insights.dart';
+import '../services/curb_spot_rules.dart';
 import '../services/paris_parking_rules.dart';
 import '../services/paris_time.dart';
+import '../services/parked_curb.dart';
 import '../services/parking_reminder_service.dart';
 import '../services/parking_timer_store.dart';
 import '../services/relative_hour.dart';
@@ -149,7 +151,7 @@ class ParkParkedCard extends StatefulWidget {
     this.busy = false,
     this.onWalkToCar,
     this.onSetTimer,
-    this.onPaidAlert,
+    this.onStreetAlert,
     this.onEditNote,
     this.onPay,
     this.destinationLabel,
@@ -163,7 +165,8 @@ class ParkParkedCard extends StatefulWidget {
   final VoidCallback onRelease;
 
   /// Vrai si la voiture est garée à Paris : les heures payantes y sont les
-  /// mêmes dans toute la ville. Ailleurs, seul le panneau les donne.
+  /// mêmes dans toute la ville. Ailleurs, ce sont celles de la rue si elles
+  /// sont connues ([ParkingTimer.curb]), et le panneau fait foi.
   final bool isParis;
 
   /// Grille de la zone, si elle est connue (sinon seules les règles horaires
@@ -185,8 +188,8 @@ class ParkParkedCard extends StatefulWidget {
   final VoidCallback? onWalkToCar;
   final VoidCallback? onSetTimer;
 
-  /// Garé gratuitement : « Me prévenir » avant que la rue redevienne payante.
-  final ValueChanged<DateTime>? onPaidAlert;
+  /// « Me prévenir » avant que la rue devienne payante, ou interdite.
+  final ValueChanged<DateTime>? onStreetAlert;
   final VoidCallback? onEditNote;
   final VoidCallback? onPay;
 
@@ -242,11 +245,17 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
     final colors = context.parkRadarColors;
     final parkedAt = widget.parkedAt;
     final garage = widget.timer.garage;
-    final paidFrom =
-        garage == null && widget.isParis && !widget.hasDisabledPermit
-        ? ParisStreetParkingRules.paidAgainAfter(_now)
-        : null;
+    // Une carte de stationnement dispense de payer, pas de bouger.
+    final change = switch (widget.timer.changeAfter(
+      _now,
+      isParis: widget.isParis,
+    )) {
+      final change? when change.isBan || !widget.hasDisabledPermit => change,
+      _ => null,
+    };
+    final isFreeForNow = change != null && widget.isParis;
     final hasTimer = widget.timer.endsAt != null;
+    final curb = garage == null && !widget.isParis ? widget.timer.curb : null;
     final (:tone, :icon, :label) = garage != null
         ? (
             tone: colors.info,
@@ -255,6 +264,8 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
           )
         : widget.isParis
         ? _parisRule(colors)
+        : curb != null
+        ? _curbRule(colors, curb)
         : (
             tone: colors.neutral,
             icon: Icons.signpost_outlined,
@@ -272,8 +283,8 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
           !hasTimer &&
           !widget.hasDisabledPermit &&
           ParisStreetParkingRules.isPaidAt(atParis(_now)),
-      canPay: paidFrom == null,
-      canSetTimer: !hasTimer && paidFrom == null,
+      canPay: !isFreeForNow,
+      canSetTimer: !hasTimer && !isFreeForNow,
     );
     final subtitle = [
       if (parkedAt != null) 'Garé ${_elapsedLabel(parkedAt)}',
@@ -328,12 +339,24 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
                         ),
                         const SizedBox(width: ParkRadarSpacing.xs),
                         Expanded(
-                          child: Text(
-                            label,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: tone.foreground,
-                              fontWeight: FontWeight.w600,
-                            ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                label,
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: tone.foreground,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              if (curb != null)
+                                Text(
+                                  'D’après la carte : le panneau fait foi.',
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: tone.foreground,
+                                  ),
+                                ),
+                            ],
                           ),
                         ),
                       ],
@@ -341,9 +364,9 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
                   ),
                 ),
               ),
-              if (paidFrom != null && !hasTimer && widget.onPaidAlert != null)
+              if (change != null && !hasTimer && widget.onStreetAlert != null)
                 TextButton(
-                  onPressed: () => widget.onPaidAlert!(paidFrom),
+                  onPressed: () => widget.onStreetAlert!(change.at),
                   child: const Text('Me prévenir'),
                 ),
             ],
@@ -436,6 +459,32 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
       ],
       // Libérer une place qu'on vient de prendre n'est pas ce qu'on cherche.
       isQuiet: isArriving && main == release,
+    );
+  }
+
+  /// Ce que la rue permet en ce moment, hors de Paris.
+  ({ParkRadarTone tone, IconData icon, String label}) _curbRule(
+    ParkRadarColors colors,
+    ParkedCurb curb,
+  ) {
+    final status = curbSpotStatus(
+      curb.spot,
+      _now,
+      vehicle: widget.vehicle,
+      hasDisabledPermit: widget.hasDisabledPermit,
+    );
+    final (tone, icon) = switch (status.access) {
+      CurbSpotAccess.free => (colors.success, Icons.check_circle_outline),
+      CurbSpotAccess.paid => (colors.info, Icons.euro),
+      CurbSpotAccess.allowed => (colors.info, Icons.local_parking),
+      CurbSpotAccess.conditional => (colors.info, Icons.info_outline),
+      CurbSpotAccess.reserved ||
+      CurbSpotAccess.forbidden => (colors.warning, Icons.warning_amber),
+    };
+    return (
+      tone: tone,
+      icon: icon,
+      label: [status.headline, ?status.detail].join('. '),
     );
   }
 
@@ -575,17 +624,21 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
     );
   }
 
-  /// La rue redevient payante à [paidFrom] : quand on sera prévenu.
-  String _paidStartLabel(DateTime paidFrom, String remaining) {
-    final now = atParis(_now);
-    final hour = formatHour(atParis(paidFrom));
-    if (!paidFrom.isAfter(_now)) return 'Payant depuis $hour';
-    final alertAt = paidFrom.subtract(ParkingReminderScheduler.lead);
-    if (widget.reminderSupported && alertAt.isAfter(_now)) {
-      return 'Rappel '
-          '${formatRelativeHour(atParis(alertAt), now, sameDayPrefix: 'à ')}';
+  /// La rue devient payante ou interdite : quand on sera prévenu.
+  String _changeLabel(StreetChange change, String remaining) {
+    final now = widget.isParis
+        ? atParis(_now)
+        : widget.timer.curb!.localTime(_now)!;
+    final state = change.isBan ? 'Interdit' : 'Payant';
+    if (!change.at.isAfter(_now)) {
+      return '$state depuis ${formatHour(change.localTime)}';
     }
-    return 'Payant dès ${formatRelativeHour(atParis(paidFrom), now)} · '
+    final lead = ParkingReminderScheduler.leadFor(change);
+    if (widget.reminderSupported && change.at.subtract(lead).isAfter(_now)) {
+      final at = change.localTime.subtract(lead);
+      return 'Rappel ${formatRelativeHour(at, now, sameDayPrefix: 'à ')}';
+    }
+    return '$state dès ${formatRelativeHour(change.localTime, now)} · '
         '$remaining';
   }
 
@@ -608,12 +661,13 @@ class _ParkParkedCardState extends State<ParkParkedCard> {
         : remaining.inMinutes < 1
         ? 'dans moins d’une minute'
         : 'dans ${formatStay(Duration(minutes: remaining.inMinutes))}';
-    final label =
-        widget.isParis &&
-            widget.timer.garage == null &&
-            ParisStreetParkingRules.isPaidStart(endsAt)
-        ? _paidStartLabel(endsAt, detail)
-        : 'Fin du ticket à ${formatClock(endsAt.toLocal())} · $detail';
+    final label = switch (widget.timer.changeAt(
+      endsAt,
+      isParis: widget.isParis,
+    )) {
+      final change? => _changeLabel(change, detail),
+      null => 'Fin du ticket à ${formatClock(endsAt.toLocal())} · $detail',
+    };
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,

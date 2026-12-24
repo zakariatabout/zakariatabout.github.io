@@ -74,7 +74,7 @@ CE QUE FAIT PARKRADAR
 • Un guidage de type GPS : flèche de manœuvre, distance, nom de la voie, flèche peinte sur la chaussée avant chaque virage, voix en français, recalcul si vous quittez l’itinéraire.
 • Les parkings : adresse de l’entrée, tarif, hauteur et horaires quand ils sont publiés, et le guidage direct pour y aller.
 • Les places libres en direct là où la ville les publie : parkings de Nantes, Strasbourg, Gand, Hong Kong et de villes du Bade-Wurtemberg ; capteurs de rue à Los Angeles ; bornes de recharge à Paris.
-• Votre voiture en mémoire : où elle est, depuis quand, et une flèche qui vous y ramène à pied.
+• Votre voiture en mémoire : un geste, « Je suis garé », et l’app retient où elle est, si la rue est payante et jusqu’à quand ; une flèche vous y ramène à pied. Demandez-le aussi à Siri, ou d’un appui long sur l’icône.
 • La fin du ticket : un compte à rebours, un rappel dix minutes avant puis à l’échéance, et un repère libre pour l’étage ou le numéro de place.
 • Vos lieux : domicile, travail, favoris et destinations récentes.
 • Votre véhicule : voiture, deux-roues motorisé ou véhicule lourd, avec la prise en compte de la carte mobilité inclusion.

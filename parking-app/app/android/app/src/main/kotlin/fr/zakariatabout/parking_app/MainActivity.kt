@@ -2,23 +2,108 @@ package fr.zakariatabout.parking_app
 
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
+import android.content.pm.ShortcutInfo
+import android.content.pm.ShortcutManager
+import android.graphics.drawable.Icon
 import android.hardware.GeomagneticField
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.os.Build
 import android.view.Surface
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
+import io.flutter.plugin.common.MethodChannel
 import kotlin.math.abs
 import kotlin.math.atan2
 
 class MainActivity : FlutterActivity() {
+    /**
+     * Ce qu'on demande d'un appui long sur l'icône de l'app
+     * (`lib/services/launch_requests.dart`).
+     *
+     * Canal `parkradar/launch` :
+     *  - `take` → la demande qui a ouvert l'app, une seule fois ;
+     *  - `offer` [{ id, title }] → raccourcis de l'icône ;
+     *  - `ask`, envoyé à Flutter : une demande reçue app ouverte.
+     */
+    private var launches: MethodChannel? = null
+    private var pending: String? = null
+
+    /** Vrai une fois que Flutter a pris la première demande : il écoute. */
+    private var isHeard = false
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        EventChannel(flutterEngine.dartExecutor.binaryMessenger, "parkradar/compass")
-            .setStreamHandler(Compass(this))
+        val messenger = flutterEngine.dartExecutor.binaryMessenger
+        EventChannel(messenger, "parkradar/compass").setStreamHandler(Compass(this))
+        pending = requestOf(intent)
+        isHeard = false
+        launches = MethodChannel(messenger, "parkradar/launch").apply {
+            setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "take" -> {
+                        isHeard = true
+                        result.success(pending)
+                        pending = null
+                    }
+                    "offer" -> {
+                        offer(call.arguments as? List<*> ?: emptyList<Any>())
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val request = requestOf(intent) ?: return
+        if (isHeard) launches?.invokeMethod("ask", request) else pending = request
+    }
+
+    /** Lue une fois : tourner le téléphone ne redemande rien. */
+    private fun requestOf(intent: Intent?): String? {
+        if (intent == null) return null
+        val request = intent.getStringExtra(REQUEST)
+        intent.removeExtra(REQUEST)
+        return request
+    }
+
+    private fun offer(items: List<*>) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N_MR1) return
+        val manager = getSystemService(ShortcutManager::class.java) ?: return
+        manager.dynamicShortcuts = items
+            .mapNotNull { it as? Map<*, *> }
+            .take(manager.maxShortcutCountPerActivity)
+            .mapNotNull { item ->
+                val id = item["id"] as? String ?: return@mapNotNull null
+                val title = item["title"] as? String ?: return@mapNotNull null
+                val picture = when (id) {
+                    "car" -> R.drawable.shortcut_car
+                    "park" -> R.drawable.shortcut_park
+                    "home" -> R.drawable.shortcut_home
+                    "work" -> R.drawable.shortcut_work
+                    else -> R.drawable.shortcut_around
+                }
+                ShortcutInfo.Builder(this, id)
+                    .setShortLabel(title)
+                    .setIcon(Icon.createWithResource(this, picture))
+                    .setIntent(
+                        Intent(this, MainActivity::class.java)
+                            .setAction(Intent.ACTION_MAIN)
+                            .putExtra(REQUEST, id),
+                    )
+                    .build()
+            }
+    }
+
+    private companion object {
+        const val REQUEST = "parkradar.request"
     }
 }
 

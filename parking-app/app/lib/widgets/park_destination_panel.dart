@@ -44,6 +44,7 @@ class ParkDestinationPanel extends StatefulWidget {
     this.onDemo,
     this.isLeaving = false,
     this.onStay,
+    this.onParkHere,
     this.vehicle = TariffVehicle.car,
     this.hasDisabledPermit = false,
   });
@@ -84,6 +85,10 @@ class ParkDestinationPanel extends StatefulWidget {
   /// Y renoncer ; null une fois l'itinéraire demandé.
   final VoidCallback? onStay;
 
+  /// Noter que la voiture est à cet endroit, montré du doigt ou autour de
+  /// soi. Null pour une adresse.
+  final VoidCallback? onParkHere;
+
   final TariffVehicle vehicle;
   final bool hasDisabledPermit;
 
@@ -114,6 +119,22 @@ class _ParkDestinationPanelState extends State<ParkDestinationPanel> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (widget.onParkHere case final onParkHere?)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: ParkRadarSpacing.xs),
+                child: FilledButton.tonalIcon(
+                  onPressed: onParkHere,
+                  icon: const Icon(Icons.local_parking),
+                  label: Text(
+                    _state.isAroundUser
+                        ? 'Je suis garé ici'
+                        : 'Ma voiture est ici',
+                  ),
+                ),
+              ),
+            ),
           if (_state.isParis && _state.insights != null)
             ParkInsightChips(
               insights: _state.insights!,

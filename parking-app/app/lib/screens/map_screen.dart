@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform, kIsWeb;
+    show TargetPlatform, defaultTargetPlatform, kIsWeb, listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:flutter_map/flutter_map.dart';
@@ -45,6 +45,7 @@ import '../services/flutter_test_environment.dart';
 import '../services/garage_summary.dart';
 import '../services/geocoding_service.dart';
 import '../services/haptics_service.dart';
+import '../services/launch_requests.dart';
 import '../services/location_service.dart';
 import '../services/map_camera_animator.dart';
 import '../services/los_angeles_meters_service.dart';
@@ -53,6 +54,7 @@ import '../services/paris_city_data_service.dart';
 import '../services/paris_parking_rules.dart';
 import '../services/paris_parking_service.dart';
 import '../services/paris_time.dart';
+import '../services/parked_curb.dart';
 import '../services/parking_reminder_service.dart';
 import '../services/parking_session_store.dart';
 import '../services/parking_timer_store.dart';
@@ -68,6 +70,7 @@ import '../services/place_context.dart';
 import '../services/search_outcome_store.dart';
 import '../services/street_names.dart';
 import '../services/street_rules_service.dart';
+import '../services/trip_store.dart';
 import '../services/voice_guidance_service.dart';
 import '../services/walking.dart';
 import '../services/walking_route_service.dart';
@@ -121,6 +124,8 @@ class MapScreen extends StatefulWidget {
     this.detectParking = ParkingDetector.new,
     this.compass,
     this.fetchWalkingRoute,
+    this.launchRequests,
+    this.tripStore,
   });
 
   final ParkingMapController? controller;
@@ -153,6 +158,14 @@ class MapScreen extends StatefulWidget {
 
   /// Chemins à pied (défaut : le service public de FOSSGIS).
   final WalkingRouteFetcher? fetchWalkingRoute;
+
+  /// Ce qu'on demande depuis l'icône de l'app ou à Siri (défaut : le
+  /// téléphone, sauf sous `flutter test`).
+  final LaunchRequests? launchRequests;
+
+  /// Trajet en cours, à reprendre si l'app s'est fermée (défaut : stockage
+  /// local de l'appareil).
+  final TripStore? tripStore;
 
   /// Calibrateur de probabilité appliqué au moteur de prédiction quand
   /// l'écran construit son propre contrôleur (chargé par [CalibrationStore]
@@ -233,6 +246,18 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   /// Non nul pendant qu'on choisit l'adresse du Domicile ou du Travail : la
   /// prochaine suggestion touchée est enregistrée au lieu d'être rejointe.
   SavedPlaceKind? _definingPlace;
+
+  late final LaunchRequests _launches;
+  StreamSubscription<LaunchRequest>? _launchSubscription;
+  final _mapOpened = Completer<void>();
+
+  /// Raccourcis de l'icône, tels que le téléphone les connaît.
+  List<LaunchRequest>? _shortcuts;
+
+  late final TripStore _tripStore;
+
+  /// Trajet que la fermeture de l'app a interrompu.
+  OngoingTrip? _interruptedTrip;
 
   /// Vrai quand une destination a été choisie APRÈS s'être garé : sa fiche
   /// prime alors sur la fiche « voiture garée » (on prépare le trajet
@@ -521,6 +546,22 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     _parkingSessionLoaded = _restoreParkingSession();
     unawaited(_loadSettings());
     _savedPlacesLoaded = _loadSavedPlaces();
+    _tripStore = widget.tripStore ?? SharedPreferencesTripStore();
+    unawaited(_loadInterruptedTrip());
+    _launches =
+        widget.launchRequests ??
+        (isFlutterTestEnvironment
+            ? const NoLaunchRequests()
+            : LaunchRequests.device());
+    unawaited(
+      Future.wait([_savedPlacesLoaded, _parkingSessionLoaded]).then((_) {
+        if (!mounted) return;
+        _offerShortcuts();
+        _launchSubscription = _launches.asked.listen(
+          (request) => unawaited(_answer(request)),
+        );
+      }),
+    );
     unawaited(_chooseOpening());
     if (AppConfig.useVectorRenderer && !isFlutterTestEnvironment) {
       // Déjà lancé par main() : ensureLoaded est idempotent. Un seul
@@ -554,6 +595,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     _curbHit.dispose();
     _walk?.dispose();
     unawaited(_compassReading?.cancel());
+    unawaited(_launchSubscription?.cancel());
     _heading.dispose();
     WakelockPlus.disable().ignore();
     unawaited(_voiceGuidance.dispose());
@@ -625,6 +667,12 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       // de zéro.
       _destinationOverParked = false;
       _endWalk();
+      _offerShortcuts();
+    }
+    if (next.parkedPosition != null &&
+        (previous.insights != next.insights ||
+            previous.curbSpots != next.curbSpots)) {
+      _completeTimer();
     }
     if (_layerMode(previous) == _MapLayerMode.route &&
         _layerMode(next) != _MapLayerMode.route) {
@@ -778,6 +826,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     _gpsRetryDelaySeconds = 3;
     _parkingDetector = widget.detectParking(DateTime.now());
     _isCarNoted = false;
+    _keepTrip();
     _syncMute();
     // Un navigateur peut refuser (batterie faible, page masquée).
     WakelockPlus.enable().ignore();
@@ -791,6 +840,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     _hiddenTripTimer?.cancel();
     if (_controller.state.parkedPosition == null) unawaited(_forgetNotedCar());
     _isCarNoted = false;
+    _forgetTrip();
     _parkingDetector.dismiss();
     _syncMute();
     _hasNewRoute = false;
@@ -819,6 +869,130 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     // La carte de conduite est orientée selon le cap : on la remet au nord.
     if (_mapReady && _mapController.camera.rotation != 0) {
       _camera.animateTo(rotation: 0);
+    }
+  }
+
+  // ── Trajet interrompu ───────────────────────────────────────────────────
+
+  /// Garde le trajet qui commence : le téléphone peut fermer l'app en route.
+  void _keepTrip() {
+    final state = _controller.state;
+    final target = state.directTarget ?? state.destination;
+    setState(() => _interruptedTrip = null);
+    if (_simulating || target == null) return;
+    final trip = OngoingTrip(
+      target: target,
+      name:
+          (state.isDirectGuidance ? state.directTargetLabel : null) ??
+          state.destinationLabel ??
+          'Destination',
+      isTour: !state.isDirectGuidance,
+      startedAt: DateTime.now(),
+    );
+    unawaited(_tripStore.save(trip).catchError((Object _) {}));
+  }
+
+  void _forgetTrip() {
+    if (_interruptedTrip != null) setState(() => _interruptedTrip = null);
+    unawaited(_tripStore.clear().catchError((Object _) {}));
+  }
+
+  Future<void> _loadInterruptedTrip() async {
+    final OngoingTrip? trip;
+    try {
+      trip = await _tripStore.load();
+      await _parkingSessionLoaded;
+    } catch (_) {
+      return;
+    }
+    if (trip == null || !mounted) return;
+    final state = _controller.state;
+    if (state.phase == ParkingMapPhase.guiding) return;
+    // La voiture est garée : on est arrivé.
+    if (state.parkedPosition != null) return _forgetTrip();
+    setState(() => _interruptedTrip = trip);
+  }
+
+  /// Le trajet à reprendre, si l'on n'y est pas déjà.
+  OngoingTrip? get _tripToResume {
+    final trip = _interruptedTrip;
+    final me = _controller.state.userPosition;
+    return trip != null && me != null && _distance(me, trip.target) < 150
+        ? null
+        : trip;
+  }
+
+  Future<void> _resumeTrip(OngoingTrip trip) {
+    Haptics.selection();
+    _voiceGuidance.engine.prepare();
+    if (!trip.isTour) {
+      return _startDirectGuidance(trip.target, addressLines(trip.name).title);
+    }
+    return _leaveWhenKnown(
+      trip.target,
+      _controller.selectDestination(
+        GeocodingResult(displayName: trip.name, location: trip.target),
+      ),
+    );
+  }
+
+  // ── Icône de l'app et Siri ──────────────────────────────────────────────
+
+  /// Appui long sur l'icône : ce qui sert maintenant.
+  void _offerShortcuts() {
+    final shortcuts = [
+      _controller.state.parkedPosition == null
+          ? LaunchRequest.park
+          : LaunchRequest.car,
+      if (_savedPlaces.home != null) LaunchRequest.home,
+      if (_savedPlaces.work != null) LaunchRequest.work,
+      LaunchRequest.around,
+    ];
+    if (listEquals(shortcuts, _shortcuts)) return;
+    _shortcuts = shortcuts;
+    unawaited(_launches.offer(shortcuts));
+  }
+
+  Future<void> _answer(LaunchRequest request) async {
+    // Une question ou une fiche ouverte n'est plus le sujet.
+    if (_settings.onboardingSeen) {
+      Navigator.of(context).popUntil((route) => route.isFirst);
+    }
+    await _mapOpened.future;
+    if (!mounted) return;
+    final parked = _controller.state.parkedPosition;
+    switch (request) {
+      case LaunchRequest.park:
+        await _parkHere();
+      case LaunchRequest.car when parked == null:
+        _showSnack(
+          'Aucune voiture notée pour le moment.',
+          actionLabel: 'Je suis garé',
+          onAction: _parkHere,
+        );
+      case LaunchRequest.car:
+        await _startWalk(parked!, isToCar: true);
+      case LaunchRequest.home:
+        await _goTo(_savedPlaces.home, SavedPlaceKind.home);
+      case LaunchRequest.work:
+        await _goTo(_savedPlaces.work, SavedPlaceKind.work);
+      case LaunchRequest.around:
+        _stopEverything();
+        await _goAroundMe();
+    }
+  }
+
+  /// Vers le Domicile ou le Travail ; [place] inconnu, on demande son adresse.
+  Future<void> _goTo(SavedPlace? place, SavedPlaceKind kind) async {
+    _stopEverything();
+    if (place == null) return _startDefiningPlace(kind);
+    await _leaveFor(place);
+  }
+
+  void _stopEverything() {
+    if (_walk != null) _stopWalk();
+    if (_controller.state.phase == ParkingMapPhase.guiding) {
+      _controller.stopGuidance();
     }
   }
 
@@ -1034,6 +1208,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
 
   void _onMapReady() {
     _mapReady = true;
+    if (!_mapOpened.isCompleted) _mapOpened.complete();
     _relief?.look(flatViewOf(_mapController.camera));
     final state = _controller.state;
     if (state.route != null && state.phase == ParkingMapPhase.preview) {
@@ -2722,50 +2897,11 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     _showParkedCelebration();
     final parkedAt = left?.timestamp.toLocal() ?? DateTime.now();
     final share = saveMode == _ParkingSaveMode.shareZone;
-    final sessionGeneration = ++_parkingSessionGeneration;
-    // `sharedWithCommunity` décrit un fait confirmé par le backend, pas une
-    // intention de partage. La session reste donc locale jusqu'au succès du
-    // POST `parked`.
-    _parkedSharedWithCommunity = false;
-    // Nouvelle place : l'ancien minuteur ne la concerne plus. La grille de
-    // la zone et les marchés proches sont mémorisés avec le nouveau, pour la
-    // fiche « voiture garée » (sans avoir à renvoyer la position de la
-    // voiture pour les retrouver). Les marchés viennent des données déjà
-    // chargées autour de la destination : la distance est mesurée ici.
-    final insights = _controller.state.insights;
-    _timer = garage != null
-        ? ParkingTimer(
-            garage: ParkedGarage(
-              name: garage.name,
-              price: garagePriceLabel(
-                garage,
-                moto: _tariffVehicle == TariffVehicle.motorbike,
-              ),
-            ),
-          )
-        : ParkingTimer(
-            tariff: _tariffAt(position),
-            markets: ParkedMarket.near(position, insights?.markets ?? const []),
-          );
-    unawaited(_timerStore.save(_timer).catchError((Object _) {}));
-    unawaited(_reminders.cancel().catchError((Object _) {}));
-    unawaited(_reminders.cancelMarketAlert().catchError((Object _) {}));
-    _controller.rememberParkedLocally(position, parkedAt: parkedAt);
-    try {
-      await _enqueueSessionStore(
-        () => _parkingSessionStore.save(
-          position,
-          parkedAt,
-          sharedWithCommunity: false,
-        ),
-      );
-    } catch (_) {
-      if (mounted) {
-        _showSnack(
-          'Stationnement mémorisé pour cette session, mais la sauvegarde locale a échoué.',
-        );
-      }
-    }
+    final sessionGeneration = await _keepCar(
+      position,
+      parkedAt: parkedAt,
+      garage: garage,
+    );
     _controller.stopGuidance();
     final state = _controller.state;
     final isStillActive =
@@ -2785,12 +2921,121 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         'aidera à la retrouver.',
       );
     } else if (measured.accuracyMeters > 45) {
-      _showSnack(
-        'Voiture notée à ${_formatError(measured.accuracyMeters)} près : '
-        'un repère aidera à la retrouver.',
-      );
+      _tellRough(measured);
     }
   }
+
+  /// Note la voiture à [position] ; ce qui concernait l'ancienne place
+  /// s'oublie. Rend le numéro de cette session.
+  Future<int> _keepCar(
+    LatLng position, {
+    required DateTime parkedAt,
+    ParkingGarage? garage,
+  }) async {
+    final session = ++_parkingSessionGeneration;
+    // `sharedWithCommunity` décrit un fait confirmé par le backend, pas une
+    // intention de partage. La session reste donc locale jusqu'au succès du
+    // POST `parked`.
+    _parkedSharedWithCommunity = false;
+    _timer = garage == null
+        ? _streetTimerAt(position)
+        : ParkingTimer(
+            garage: ParkedGarage(
+              name: garage.name,
+              price: garagePriceLabel(
+                garage,
+                moto: _tariffVehicle == TariffVehicle.motorbike,
+              ),
+            ),
+          );
+    unawaited(_timerStore.save(_timer).catchError((Object _) {}));
+    unawaited(_reminders.cancel().catchError((Object _) {}));
+    unawaited(_reminders.cancelMarketAlert().catchError((Object _) {}));
+    _controller.rememberParkedLocally(position, parkedAt: parkedAt);
+    await _saveCar(position, parkedAt);
+    return session;
+  }
+
+  Future<void> _saveCar(LatLng position, DateTime parkedAt) async {
+    try {
+      await _enqueueSessionStore(
+        () => _parkingSessionStore.save(
+          position,
+          parkedAt,
+          sharedWithCommunity: _parkedSharedWithCommunity,
+        ),
+      );
+    } catch (_) {
+      if (mounted) {
+        _showSnack(
+          'Stationnement mémorisé pour cette session, mais la sauvegarde locale a échoué.',
+        );
+      }
+    }
+  }
+
+  /// Prix, règles et marchés de la rue, retenus avec la voiture : sa fiche
+  /// n'aura pas à renvoyer sa position pour les retrouver. Tout vient des
+  /// données déjà chargées ; la distance est mesurée ici.
+  ParkingTimer _streetTimerAt(LatLng position) => ParkingTimer(
+    tariff: _tariffAt(position),
+    curb: ParkedCurb.of(position, _controller.state.curbSpots),
+    markets: ParkedMarket.near(
+      position,
+      _controller.state.insights?.markets ?? const [],
+    ),
+  );
+
+  /// Les données du quartier arrivent parfois une fois la voiture notée.
+  void _completeTimer() {
+    final parked = _controller.state.parkedPosition;
+    if (parked == null || _timer.garage != null) return;
+    if (_timer.knowsStreet) return;
+    final known = _streetTimerAt(parked);
+    if (!known.knowsStreet) return;
+    _saveTimer(
+      _timer.withStreet(
+        tariff: known.tariff,
+        curb: known.curb,
+        markets: known.markets,
+      ),
+    );
+  }
+
+  /// Note où est la voiture sans avoir suivi de trajet : ici, ou à l'endroit
+  /// [at] montré sur la carte.
+  Future<void> _parkHere({LatLng? at}) async {
+    if (_controller.state.phase == ParkingMapPhase.guiding) {
+      return _reportParked();
+    }
+    final measured = at == null ? await _locate(_LocationUse.park) : null;
+    final position = at ?? measured?.position;
+    if (position == null || !mounted) return;
+    Haptics.medium();
+    final before = _controller.state;
+    if (before.parkedAt case final since?
+        when _controller.isSameStay(position)) {
+      // Le GPS l'avait mal placée : son ticket et son repère restent.
+      _controller.rememberParkedLocally(position, parkedAt: since);
+      _showSnack('Votre voiture est maintenant ici.');
+      return _saveCar(position, since);
+    }
+    _showParkedCelebration();
+    final destination = before.destination;
+    if (destination == null || _distance(destination, position) > 150) {
+      // Les règles et les prix de cette rue, pour la fiche de la voiture.
+      _selectMapPoint(position, title: _carTitle);
+    }
+    await _keepCar(position, parkedAt: DateTime.now());
+    if (measured != null && measured.accuracyMeters > 45) _tellRough(measured);
+  }
+
+  static const _carTitle = 'Ma voiture';
+
+  void _tellRough(LocationSample measured) => _showSnack(
+    'Voiture notée à ${_formatError(measured.accuracyMeters)} près : '
+    'un repère aidera à la retrouver.',
+  );
 
   /// Oublie la voiture garée. [silent] : on repart, rien à dire ni à annuler.
   Future<void> _reportFreed({bool silent = false}) async {
@@ -2803,7 +3048,12 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final session = ++_parkingSessionGeneration;
     _parkedSharedWithCommunity = false;
     _resetParkingTimer();
+    // Ce lieu n'était que celui de la voiture : il part avec elle.
+    final isOnlyTheCar =
+        _controller.state.destinationKind == GeocodingKind.mapPoint &&
+        _isTheCar(_controller.state.destination!);
     _controller.clearParkedLocally();
+    if (!silent && isOnlyTheCar) _controller.clearDestination();
     final signal = wasShared
         ? _controller.shareCommunityEvent('freed', position)
         : null;
@@ -3099,8 +3349,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
 
   Future<bool> _scheduleReminders(DateTime endsAt) => _reminders.schedule(
     endsAt: endsAt,
-    isPaidStart:
-        _isOnParisStreet && ParisStreetParkingRules.isPaidStart(endsAt),
+    change: _timer.changeAt(endsAt, isParis: _isOnParisStreet),
     placeNote: _timer.note,
   );
 
@@ -3440,6 +3689,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       _savedPlaces = SavedPlaces.empty;
       _definingPlace = null;
     });
+    _forgetTrip();
+    _offerShortcuts();
     _applySettings(const AppSettings(), persist: false);
 
     Future<void> quietly(Future<void> Function() action) async {
@@ -4260,10 +4511,13 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       state.userPosition != null && (_walk != null || !_isBesideCar(state));
 
   /// Vrai si l'on est à côté de sa voiture garée, à la précision du GPS.
-  bool _isBesideCar(ParkingMapState state) {
-    final parked = state.parkedPosition;
-    final user = state.userPosition;
-    return parked != null && user != null && _distance(user, parked) < 25;
+  bool _isBesideCar(ParkingMapState state) =>
+      state.userPosition != null && _isTheCar(state.userPosition!);
+
+  /// Vrai si [place] est celle de la voiture garée, à la précision du GPS.
+  bool _isTheCar(LatLng place) {
+    final parked = _controller.state.parkedPosition;
+    return parked != null && _distance(place, parked) < 25;
   }
 
   /// Position hors guidage : pastille pulsante, et ce que l'on a devant soi
@@ -4383,8 +4637,9 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     }
 
     // Sous les lieux : leur étiquette doit rester lisible à deux pas de la
-    // destination.
-    if (state.destination case final destination?) {
+    // destination. À côté de sa voiture, c'est elle qu'on montre.
+    if (state.destination case final destination?
+        when !_isTheCar(destination)) {
       markers.add(
         Marker(
           point: destination,
@@ -5501,6 +5756,13 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
           : null,
       isLeaving: _isLeaving,
       onStay: _startingTrip ? null : _stay,
+      // Une adresse se cherche ; un endroit montré du doigt peut être celui de
+      // la voiture.
+      onParkHere: state.destinationKind != GeocodingKind.mapPoint || _isLeaving
+          ? null
+          : () => unawaited(
+              _parkHere(at: state.isAroundUser ? null : destination),
+            ),
     );
   }
 
@@ -5630,7 +5892,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
           ? null
           : () => unawaited(_startWalk(parked, isToCar: true)),
       onSetTimer: () => unawaited(_chooseTimer()),
-      onPaidAlert: (at) {
+      onStreetAlert: (at) {
         Haptics.selection();
         unawaited(_setTimerEnd(at));
       },
@@ -5651,6 +5913,13 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   Widget _buildWelcomePanel() => ParkWelcomePanel(
     places: _savedPlaces,
     onAroundMe: () => unawaited(_goAroundMe()),
+    onParkHere: () => unawaited(_parkHere()),
+    interruptedTrip: switch (_tripToResume) {
+      final trip? => addressLines(trip.name).title,
+      null => null,
+    },
+    onResume: () => unawaited(_resumeTrip(_interruptedTrip!)),
+    onForgetTrip: _forgetTrip,
     onSelect: (place) => unawaited(_goToSavedPlace(place)),
     onGo: (place) => unawaited(_leaveFor(place)),
     onDefine: _startDefiningPlace,
@@ -5699,6 +5968,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
 
   void _updateSavedPlaces(SavedPlaces places) {
     setState(() => _savedPlaces = places);
+    _offerShortcuts();
     unawaited(_savedPlacesStore.save(places).catchError((Object _) {}));
   }
 

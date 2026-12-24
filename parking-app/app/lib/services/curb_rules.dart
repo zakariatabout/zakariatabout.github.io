@@ -74,8 +74,36 @@ class TimedValue {
   factory TimedValue.parse(String? base, String? conditional) =>
       TimedValue(base: base, clauses: ConditionalClause.parseAll(conditional));
 
+  /// Jamais d'exception : une donnée malformée donne une valeur vide.
+  factory TimedValue.fromJson(Object? raw) {
+    if (raw is! Map) return const TimedValue();
+    final base = raw['base'];
+    final clauses = raw['clauses'];
+    return TimedValue(
+      base: base is String ? base : null,
+      clauses: [
+        if (clauses is List)
+          for (final clause in clauses)
+            if (clause case [final String value, final String condition])
+              ConditionalClause(
+                value: value,
+                rawCondition: condition,
+                schedule: WeeklySchedule.tryParse(condition),
+              ),
+      ],
+    );
+  }
+
   final String? base;
   final List<ConditionalClause> clauses;
+
+  Map<String, dynamic> toJson() => {
+    'base': ?base,
+    if (clauses.isNotEmpty)
+      'clauses': [
+        for (final clause in clauses) [clause.value, clause.rawCondition],
+      ],
+  };
 
   bool get isEmpty => base == null && clauses.isEmpty;
 
@@ -221,6 +249,36 @@ class CurbRules {
     );
     return rules;
   }
+
+  /// `null` si la donnée est malformée.
+  static CurbRules? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    String? text(String key) => raw[key] is String ? raw[key] as String : null;
+    return CurbRules(
+      fee: TimedValue.fromJson(raw['fee']),
+      maxStay: TimedValue.fromJson(raw['maxStay']),
+      restriction: TimedValue.fromJson(raw['restriction']),
+      access: TimedValue.fromJson(raw['access']),
+      disabled: TimedValue.fromJson(raw['disabled']),
+      reservedDetail: text('reservedDetail'),
+      charge: text('charge'),
+      zone: text('zone'),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    for (final (key, value) in [
+      ('fee', fee),
+      ('maxStay', maxStay),
+      ('restriction', restriction),
+      ('access', access),
+      ('disabled', disabled),
+    ])
+      if (!value.isEmpty) key: value.toJson(),
+    'reservedDetail': ?reservedDetail,
+    'charge': ?charge,
+    'zone': ?zone,
+  };
 
   final TimedValue fee;
   final TimedValue maxStay;

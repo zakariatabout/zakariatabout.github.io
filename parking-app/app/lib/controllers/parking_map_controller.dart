@@ -1066,6 +1066,18 @@ class ParkingMapController extends ChangeNotifier {
     _emit(_state.copyWith(parkedPosition: position, parkedAt: parkedAt));
   }
 
+  /// Vrai si noter la voiture à [position] corrige seulement l'endroit où elle
+  /// est garée ; faux si l'on s'est garé de nouveau sans l'avoir dit en
+  /// repartant.
+  bool isSameStay(LatLng position) {
+    final parked = _state.parkedPosition;
+    final since = _state.parkedAt;
+    return parked != null &&
+        since != null &&
+        const Distance()(parked, position) < 300 &&
+        _clock().difference(since) < const Duration(hours: 12);
+  }
+
   /// Mémorise d'abord la session sur l'appareil. Le partage communautaire est
   /// une opération distincte et ne peut donc jamais bloquer la fin du guidage.
   void rememberParkedLocally(LatLng position, {DateTime? parkedAt}) {

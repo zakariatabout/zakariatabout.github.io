@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,7 +7,6 @@ import 'package:parking_app/design_system/design_system.dart';
 import 'package:parking_app/screens/map_screen.dart';
 import 'package:parking_app/services/app_settings_store.dart';
 import 'package:parking_app/services/compass.dart';
-import 'package:parking_app/services/location_service.dart';
 import 'package:parking_app/services/parking_reminder_service.dart';
 import 'package:parking_app/services/parking_session_store.dart';
 import 'package:parking_app/services/parking_timer_store.dart';
@@ -18,6 +15,7 @@ import 'package:parking_app/services/walking_route_service.dart';
 import 'package:parking_app/widgets/park_walk_panel.dart';
 import 'package:parking_app/widgets/widgets.dart';
 
+import 'support/phone.dart';
 import 'support/speech.dart';
 import 'support/world.dart';
 
@@ -28,64 +26,6 @@ const _distance = Distance(roundResult: false);
 /// À [north] et [east] mètres de la voiture.
 LatLng _at(double north, double east) =>
     _distance.offset(_distance.offset(_car, north, 0), east, 90);
-
-class _Phone implements LocationService, QuietLocation {
-  _Phone(this.position, {this.isAllowed = true});
-
-  LatLng position;
-  final bool isAllowed;
-  StreamController<LocationSample>? _steps;
-
-  /// Suivis demandés, « de près » ou non.
-  final followed = <bool>[];
-
-  LocationSample get _sample => LocationSample(
-    position: position,
-    timestamp: DateTime.now(),
-    accuracyMeters: 5,
-  );
-
-  Future<void> walkTo(WidgetTester tester, LatLng place) async {
-    position = place;
-    _steps?.add(_sample);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 700));
-  }
-
-  @override
-  bool get measuresWhileFollowing => true;
-  @override
-  Future<LocationResult> current() async => isAllowed
-      ? LocationResult.success(_sample)
-      : const LocationResult.failure(LocationFailure.permissionDenied);
-  @override
-  Future<LocationSample?> lastKnown() async => isAllowed ? _sample : null;
-  @override
-  Future<bool> openSettings() async => true;
-  @override
-  Stream<LocationSample> watch() => const Stream.empty();
-  @override
-  Stream<LocationSample> follow({bool closely = false}) {
-    followed.add(closely);
-    final steps = _steps = StreamController<LocationSample>();
-    return steps.stream;
-  }
-}
-
-class _Compass implements Compass {
-  final needle = StreamController<double>.broadcast();
-
-  @override
-  bool get needsTap => false;
-  @override
-  Stream<double> headings({LatLng? around}) => needle.stream;
-
-  Future<void> face(WidgetTester tester, double heading) async {
-    needle.add(heading);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 700));
-  }
-}
 
 class _Session implements ParkingSessionStore {
   @override
@@ -115,10 +55,10 @@ final _street = WalkingRoute(
 
 void main() {
   late ParkingMapController map;
-  late _Compass compass;
+  late TestCompass compass;
   late List<(LatLng, LatLng)> asked;
 
-  Future<_Phone> open(
+  Future<WalkingPhone> open(
     WidgetTester tester, {
     LatLng? from,
     bool isAllowed = true,
@@ -127,9 +67,9 @@ void main() {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final phone = _Phone(from ?? _at(-200, -100), isAllowed: isAllowed);
+    final phone = WalkingPhone(from ?? _at(-200, -100), isAllowed: isAllowed);
     map = controller(streets: (_) async => [], spots: (_) async => []);
-    compass = _Compass();
+    compass = TestCompass();
     asked = [];
     await tester.pumpWidget(
       MaterialApp(

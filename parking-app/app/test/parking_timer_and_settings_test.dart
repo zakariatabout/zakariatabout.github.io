@@ -6,6 +6,7 @@ import 'package:parking_app/config.dart';
 import 'package:parking_app/models/city_insights.dart';
 import 'package:parking_app/services/app_settings_store.dart';
 import 'package:parking_app/services/parking_eligibility_service.dart';
+import 'package:parking_app/services/parked_curb.dart';
 import 'package:parking_app/services/parking_reminder_service.dart';
 import 'package:parking_app/services/parking_timer_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -196,7 +197,7 @@ void main() {
       );
       await scheduler.schedule(
         endsAt: now.add(const Duration(hours: 17)),
-        isPaidStart: true,
+        change: StreetChange(at: now, localTime: now),
         placeNote: 'Devant le 12',
       );
       final items = ((calls.single.arguments as Map)['items'] as List)
@@ -207,6 +208,26 @@ void main() {
         expect(item['body'], isNot(contains('de votre ticket')));
         expect(item['body'], contains('Devant le 12'));
       }
+    });
+
+    test('une rue qui devient interdite se dit plus tôt', () async {
+      final scheduler = NativeParkingReminderScheduler(
+        clock: () => now,
+        supported: true,
+      );
+      final ban = now.add(const Duration(hours: 3));
+      await scheduler.schedule(
+        endsAt: ban,
+        change: StreetChange(at: ban, localTime: ban, isBan: true),
+      );
+      final items = ((calls.single.arguments as Map)['items'] as List)
+          .cast<Map>();
+      expect(items[0]['title'], 'Déplacez la voiture dans les 30 min');
+      expect(
+        items[0]['at'],
+        ban.subtract(const Duration(minutes: 30)).millisecondsSinceEpoch,
+      );
+      expect(items[1]['title'], 'Stationnement interdit');
     });
 
     test('un ticket très court ne garde que le rappel de fin', () async {

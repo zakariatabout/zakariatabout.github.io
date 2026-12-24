@@ -98,13 +98,6 @@ abstract final class ParisStreetParkingRules {
     );
   }
 
-  /// Vrai si la rue, gratuite jusque-là, devient payante à [instant].
-  static bool isPaidStart(DateTime instant) =>
-      paidAgainAfter(
-        instant.subtract(const Duration(minutes: 1)),
-      )?.isAtSameMomentAs(instant) ??
-      false;
-
   /// Durée payante comprise entre [arrival] et [arrival] + [stay] : ce qui
   /// tombe la nuit, un dimanche ou un jour férié n'est pas facturé.
   static Duration paidDurationWithin(DateTime arrival, Duration stay) {

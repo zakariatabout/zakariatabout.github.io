@@ -128,7 +128,16 @@ sa zone**. Tant que l'écran montre un état en direct, il est relu toutes les
   (`_validateReport`, `lib/services/community_service.dart`).
 - **Voiture garée** : dans un parking, son nom et son prix sont gardés avec le
   minuteur, sur l'appareil seulement (`ParkedGarage`,
-  `lib/services/parking_timer_store.dart`).
+  `lib/services/parking_timer_store.dart`). Hors de Paris, les règles de la rue
+  le sont aussi, si elles sont connues (`ParkedCurb`,
+  `lib/services/parked_curb.dart`).
+- **« Je suis garé »** (`_parkHere`, `lib/screens/map_screen.dart`) : l'endroit
+  devient une destination, donc arrondi comme elle avant tout envoi, pour lire
+  les règles et les prix de la rue. Il n'entre pas dans les lieux récents.
+- **Icône de l'app, Siri, recherche de l'iPhone**
+  (`ios/Runner/LaunchRequests.swift`, `MainActivity.kt`) : seul le nom du geste
+  demandé passe à l'app (« retrouver ma voiture », « domicile »…), jamais une
+  adresse ni une position.
 - **Réglages** : le choix « Ville en 3D » s'ajoute à `app_settings_v1`.
 - **Règles rappelées dans l'app** : elles viennent de l'inventaire officiel à
   Paris et à Los Angeles, des contributeurs d'OpenStreetMap ailleurs. L'app le
@@ -579,7 +588,8 @@ Stockage `SharedPreferences` (préférences de l'app) :
 | Clé | Contenu | Durée | Référence |
 |---|---|---|---|
 | `active_parking_session_v1` | latitude et longitude de la voiture **à 6 décimales**, heure, indicateur « partagé » | 7 jours, puis effacée à la lecture ; effacée quand la place est libérée | `lib/services/parking_session_store.dart`, l. 41-46 |
-| `parking_timer_v1` | heure de fin du ticket, repère libre (120 caractères au plus), grille tarifaire de la zone relevée en se garant | jusqu'à la libération de la place | `lib/services/parking_timer_store.dart`, l. 51-63, 103, 114 |
+| `parking_timer_v1` | heure de fin du ticket, repère libre (120 caractères au plus), grille tarifaire de la zone ou règles de la rue relevées en se garant | jusqu'à la libération de la place | `lib/services/parking_timer_store.dart`, l. 51-63, 103, 114 |
+| `ongoing_trip_v1` | arrivée du trajet en cours (coordonnées, nom) et heure de départ, pour le reprendre si le téléphone ferme l'app | effacé à la fin du trajet ; 2 h au plus | `lib/services/trip_store.dart` |
 | `app_settings_v1` | type de véhicule, **carte mobilité inclusion**, voix coupée, voix choisie et débit, écran de bienvenue déjà vu | sans limite | `lib/services/app_settings_store.dart`, l. 66-70, 103 |
 | `saved_places_v1` | domicile, travail, 20 favoris et 8 destinations récentes au plus : libellé, adresse, coordonnées, date du dernier usage | sans limite | `lib/services/saved_places_store.dart`, l. 28 ; `lib/models/saved_place.dart`, l. 131-139, 277-278 |
 | `search_outcomes_v1` | par guidage : heure de début, probabilité affichée, heure prévue, issue (trouvé ou abandonné), durée. **Aucune position.** | 500 entrées au plus, sans limite de temps | `lib/services/search_outcome_store.dart`, l. 39-40, 58-65, 91-103 |

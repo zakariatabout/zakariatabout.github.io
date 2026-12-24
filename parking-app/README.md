@@ -194,13 +194,22 @@ stratégique et technique 2026 est dans
   communautaire en envoie une version bien plus arrondie). La grille tarifaire de la zone est mémorisée au
   moment de se garer, pour ne pas avoir à la redemander. Repartir en guidage
   libère la place.
+- **« Je suis garé »** : un geste depuis l'accueil note la voiture sans avoir
+  suivi de trajet ; un appui long sur la carte corrige l'endroit. Les mêmes
+  gestes se demandent d'un appui long sur l'icône de l'app, à Siri ou dans la
+  recherche de l'iPhone (`lib/services/launch_requests.dart`,
+  `ios/Runner/LaunchRequests.swift`, `MainActivity.kt`), et le site les accepte
+  dans son adresse (`?demande=park`, `car`, `home`, `work`, `around`).
+- **Trajet interrompu** : si le téléphone ferme l'app en route, l'accueil
+  propose de le reprendre (`lib/services/trip_store.dart`).
 - **Fiche « voiture garée »** : depuis quand, à quelle distance, si le
   stationnement est payant en ce moment (et à quel tarif), fin du ticket
   avec compte à rebours et rappels (10 minutes avant, puis à la fin), repère
   libre (« niveau -2, place 214 »), lien vers la page officielle de paiement de
   la Ville de Paris.
-  Garé gratuitement dans une rue de Paris, « Me prévenir » règle le rappel
-  avant la reprise du payant. Dans un parking, la fiche garde son nom et son
+  « Me prévenir » règle le rappel avant que la rue redevienne payante ou
+  interdite : à Paris, et ailleurs quand la règle de la rue est connue et la
+  même des deux côtés (`lib/services/parked_curb.dart`). Dans un parking, la fiche garde son nom et son
   prix au lieu des règles de la rue.
   Les rappels sont des notifications locales : natives sur iOS
   (`ios/Runner/AppDelegate.swift`, canal `parkradar/reminders`) ; sur Android

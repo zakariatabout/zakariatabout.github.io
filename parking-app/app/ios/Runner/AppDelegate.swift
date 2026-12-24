@@ -21,6 +21,7 @@ import UserNotifications
     ParkingReminders.register(with: engineBridge.applicationRegistrar.messenger())
     RecordedVoice.register(with: engineBridge.applicationRegistrar.messenger())
     Compass.register(with: engineBridge.applicationRegistrar.messenger())
+    LaunchRequests.shared.register(with: engineBridge.applicationRegistrar.messenger())
   }
 
   override func userNotificationCenter(

@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:parking_app/design_system/design_system.dart';
 import 'package:parking_app/models/city_insights.dart';
+import 'package:parking_app/models/parking_spot.dart';
 import 'package:parking_app/services/app_settings_store.dart';
+import 'package:parking_app/services/curb_rules.dart';
+import 'package:parking_app/services/parked_curb.dart';
 import 'package:parking_app/services/parking_timer_store.dart';
 import 'package:parking_app/widgets/park_parked_card.dart';
 import 'package:parking_app/widgets/park_settings_sheet.dart';
@@ -259,7 +262,7 @@ void main() {
           reminderSupported: reminderSupported,
           onRelease: () {},
           onSetTimer: () {},
-          onPaidAlert: asked.add,
+          onStreetAlert: asked.add,
           onEditNote: () {},
           onPay: () {},
         ),
@@ -290,6 +293,68 @@ void main() {
     await show(isParis: false);
     expect(find.text('Me prévenir'), findsNothing);
     expect(find.text('Fin du ticket'), findsOneWidget);
+  });
+
+  testWidgets('hors de Paris, la règle de la rue quand la carte la connaît', (
+    tester,
+  ) async {
+    // Vendredi 13 novembre 2026, 15 h 05 à Berlin.
+    final afternoon = DateTime.utc(2026, 11, 13, 14, 5);
+    final asked = <DateTime>[];
+    final curb = ParkedCurb(
+      ParkingSpot(
+        regime: ParkingRegime.payant,
+        origin: StreetRulesOrigin.openStreetMap,
+        points: const [],
+        timeZoneId: 'Europe/Berlin',
+        rules: CurbRules.fromTags(
+          (attribute) => const {
+            'fee': 'yes',
+            'maxstay': '2 hours',
+            'restriction:conditional': 'no_stopping @ (Mo-Fr 16:00-18:00)',
+          }[attribute],
+        ),
+      ),
+    );
+    Future<void> show({DateTime? endsAt, DateTime? now}) => tester.pumpWidget(
+      _host(
+        ParkParkedCard(
+          parkedAt: afternoon,
+          timer: ParkingTimer(curb: curb, endsAt: endsAt),
+          isParis: false,
+          clock: () => now ?? afternoon,
+          reminderSupported: true,
+          onRelease: () {},
+          onSetTimer: () {},
+          onStreetAlert: asked.add,
+        ),
+      ),
+    );
+
+    await show();
+    expect(
+      find.text(
+        'Payant jusqu’à 16 h. Ensuite, stationnement interdit. 2 h au plus.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining('le panneau fait foi'), findsOneWidget);
+    // Payer reste à faire : l'heure du ticket se note aussi.
+    expect(find.text('Fin du ticket'), findsOneWidget);
+    await tester.tap(find.text('Me prévenir'));
+    final ban = DateTime.utc(2026, 11, 13, 15);
+    expect(asked, [ban]);
+
+    await show(endsAt: ban);
+    expect(find.text('Rappel à 15 h 30'), findsOneWidget);
+    await show(endsAt: ban, now: DateTime.utc(2026, 11, 13, 14, 45));
+    expect(find.text('Interdit dès 16 h · dans 15 min'), findsOneWidget);
+    await show(endsAt: ban, now: DateTime.utc(2026, 11, 13, 15, 10));
+    expect(find.text('Interdit depuis 16 h'), findsOneWidget);
+    expect(
+      find.textContaining('Stationnement interdit jusqu’à 18 h'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('le deux-roues voit son propre tarif', (tester) async {

@@ -426,12 +426,14 @@ void main() {
     Widget welcome(
       SavedPlaces places, {
       VoidCallback? onAroundMe,
+      VoidCallback? onParkHere,
       ValueChanged<GeocodingResult>? onSelectCity,
     }) => SizedBox(
       height: 520,
       child: ParkWelcomePanel(
         places: places,
         onAroundMe: onAroundMe ?? () {},
+        onParkHere: onParkHere ?? () {},
         onSelect: (_) {},
         onGo: (_) {},
         onDefine: (_) {},
@@ -443,12 +445,14 @@ void main() {
 
     testWidgets('première ouverture : une ville à essayer', (tester) async {
       var around = 0;
+      var parked = 0;
       GeocodingResult? city;
       await _pump(
         tester,
         welcome(
           const SavedPlaces(),
           onAroundMe: () => around++,
+          onParkHere: () => parked++,
           onSelectCity: (place) => city = place,
         ),
       );
@@ -459,6 +463,8 @@ void main() {
       );
       await tester.tap(find.text('Autour de moi'));
       expect(around, 1);
+      await tester.tap(find.text('Je suis garé'));
+      expect(parked, 1);
       await tester.tap(find.text('Berlin'));
       expect(city!.displayName, 'Oranienstraße, Berlin');
     });

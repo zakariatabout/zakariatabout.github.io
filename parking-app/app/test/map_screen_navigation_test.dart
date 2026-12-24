@@ -18,6 +18,7 @@ import 'package:parking_app/services/location_service.dart';
 import 'package:parking_app/services/paris_parking_rules.dart';
 import 'package:parking_app/services/paris_time.dart';
 import 'package:parking_app/services/parking_eligibility_service.dart';
+import 'package:parking_app/services/parked_curb.dart';
 import 'package:parking_app/services/parking_reminder_service.dart';
 import 'package:parking_app/services/parking_session_store.dart';
 import 'package:parking_app/services/parking_timer_store.dart';
@@ -107,7 +108,7 @@ class _ScriptedDetector extends ParkingDetector {
 /// Planificateur de rappels qui enregistre ce qu'on lui demande.
 class _RecordingReminders implements ParkingReminderScheduler {
   final List<DateTime> scheduled = [];
-  final List<bool> paidStarts = [];
+  final List<StreetChange?> changes = [];
   final List<String?> notes = [];
   int cancels = 0;
 
@@ -117,12 +118,11 @@ class _RecordingReminders implements ParkingReminderScheduler {
   @override
   Future<bool> schedule({
     required DateTime endsAt,
-    bool isPaidStart = false,
-    Duration lead = ParkingReminderScheduler.lead,
+    StreetChange? change,
     String? placeNote,
   }) async {
     scheduled.add(endsAt);
-    paidStarts.add(isPaidStart);
+    changes.add(change);
     notes.add(placeNote);
     return true;
   }
@@ -1563,7 +1563,7 @@ void main() {
       reason: 'fin du ticket = maintenant + 1 h',
     );
     expect(timerStore.timer.endsAt, end);
-    expect(reminders.paidStarts, [false]);
+    expect(reminders.changes, [null]);
     expect(find.textContaining('Fin du ticket à'), findsOneWidget);
 
     // Un repère est repris dans le rappel reprogrammé.

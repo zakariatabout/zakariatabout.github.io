@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import 'parked_curb.dart';
+
 /// Planifie les rappels de stationnement (notifications locales).
 ///
 /// Deux rappels par ticket : un peu avant la fin (le temps de revenir à la
@@ -8,21 +10,22 @@ import 'package:flutter/services.dart';
 /// du ticket, prévient la veille d'un marché proche de la voiture. Les
 /// notifications sont locales à l'appareil : aucun serveur n'est impliqué.
 abstract interface class ParkingReminderScheduler {
-  /// Avance du premier rappel.
-  static const lead = Duration(minutes: 10);
+  /// Avance du premier rappel. Une voiture à déplacer demande plus de temps
+  /// qu'un ticket à prolonger.
+  static Duration leadFor(StreetChange? change) =>
+      Duration(minutes: change != null && change.isBan ? 30 : 10);
 
   /// Faux quand la plateforme ne sait pas notifier (web, ou plateforme pas
   /// encore câblée) : l'écran le dit au lieu de promettre un rappel.
   bool get isSupported;
 
   /// Programme les rappels pour un ticket finissant à [endsAt], ou pour une
-  /// rue qui y redevient payante ([isPaidStart]). Retourne faux si
+  /// rue qui devient alors payante ou interdite ([change]). Retourne faux si
   /// l'utilisateur a refusé les notifications ou si la plateforme ne les gère
   /// pas.
   Future<bool> schedule({
     required DateTime endsAt,
-    bool isPaidStart = false,
-    Duration lead = ParkingReminderScheduler.lead,
+    StreetChange? change,
     String? placeNote,
   });
 
@@ -69,8 +72,7 @@ class NativeParkingReminderScheduler implements ParkingReminderScheduler {
   @override
   Future<bool> schedule({
     required DateTime endsAt,
-    bool isPaidStart = false,
-    Duration lead = ParkingReminderScheduler.lead,
+    StreetChange? change,
     String? placeNote,
   }) async {
     if (!_supported) return false;
@@ -79,26 +81,42 @@ class NativeParkingReminderScheduler implements ParkingReminderScheduler {
     final suffix = placeNote == null || placeNote.isEmpty
         ? ''
         : ' Repère : $placeNote.';
+    final lead = ParkingReminderScheduler.leadFor(change);
+    final minutes = lead.inMinutes;
+    final (:soon, :hint, :end, :state) = switch (change) {
+      null => (
+        soon: 'Stationnement : plus que $minutes min',
+        hint: 'Votre ticket se termine bientôt.',
+        end: 'Stationnement terminé',
+        state: 'L’heure de fin de votre ticket est atteinte.',
+      ),
+      StreetChange(isBan: false) => (
+        soon: 'Stationnement payant dans $minutes min',
+        hint: 'Déplacez la voiture ou prenez un ticket.',
+        end: 'Stationnement payant',
+        state: 'La rue est de nouveau payante.',
+      ),
+      StreetChange() => (
+        soon: 'Déplacez la voiture dans les $minutes min',
+        hint: 'Le stationnement va être interdit dans cette rue.',
+        end: 'Stationnement interdit',
+        state: 'Votre voiture n’a plus le droit de rester dans cette rue.',
+      ),
+    };
     final soonAt = endsAt.subtract(lead);
     final items = <Map<String, Object>>[
       // Le rappel anticipé n'a de sens que s'il est encore dans le futur.
       if (soonAt.isAfter(now.add(const Duration(seconds: 5))))
         {
           'id': soonId,
-          'title': isPaidStart
-              ? 'Stationnement payant dans ${lead.inMinutes} min'
-              : 'Stationnement : plus que ${lead.inMinutes} min',
-          'body': isPaidStart
-              ? 'Déplacez la voiture ou prenez un ticket.$suffix'
-              : 'Votre ticket se termine bientôt.$suffix',
+          'title': soon,
+          'body': '$hint$suffix',
           'at': soonAt.millisecondsSinceEpoch,
         },
       {
         'id': endId,
-        'title': isPaidStart ? 'Stationnement payant' : 'Stationnement terminé',
-        'body': isPaidStart
-            ? 'La rue est de nouveau payante.$suffix'
-            : 'L’heure de fin de votre ticket est atteinte.$suffix',
+        'title': end,
+        'body': '$state$suffix',
         'at': endsAt.millisecondsSinceEpoch,
       },
     ];
@@ -171,8 +189,7 @@ class NoopParkingReminderScheduler implements ParkingReminderScheduler {
   @override
   Future<bool> schedule({
     required DateTime endsAt,
-    bool isPaidStart = false,
-    Duration lead = ParkingReminderScheduler.lead,
+    StreetChange? change,
     String? placeNote,
   }) async => false;
 

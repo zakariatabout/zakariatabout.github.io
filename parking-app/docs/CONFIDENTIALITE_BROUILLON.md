@@ -152,9 +152,10 @@ téléphone. L'éditeur n'y a pas accès.
 | Information | Durée |
 |---|---|
 | L'endroit où vous êtes garé, à la précision du GPS, et l'heure | jusqu'à ce que vous libériez la place, 7 jours au plus |
-| L'heure de fin de votre ticket, le repère que vous avez saisi, le tarif de la zone relevé au moment de vous garer ou, dans un parking, son nom et son prix | jusqu'à ce que vous libériez la place |
+| L'heure de fin de votre ticket, le repère que vous avez saisi, le tarif ou les règles de la rue relevés au moment de vous garer ou, dans un parking, son nom et son prix | jusqu'à ce que vous libériez la place |
 | Vos réglages : type de véhicule, carte mobilité inclusion, guidage vocal, ville en 3D | jusqu'à modification ou effacement |
 | Vos lieux enregistrés : domicile, travail, favoris | jusqu'à suppression ou effacement |
+| L'arrivée du trajet en cours, pour le reprendre si le téléphone ferme l'app | jusqu'à la fin du trajet, 2 heures au plus |
 | Vos 8 dernières destinations, ajoutées automatiquement | jusqu'à ce que vous les vidiez |
 | Un historique de vos guidages : date, estimation affichée, durée, place trouvée ou non. **Aucune position.** | 500 guidages au plus |
 | L'identifiant aléatoire du partage communautaire, s'il a été créé | jusqu'à effacement |
@@ -168,9 +169,11 @@ tout.
 à inclure les emplacements réservés et à afficher la gratuité qui vous
 concerne. Il n'est transmis à aucun service.
 
-**L'endroit où vous êtes garé** ne quitte votre appareil que dans deux cas,
-tous deux à votre initiative :
+**L'endroit où vous êtes garé** ne quitte votre appareil que dans trois cas,
+tous à votre initiative :
 
+- si vous touchez « Je suis garé », cet endroit, arrondi comme une destination,
+  sert à charger les règles et les prix de la rue ;
 - si vous touchez « Retrouver ma voiture », ce point et votre position, arrondis
   au mètre, sont envoyés au serveur Valhalla de FOSSGIS, qui rend le chemin à
   pied. À plus de 5 km, rien n'est envoyé : l'app propose « En transports »,
@@ -179,6 +182,10 @@ tous deux à votre initiative :
   règles ;
 - **[SI COMMUNAUTÉ ACTIVE]** si vous choisissez « Partager la zone », sous la
   forme arrondie décrite au § 3.5.
+
+**Siri, recherche de l'iPhone et appui long sur l'icône.** Ces raccourcis ne
+transmettent à l'app que le geste demandé (« retrouver ma voiture »,
+« domicile »…), jamais une adresse ni une position.
 
 **Rappels de fin de stationnement.** Ce sont des notifications locales,
 programmées sur l'iPhone, sans serveur. Le repère que vous avez saisi peut

@@ -114,16 +114,6 @@ void main() {
       );
     });
 
-    test('reconnaît le début du payant, pas une heure quelconque', () {
-      bool starts(DateTime instant) =>
-          ParisStreetParkingRules.isPaidStart(instant);
-      expect(starts(DateTime.utc(2026, 11, 14, 8)), isTrue);
-      expect(starts(DateTime.utc(2026, 11, 14, 8, 30)), isFalse);
-      expect(starts(DateTime.utc(2026, 11, 13, 19)), isFalse);
-      // Dimanche 9 h : rien ne devient payant.
-      expect(starts(DateTime.utc(2026, 11, 15, 8)), isFalse);
-    });
-
     test('ne compte que la durée réellement payante d’un séjour', () {
       // Arrivée vendredi 19 h pour 2 h : 1 h payante seulement.
       expect(
